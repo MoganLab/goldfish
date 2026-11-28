@@ -953,6 +953,11 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
 
   tb_process_attr_t attr= {tb_null};
   attr.flags            = TB_PROCESS_FLAG_NO_WINDOW | TB_PROCESS_FLAG_DETACH;
+  // inherit 模式下子进程需共享父进程控制台以保留 TTY（颜色/行尾），
+  // CREATE_NO_WINDOW 会让子进程脱离控制台、isatty 判定失败且输出被吞，
+  // 故仅在有重定向（capture/file/discard）时才禁用控制台窗口。
+  if (stdout_mode == redirect_mode::inherit && stderr_mode == redirect_mode::inherit)
+    attr.flags= TB_PROCESS_FLAG_DETACH;
 
   if (cwd) attr.curdir= cwd;
   if (!envp.empty ()) attr.envp= (tb_char_t const**) envp.data ();
@@ -998,6 +1003,19 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     attr.out.pipe= out_pipe[1];
 #endif
   }
+#ifdef TB_CONFIG_OS_WINDOWS
+  else if (stdout_mode == redirect_mode::inherit) {
+    // Windows 上 tbox 在无任何重定向 handle 时不继承父进程 std 句柄，
+    // 子进程 stdout 会脱离父终端而被吞。这里把父进程 STDOUT 设为可继承
+    // 并赋给子进程，使其直通父终端（保留 TTY 颜色与行尾语义）。
+    HANDLE h_parent_out= GetStdHandle (STD_OUTPUT_HANDLE);
+    if (h_parent_out != INVALID_HANDLE_VALUE && h_parent_out != NULL) {
+      SetHandleInformation (h_parent_out, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+      attr.outtype = TB_PROCESS_REDIRECT_TYPE_FILE;
+      attr.out.file= (tb_file_ref_t) h_parent_out;
+    }
+  }
+#endif
 
 #ifndef TB_CONFIG_OS_WINDOWS
   tb_pipe_file_ref_t err_pipe[2]= {tb_null};
@@ -1036,6 +1054,15 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     SetHandleInformation (h_err_read, HANDLE_FLAG_INHERIT, 0);
     attr.errtype = TB_PROCESS_REDIRECT_TYPE_FILE;
     attr.err.file= (tb_file_ref_t) h_err_write;
+  }
+  else if (stderr_mode == redirect_mode::inherit) {
+    // 同 stdout：把父进程 STDERR 设为可继承赋给子进程，避免子进程 stderr 脱离终端。
+    HANDLE h_parent_err= GetStdHandle (STD_ERROR_HANDLE);
+    if (h_parent_err != INVALID_HANDLE_VALUE && h_parent_err != NULL) {
+      SetHandleInformation (h_parent_err, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+      attr.errtype = TB_PROCESS_REDIRECT_TYPE_FILE;
+      attr.err.file= (tb_file_ref_t) h_parent_err;
+    }
   }
 #else
   else if (stderr_to_stdout && out_pipe[1]) {
