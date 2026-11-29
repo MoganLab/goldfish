@@ -6,33 +6,34 @@
         (hidden-root (path-join base-root "hidden-goldfish"))
        ) ;
     (path-unlink (path-join load-root "liii" "nested" "sub.scm") #t)
-    (if (path-dir? (path-join load-root "liii" "nested"))
+    (when (path-dir? (path-join load-root "liii" "nested"))
       (path-rmdir (path-join load-root "liii" "nested"))
-      #f
-    ) ;if
+    ) ;when
     (path-unlink (path-join load-root "liii" "alpha.scm") #t)
     (path-unlink (path-join load-root "custom" "beta.scm") #t)
     (path-unlink (path-join load-root "srfi" "1.scm") #t)
     (path-unlink (path-join hidden-root "liii" "missing.scm") #t)
-    (if (path-dir? (path-join load-root "liii"))
+    (when (path-dir? (path-join load-root "liii"))
       (path-rmdir (path-join load-root "liii"))
-      #f
-    ) ;if
-    (if (path-dir? (path-join load-root "custom"))
+    ) ;when
+    (when (path-dir? (path-join load-root "custom"))
       (path-rmdir (path-join load-root "custom"))
-      #f
-    ) ;if
-    (if (path-dir? (path-join load-root "srfi"))
+    ) ;when
+    (when (path-dir? (path-join load-root "srfi"))
       (path-rmdir (path-join load-root "srfi"))
-      #f
-    ) ;if
-    (if (path-dir? (path-join hidden-root "liii"))
+    ) ;when
+    (when (path-dir? (path-join hidden-root "liii"))
       (path-rmdir (path-join hidden-root "liii"))
-      #f
-    ) ;if
-    (if (path-dir? hidden-root) (path-rmdir hidden-root) #f)
-    (if (path-dir? load-root) (path-rmdir load-root) #f)
-    (if (path-dir? base-root) (path-rmdir base-root) #f)
+    ) ;when
+    (when (path-dir? hidden-root)
+      (path-rmdir hidden-root)
+    ) ;when
+    (when (path-dir? load-root)
+      (path-rmdir load-root)
+    ) ;when
+    (when (path-dir? base-root)
+      (path-rmdir base-root)
+    ) ;when
   ) ;let
 ) ;define
 (let* ((base-root
