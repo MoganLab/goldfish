@@ -1,4 +1,4 @@
-set_version ("18.11.69")
+set_version ("18.11.70")
 
 -- mode
 set_allowedmodes("releasedbg", "release", "debug", "profile")
