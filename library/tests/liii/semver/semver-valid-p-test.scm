@@ -53,8 +53,6 @@
 (check (semver-valid? "1.0") => #t)
 (check (semver-valid? "1.2.3.4") => #f)
 ;; 合法：1~3 段核心 + 预发布 + 构建元数据
-(check (semver-valid? "1") => #t)
-(check (semver-valid? "1.0") => #t)
 (check (semver-valid? "1.2.3-alpha.1-1.0+exp.sha.5114f85-001") => #t)
 (check (semver-valid? "1.0.0-alpha+exp.sha.5114f85") => #t)
 (check (semver-valid? "1.0.0-alpha-0.0.0+exp.sha.5114f85") => #t)

@@ -23,7 +23,7 @@
 (check-set-mode! 'report-failed)
 
 (let ((bundle (gfproject-resolve-tool-bundle "doc")))
-  (check (not (not bundle)) => #t)
+  (check (pair? bundle) => #t)
   (check (json-ref (cdr (assoc "merged-tool" bundle)) "module") => "golddoc")
   ;; 用户层 / 来源基准信息
   (check (bundle-ref bundle "has-user-tool") => #f)

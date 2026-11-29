@@ -28,19 +28,21 @@
 
 (check-set-mode! 'report-failed)
 
-(define (contains? x lst)
-  (if (member x lst) #t #f)
-) ;define
-
 ;; 从列表中选取
-(check (contains? (choice '(1 2 3 4 5)) '(1 2 3 4 5)) => #t)
-(check (contains? (choice (list "a" "b" "c")) '("a" "b" "c")) => #t)
+(check-true
+  (pair? (member (choice '(1 2 3 4 5)) '(1 2 3 4 5)))
+) ;check-true
+(check-true
+  (pair? (member (choice (list "a" "b" "c")) '("a" "b" "c")))
+) ;check-true
 
 ;; 单元素列表总是返回该元素
 (check (choice '(42)) => 42)
 
 ;; 从向量中选取
-(check (contains? (choice (vector 1 2 3 4 5)) '(1 2 3 4 5)) => #t)
+(check-true
+  (pair? (member (choice (vector 1 2 3 4 5)) '(1 2 3 4 5)))
+) ;check-true
 (check (choice (vector 42)) => 42)
 
 ;; 列表与向量中的所有元素都应能被取到

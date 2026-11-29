@@ -24,11 +24,11 @@
 
 (check-set-mode! 'report-failed)
 
-(check (if (combo-keyword? "allOf") #t #f) => #t)
-(check (if (combo-keyword? "anyOf") #t #f) => #t)
-(check (if (combo-keyword? "oneOf") #t #f) => #t)
-(check (if (combo-keyword? "not") #t #f) => #t)
-(check (if (combo-keyword? "if") #t #f) => #t)
+(check-true (pair? (combo-keyword? "allOf")))
+(check-true (pair? (combo-keyword? "anyOf")))
+(check-true (pair? (combo-keyword? "oneOf")))
+(check-true (pair? (combo-keyword? "not")))
+(check-true (pair? (combo-keyword? "if")))
 
 ;; 非组合器关键字返回 #f
 (check (combo-keyword? "type") => #f)

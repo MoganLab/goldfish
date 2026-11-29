@@ -101,8 +101,8 @@
   ;; n=0: 仅包含改动行，无上下文
   (let ((diff-n0 (unified-diff a b-close "a" "b" "" "" 0)))
     (check-true (not (member " 1" diff-n0)))
-    (check-true (not (not (member "-3" diff-n0))))
-    (check-true (not (not (member "+3_mod" diff-n0))))
+    (check-true (pair? (member "-3" diff-n0)))
+    (check-true (pair? (member "+3_mod" diff-n0)))
   ) ;let
 
   ;; 相距较近的改动合并为单一 Hunk (n=3)

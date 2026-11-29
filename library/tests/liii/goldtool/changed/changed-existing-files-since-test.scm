@@ -18,7 +18,13 @@
 ;; list of string?
 ;; 仍然存在的变更文件相对路径列表；无变更时返回空列表。
 
-(import (liii check) (liii goldtool changed) (liii list) (liii os) (liii path))
+(import (liii check)
+  (liii goldtool changed)
+  (liii list)
+  (liii os)
+  (liii path)
+  (liii shutil)
+) ;import
 
 (check-set-mode! 'report-failed)
 
@@ -34,36 +40,17 @@
   ) ;let
 ) ;define
 
-(define (remove-tree target)
-  (cond ((path-file? target) (path-unlink target #t))
-        ((path-dir? target)
-         (let ((entries (path-list-path target)))
-           (let loop
-             ((i 0))
-             (if (< i (vector-length entries))
-               (begin
-                 (remove-tree (vector-ref entries i))
-                 (loop (+ i 1))
-               ) ;begin
-               #t
-             ) ;if
-           ) ;let
-         ) ;let
-         (path-rmdir target)
-        ) ;
-  ) ;cond
-) ;define
-
 (define original-cwd (getcwd))
 
 (define repo-dir
-  (path->string (path-join (path-temp-dir)
-                  (string-append "goldtool-changed-existing-test-" (number->string (getpid)))
-                ) ;path-join
+  (path->string
+    (path-join (path-temp-dir)
+      (string-append "goldtool-changed-existing-test-" (number->string (getpid)))
+    ) ;path-join
   ) ;path->string
 ) ;define
 
-(dynamic-wind (lambda () (remove-tree repo-dir) (mkdir repo-dir) (chdir repo-dir))
+(dynamic-wind (lambda () (rmtree repo-dir #t) (mkdir repo-dir) (chdir repo-dir))
   (lambda ()
     (must "git init -q")
     (must "git config user.email goldfish-test@example.com")
@@ -77,7 +64,7 @@
     (path-write-text (path "keep.scm") "(define keep 2)\n")
     (path-unlink (path "gone.scm") #t)
 
-    (let ((files (changed-existing-files-since "HEAD"))) ;
+    (let ((files (changed-existing-files-since "HEAD")))
       ;; 仍然存在的变更文件被返回
       (check (contains? "keep.scm" files) => #t)
       ;; 已删除的文件被过滤
@@ -87,7 +74,7 @@
     ;; 限定路径作用域
     (check (changed-existing-files-since "HEAD" ".") => '("keep.scm"))
   ) ;lambda
-  (lambda () (chdir original-cwd) (remove-tree repo-dir))
+  (lambda () (chdir original-cwd) (rmtree repo-dir #t))
 ) ;dynamic-wind
 
 (check-report)
