@@ -31,7 +31,13 @@
 ;; 2. 列表形式以 symbol 开头，最终转换为字符串执行。
 ;; 3. 命令中显式包含 cd 时不可同时设置 :cwd，否则抛 value-error。
 
-(import (liii check) (liii os) (liii subprocess))
+(import (liii check)
+  (liii os)
+  (liii string)
+  (liii subprocess)
+  (liii subprocess run)
+  (scheme process-context)
+) ;import
 
 (when (or (os-linux?) (os-macos?))
   (check (zero? (run "true")) => #t)
@@ -85,6 +91,33 @@
   ;; list form with symbol head
   (run-set! 'pyprint "python3")
   (check (run '(pyprint "-c" "print('hello world')")) => 0)
+
+  ;; 回归（Windows inherit 颜色）：列表命令走 inherit 子进程路径时，
+  ;; 子进程应共享父进程控制台，ANSI 颜色与行尾直通父 stdout 不被吞。
+  ;; 修复前 CREATE_NO_WINDOW 使子进程脱离控制台、stdout 被吞。
+  ;; 通过嵌套 gf 验证：内层 run 的 inherit 输出到达内层 gf stdout，
+  ;; 被外层 capture 捕获到完整 ANSI 颜色序列。
+  (let* ((esc (integer->char 27))
+         (red-on (string esc #\[ #\3 #\1 #\m))
+         (green-on (string esc #\[ #\3 #\2 #\m))
+         (gf-path (car (command-line)))
+         (inner-code (string-append "(import (liii subprocess))"
+                       " (run '(\"python3\" \"-c\"" " \"import sys; e=chr(27);"
+                       " sys.stdout.write(e+'[31mhello'+e+'[0m '+e+'[32mworld'+e+'[0m')\"))"
+                     ) ;string-append
+         ) ;inner-code
+        ) ;
+    (let-values (((out err code)
+                  (%run-values (list gf-path "eval" inner-code) :stdout 'capture :stderr 'inherit)
+                 ) ;
+                ) ;
+      (check code => 0)
+      (check (string-contains? out red-on) => #t)
+      (check (string-contains? out "hello") => #t)
+      (check (string-contains? out green-on) => #t)
+      (check (string-contains? out "world") => #t)
+    ) ;let-values
+  ) ;let*
 ) ;when
 
 (check-report)
