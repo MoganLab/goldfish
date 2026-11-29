@@ -119,7 +119,8 @@
 ) ;define
 
 (define ch-once (make-chan 1))
-(select ((chan-send! ch-once (get-test-val)) #t)
+(select
+ ((chan-send! ch-once (get-test-val)) #t)
 ) ;select
 
 (check eval-count => 1)
@@ -188,7 +189,7 @@
 (select ((chan-recv! ch-a v) (set! multi-hit v))
         ((chan-recv! ch-b v) (set! multi-hit v))
 ) ;select
-(check (if (member multi-hit (list "A" "B")) #t #f) => #t)
+(check (pair? (member multi-hit (list "A" "B"))) => #t)
 
 ;; 12. 测试 ((chan-recv! ch) => proc) 语法
 
@@ -225,8 +226,9 @@
 (define timeout-arrow-ms #f)
 
 (define ch-empty-arrow (make-chan))
-(select ((chan-recv! ch-empty-arrow) => (lambda (v) (set! timeout-arrow-ms 'recv)))
-        ((timeout 50) => (lambda (ms) (set! timeout-arrow-ms ms)))
+(select
+ ((chan-recv! ch-empty-arrow) => (lambda (v) (set! timeout-arrow-ms 'recv)))
+ ((timeout 50) => (lambda (ms) (set! timeout-arrow-ms ms)))
 ) ;select
 (check (integer? timeout-arrow-ms) => #t)
 (check (>= timeout-arrow-ms 45) => #t)
@@ -234,16 +236,18 @@
 ;; 15. 测试 ((timeout ms) body ...) 块形式
 
 (define timeout-block-hit #f)
-(select ((chan-recv! ch-empty-arrow) => (lambda (v) #f))
-        ((timeout 50) (set! timeout-block-hit #t) 'block-ret)
+(select
+ ((chan-recv! ch-empty-arrow) => (lambda (v) #f))
+ ((timeout 50) (set! timeout-block-hit #t) 'block-ret)
 ) ;select
 (check timeout-block-hit => #t)
 
 ;; 16. 测试 (timeout ms => proc) 形式
 
 (define timeout-flat-arrow-ms #f)
-(select ((chan-recv! ch-empty-arrow) => (lambda (v) #f))
-        (timeout 50 => (lambda (ms) (set! timeout-flat-arrow-ms ms)))
+(select
+ ((chan-recv! ch-empty-arrow) => (lambda (v) #f))
+ (timeout 50 => (lambda (ms) (set! timeout-flat-arrow-ms ms)))
 ) ;select
 (check (integer? timeout-flat-arrow-ms) => #t)
 (check (>= timeout-flat-arrow-ms 45) => #t)
@@ -295,14 +299,15 @@
 (let loop
   ((i 0))
   (when (< i 200)
-    (select ((chan-recv! ch-fair-a v)
-             (set! fair-recv-count-a (+ fair-recv-count-a 1))
-             (chan-send! ch-fair-a "A")
-            ) ;
-            ((chan-recv! ch-fair-b v)
-             (set! fair-recv-count-b (+ fair-recv-count-b 1))
-             (chan-send! ch-fair-b "B")
-            ) ;
+    (select
+     ((chan-recv! ch-fair-a v)
+      (set! fair-recv-count-a (+ fair-recv-count-a 1))
+      (chan-send! ch-fair-a "A")
+     ) ;
+     ((chan-recv! ch-fair-b v)
+      (set! fair-recv-count-b (+ fair-recv-count-b 1))
+      (chan-send! ch-fair-b "B")
+     ) ;
     ) ;select
     (loop (+ i 1))
   ) ;when
@@ -328,14 +333,15 @@
 (let loop
   ((i 0))
   (when (< i 200)
-    (select ((chan-recv! ch-fair-r v)
-             (set! fair-mix-recv-count (+ fair-mix-recv-count 1))
-             (chan-send! ch-fair-r "R")
-            ) ;
-            ((chan-send! ch-fair-w "W")
-             (set! fair-mix-send-count (+ fair-mix-send-count 1))
-             (chan-recv! ch-fair-w)
-            ) ;
+    (select
+     ((chan-recv! ch-fair-r v)
+      (set! fair-mix-recv-count (+ fair-mix-recv-count 1))
+      (chan-send! ch-fair-r "R")
+     ) ;
+     ((chan-send! ch-fair-w "W")
+      (set! fair-mix-send-count (+ fair-mix-send-count 1))
+      (chan-recv! ch-fair-w)
+     ) ;
     ) ;select
     (loop (+ i 1))
   ) ;when

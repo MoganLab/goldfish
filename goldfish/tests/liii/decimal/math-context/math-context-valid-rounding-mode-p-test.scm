@@ -15,14 +15,12 @@
 ;; list? 或 #f
 ;;   有效时返回以 mode 开头的候选列表，无效返回 #f（memq 风格）。
 
-(import (liii check)
-        (liii decimal math-context)
-) ;import
+(import (liii check) (liii decimal math-context))
 
 (check-set-mode! 'report-failed)
 
-(check-true (not (not (math-context-valid-rounding-mode? 'up))))
-(check-true (not (not (math-context-valid-rounding-mode? 'half-even))))
+(check-true (pair? (math-context-valid-rounding-mode? 'up)))
+(check-true (pair? (math-context-valid-rounding-mode? 'half-even)))
 (check-false (math-context-valid-rounding-mode? 'invalid))
 (check-false (math-context-valid-rounding-mode? "half-up"))
 

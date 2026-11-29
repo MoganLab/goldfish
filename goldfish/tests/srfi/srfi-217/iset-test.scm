@@ -21,19 +21,6 @@
 (check-set-mode! 'report-failed)
 
 
-;; ;; Utility
-
-
-(define (init xs)
-  (if (null? (cdr xs)) '() (cons (car xs) (init (cdr xs))))
-) ;define
-
-
-(define (constantly x)
-  (lambda (_) x)
-) ;define
-
-
 (define pos-seq (iota 20 100 3))
 
 (define neg-seq (iota 20 -100 3))
@@ -44,8 +31,6 @@
 
 
 (define pos-set (list->iset pos-seq))
-
-(define pos-set+ (iset-adjoin pos-set 9))
 
 (define neg-set (list->iset neg-seq))
 
