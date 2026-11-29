@@ -50,7 +50,7 @@
 (reference-cache-put! cache "child.json" root-a '() 'VALUE)
 
 (define entry (reference-cache-lookup cache "child.json" root-a '()))
-(check (if entry #t #f) => #t)
+(check-true (pair? entry))
 (check (cadddr entry) => 'VALUE)
 
 ;; 根资源不同不命中
@@ -70,7 +70,7 @@
 (define false-entry
   (reference-cache-lookup false-cache "false.json" root-a '())
 ) ;define
-(check (if false-entry #t #f) => #t)
+(check-true (pair? false-entry))
 (check (cadddr false-entry) => #f)
 
 ;; 通过 retrieve 获得的资源不缓存，每次解析都会重新调用 retrieve

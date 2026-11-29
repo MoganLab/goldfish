@@ -24,13 +24,11 @@
 (let ((dirs (gfproject-hint-dirs)))
   (check-true (pair? dirs))
   ;; hint 目录与 domain 一一对应
-  (check dirs
-    => (map (lambda (d) (cdr (assq 'hint d))) (gfproject-domains-list))
-  )
+  (check dirs => (map (lambda (d) (cdr (assq 'hint d))) (gfproject-domains-list)))
   ;; 主要板块的 hint 目录
-  (check-true (not (not (member "r7rs/hint" dirs string=?))))
-  (check-true (not (not (member "goldfish/hint" dirs string=?))))
-  (check-true (not (not (member "library/hint" dirs string=?))))
+  (check-true (pair? (member "r7rs/hint" dirs string=?)))
+  (check-true (pair? (member "goldfish/hint" dirs string=?)))
+  (check-true (pair? (member "library/hint" dirs string=?)))
 ) ;let
 
 (check-report)

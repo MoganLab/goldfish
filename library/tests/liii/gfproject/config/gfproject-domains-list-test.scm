@@ -24,13 +24,13 @@
 (let ((ds (gfproject-domains-list)))
   (check-true (pair? ds))
   (let ((names (map (lambda (d) (cdr (assq 'name d))) ds)))
-    (check-true (not (not (member "r7rs" names string=?))))
-    (check-true (not (not (member "goldfish" names string=?))))
-    (check-true (not (not (member "library" names string=?))))
+    (check-true (pair? (member "r7rs" names string=?)))
+    (check-true (pair? (member "goldfish" names string=?)))
+    (check-true (pair? (member "library" names string=?)))
   ) ;let
   ;; 验证 goldfish 域的字段
   (let* ((gf (find (lambda (d) (string=? (cdr (assq 'name d)) "goldfish")) ds)))
-    (check-true (not (not gf)))
+    (check-true (pair? gf))
     (check (cdr (assq 'root gf)) => "goldfish/")
     (check (cdr (assq 'tests gf)) => "goldfish/tests")
     (check (cdr (assq 'hint gf)) => "goldfish/hint")

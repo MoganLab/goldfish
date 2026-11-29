@@ -21,7 +21,13 @@
 ;; list of string?
 ;; 变更的 Scheme 文件相对路径列表；无变更时返回空列表。
 
-(import (liii check) (liii goldtool changed) (liii list) (liii os) (liii path))
+(import (liii check)
+  (liii goldtool changed)
+  (liii list)
+  (liii os)
+  (liii path)
+  (liii shutil)
+) ;import
 
 (check-set-mode! 'report-failed)
 
@@ -37,36 +43,17 @@
   ) ;let
 ) ;define
 
-(define (remove-tree target)
-  (cond ((path-file? target) (path-unlink target #t))
-        ((path-dir? target)
-         (let ((entries (path-list-path target)))
-           (let loop
-             ((i 0))
-             (if (< i (vector-length entries))
-               (begin
-                 (remove-tree (vector-ref entries i))
-                 (loop (+ i 1))
-               ) ;begin
-               #t
-             ) ;if
-           ) ;let
-         ) ;let
-         (path-rmdir target)
-        ) ;
-  ) ;cond
-) ;define
-
 (define original-cwd (getcwd))
 
 (define repo-dir
-  (path->string (path-join (path-temp-dir)
-                  (string-append "goldtool-changed-scheme-test-" (number->string (getpid)))
-                ) ;path-join
+  (path->string
+    (path-join (path-temp-dir)
+      (string-append "goldtool-changed-scheme-test-" (number->string (getpid)))
+    ) ;path-join
   ) ;path->string
 ) ;define
 
-(dynamic-wind (lambda () (remove-tree repo-dir) (mkdir repo-dir) (chdir repo-dir))
+(dynamic-wind (lambda () (rmtree repo-dir #t) (mkdir repo-dir) (chdir repo-dir))
   (lambda ()
     (must "git init -q")
     (must "git config user.email goldfish-test@example.com")
@@ -83,7 +70,7 @@
     (path-write-text (path "sub/c.scm") "(define c 2)\n")
 
     ;; 默认只匹配 .scm
-    (let ((files (changed-scheme-files-since "HEAD"))) ;
+    (let ((files (changed-scheme-files-since "HEAD")))
       (check (contains? "a.scm" files) => #t)
       (check (contains? "sub/c.scm" files) => #t)
       (check (contains? "b.txt" files) => #f)
@@ -93,18 +80,18 @@
     (check (changed-scheme-files-since "HEAD" "sub") => '("sub/c.scm"))
 
     ;; 自定义扩展名列表
-    (let ((files (changed-scheme-files-since "HEAD" #f '(".txt")))) ;
+    (let ((files (changed-scheme-files-since "HEAD" #f '(".txt"))))
       (check (contains? "b.txt" files) => #t)
       (check (contains? "a.scm" files) => #f)
     ) ;let
 
     ;; 自定义扩展名列表可以同时匹配多种扩展名
-    (let ((files (changed-scheme-files-since "HEAD" #f '(".scm" ".txt")))) ;
+    (let ((files (changed-scheme-files-since "HEAD" #f '(".scm" ".txt"))))
       (check (contains? "a.scm" files) => #t)
       (check (contains? "b.txt" files) => #t)
     ) ;let
   ) ;lambda
-  (lambda () (chdir original-cwd) (remove-tree repo-dir))
+  (lambda () (chdir original-cwd) (rmtree repo-dir #t))
 ) ;dynamic-wind
 
 (check-report)
