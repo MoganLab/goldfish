@@ -24,12 +24,9 @@
 ;;
 ;; 注意
 ;; ----
-;; 这是 s7 内置函数，(liii string) 重新导出以便统一使用。
-;; 与 string-position 不同，char-position 支持按字符查找。
-;;
-;; 注意
-;; ----
-;; char-position 按字节匹配，不支持 Unicode 字符。查找多字节 UTF-8 字符时会返回 #f。
+;; - 这是 s7 内置函数，(liii string) 重新导出以便统一使用
+;; - 与 string-position 不同，char-position 支持按字符查找
+;; - 按字节匹配，不支持 Unicode 字符，查找多字节 UTF-8 字符时会返回 #f
 
 (import (liii check) (liii string))
 
