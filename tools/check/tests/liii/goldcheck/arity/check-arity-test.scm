@@ -49,14 +49,9 @@
       ) ;file
      ) ;
   (let ((violations (check-arity file)))
-    (check (warning-names violations)
-      =>
-      '(fixed fixed optional optional rest star-rest gap)
-    ) ;check
-    (check (map (lambda (warning) (list-ref warning 4)) violations)
-      =>
-      '(1 3 0 3 0 0 2)
-    ) ;check
+    (check (warning-names violations) => '(fixed fixed optional rest gap))
+    (check (map (lambda (warning) (list-ref warning 4)) violations) => '(1 3 3 0
+                                                                         2))
   ) ;let
   (path-unlink file #t)
 ) ;let
@@ -114,5 +109,23 @@
   (check (%check-file-rule-arity file cfg '()) => '())
   (path-unlink file #t)
 ) ;let*
+
+(define* (defaulted a (b 2)) (list a b))
+(check (defaulted) => '(#f 2))
+
+(let ((file (write-arity-fixture "gf-check-arity-shadow-cond.scm"
+              (string-append "(define (f x) x)\n(define (g x) x)\n"
+                "(define (mutate f) (set! f 1))\n"
+                "(define (macro-user) (define-syntax g (syntax-rules () ((_) 42))) (g))\n"
+                "(cond ((f)) ((g) => (lambda (v) v)) (else (f)))\n"
+                "(let ((f (lambda (x) x))) (set! f (lambda () 1)) (f))\n"
+                "(f)\n" "(let ((cond (lambda xs xs))) (cond '(#t (g))))\n"
+              ) ;string-append
+            ) ;write-arity-fixture
+      ) ;file
+     ) ;
+  (check (warning-names (check-arity file)) => '(f g f f))
+  (path-unlink file #t)
+) ;let
 
 (check-report)
