@@ -45,7 +45,7 @@
     (liii goldcheck cache)
     (liii goldcheck report)
     (liii goldcheck unit-test)
-    (liii goldcheck free-variables)
+    (liii goldcheck unbound-identifier)
     (liii goldcheck arity)
   ) ;import
   (export main check-file-lines check-tree-depth check-no-glue check-file
@@ -197,7 +197,7 @@
              (acc6 (check-file-rule-no-glue file-path cfg acc5))
              (acc7 (check-file-rule-unit-test file-path cfg acc6))
              (acc8 (check-file-rule-type-hint file-path cfg acc7))
-             (acc9 (%check-file-rule-free-variables file-path cfg acc8))
+             (acc9 (%check-file-rule-unbound-identifier file-path cfg acc8))
             ) ;
         (reverse (%check-file-rule-arity file-path cfg acc9))
       ) ;let*
@@ -280,7 +280,7 @@
 
     (define %all-rule-names
       '("max-file-lines" "max-tree-depth" "define-record-type" "layer-order"
-        "no-crlf" "no-glue" "type-hint" "unit-test" "free-variables" "arity")
+        "no-crlf" "no-glue" "type-hint" "unit-test" "unbound-identifier" "arity")
     ) ;define
 
     (define (enabled-rule-names cfg)

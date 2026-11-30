@@ -1,9 +1,9 @@
-;; check-free-variables
+;; check-unbound-identifier
 ;; 检查确定可分析表达式中的未绑定标识符。
 ;;
 ;; 语法
 ;; ----
-;; (check-free-variables file . roots)
+;; (check-unbound-identifier file . roots)
 ;;
 ;; 参数
 ;; ----
@@ -19,7 +19,7 @@
   (liii list)
   (liii check)
   (liii path)
-  (liii goldcheck free-variables)
+  (liii goldcheck unbound-identifier)
 ) ;import
 
 (check-set-mode! 'report-failed)
@@ -35,7 +35,7 @@
   (map cadddr violations)
 ) ;define
 
-(let ((file (write-test-file "gf-free-variables.scm"
+(let ((file (write-test-file "gf-unbound-identifier.scm"
               (string-append "(define bound 1)\n" "(define (local arg)\n"
                 "  (let ((a arg))\n" "    (let* ((b a))\n"
                 "      (letrec ((c b))\n" "        (let-values (((d) c))\n"
@@ -51,7 +51,7 @@
             ) ;write-test-file
       ) ;file
      ) ;
-  (let ((violations (check-free-variables file '())))
+  (let ((violations (check-unbound-identifier file '())))
     (check (warning-names violations)
       =>
       '("make-record" "missing-name" "missing-quasi")
@@ -70,7 +70,7 @@
             ) ;write-test-file
       ) ;file
      ) ;
-  (check (check-free-variables file '()) => '())
+  (check (check-unbound-identifier file '()) => '())
   (path-unlink file #t)
 ) ;let
 
@@ -79,7 +79,7 @@
             ) ;write-test-file
       ) ;file
      ) ;
-  (check (check-free-variables file '()) => '())
+  (check (check-unbound-identifier file '()) => '())
   (path-unlink file #t)
 ) ;let
 
@@ -91,7 +91,7 @@
             ) ;write-test-file
       ) ;file
      ) ;
-  (check (check-free-variables file '()) => '())
+  (check (check-unbound-identifier file '()) => '())
   (path-unlink file #t)
 ) ;let
 
@@ -100,7 +100,7 @@
             ) ;write-test-file
       ) ;file
      ) ;
-  (let ((violations (check-free-variables file '())))
+  (let ((violations (check-unbound-identifier file '())))
     (check (warning-names violations) => '("missing-step"))
   ) ;let
   (path-unlink file #t)
@@ -111,9 +111,26 @@
             ) ;write-test-file
       ) ;file
      ) ;
-  (let ((violations (check-free-variables file '())))
+  (let ((violations (check-unbound-identifier file '())))
     (check (warning-names violations) => '("missing-nested"))
   ) ;let
+  (path-unlink file #t)
+) ;let
+
+(let ((file (write-test-file "gf-record-bindings.scm"
+              (string-append "(define-record-type <r> (make-r field) r? (field get-r set-r!))\n"
+                "(define*-record-type <s> (make-s (slot missing-default)) s? (slot get-s))\n"
+                "(define* (read-s x (y x) (z missing-init)) (get-s (make-s :slot y)))\n"
+                "(define* (run) (set-r! (make-r 1) (s? (read-s 0))) missing-body)\n"
+                "(define leaked field)\n" "(define type-is-syntax <r>)\n"
+              ) ;string-append
+            ) ;write-test-file
+      ) ;file
+     ) ;
+  (check (warning-names (check-unbound-identifier file '()))
+    =>
+    '("missing-default" "missing-init" "missing-body" "field" "<r>")
+  ) ;check
   (path-unlink file #t)
 ) ;let
 

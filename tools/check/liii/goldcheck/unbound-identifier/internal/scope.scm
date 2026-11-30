@@ -8,13 +8,14 @@
 ;; http://www.apache.org/licenses/LICENSE-2.0
 ;;
 
-(define-library (liii goldcheck free-variables internal scope)
+(define-library (liii goldcheck unbound-identifier internal scope)
   (import (scheme base)
     (liii goldcheck arity internal scope)
+    (liii goldcheck unbound-identifier internal bindings)
     (liii goldcheck path)
     (liii goldcheck type-hint parse)
   ) ;import
-  (export %filter %scan-sequence)
+  (export %scan-body)
   (begin
 
     (define %special-forms
@@ -39,48 +40,12 @@
       ) ;and
     ) ;define
 
-    (define (%filter predicate xs)
-      (let loop
-        ((rest xs) (acc '()))
-        (if (null? rest)
-          (reverse acc)
-          (loop (cdr rest) (if (predicate (car rest)) (cons (car rest) acc) acc))
-        ) ;if
-      ) ;let
-    ) ;define
-
     (define (bound? name env)
-      (%resolve-binding name env)
-    ) ;define
-
-    (define (formals form)
-      (cond ((symbol? form) (list form))
-            ((null? form) '())
-            ((pair? form)
-             (let loop
-               ((xs form) (acc '()))
-               (cond ((null? xs) (reverse acc))
-                     ((symbol? xs) (reverse (cons xs acc)))
-                     ((pair? xs)
-                      (let ((formal (car xs)))
-                        (loop (cdr xs)
-                          (cons
-                            (if (and (pair? formal) (symbol? (car formal))) (car formal) formal)
-                            acc
-                          ) ;cons
-                        ) ;loop
-                      ) ;let
-                     ) ;
-                     (else #f)
-               ) ;cond
-             ) ;let
-            ) ;
-            (else #f)
-      ) ;cond
+      (or (%resolve-binding name env) (defined? name (rootlet)))
     ) ;define
 
     (define (warning file form name)
-      (list 'free-variables file (form-line form) (symbol->string name))
+      (list 'unbound-identifier file (form-line form) (symbol->string name))
     ) ;define
 
     (define (append-result a b)
@@ -139,20 +104,9 @@
       ) ;let
     ) ;define
 
-    (define (definition-name form)
-      (and (pair? form)
-        (memq (car form) '(define define*))
-        (pair? (cdr form))
-        (if (symbol? (cadr form))
-          (cadr form)
-          (and (pair? (cadr form)) (car (cadr form)))
-        ) ;if
-      ) ;and
-    ) ;define
-
-    (define (scan-body file body env)
+    (define (%scan-body file body env)
       ;; Internal definitions are visible throughout a body.
-      (let* ((names (%filter symbol? (map definition-name body)))
+      (let* ((names (apply append (map %definition-names body)))
              (body-env (append names env))
             ) ;
         (%scan-sequence file body body-env)
@@ -161,8 +115,8 @@
 
     (define (scan-lambda file form env)
       (if (and (pair? (cdr form)) (pair? (cddr form)))
-        (let ((names (formals (cadr form))))
-          (if names (scan-body file (cddr form) (append names env)) #f)
+        (let ((names (%formals (cadr form))))
+          (if names (%scan-body file (cddr form) (append names env)) #f)
         ) ;let
         #f
       ) ;if
@@ -181,7 +135,7 @@
           (let ((rhs (scan-bindings file bindings rhs-env)))
             (if rhs
               (let ((body-env (append (if name (cons name names) names) env)))
-                (append-result rhs (scan-body file body body-env))
+                (append-result rhs (%scan-body file body body-env))
               ) ;let
               #f
             ) ;if
@@ -196,7 +150,7 @@
         (let loop
           ((bindings (cadr form)) (current env) (acc '()))
           (if (null? bindings)
-            (append-result acc (scan-body file (cddr form) current))
+            (append-result acc (%scan-body file (cddr form) current))
             (let* ((binding (car bindings))
                    (name (binding-name binding))
                    (expr (binding-expression binding))
@@ -215,7 +169,7 @@
     ) ;define
 
     (define (value-binding-names form)
-      (formals form)
+      (%formals form)
     ) ;define
 
     (define (scan-let-values file form env sequential?)
@@ -223,7 +177,7 @@
         (let loop
           ((bindings (cadr form)) (current env) (acc '()))
           (if (null? bindings)
-            (append-result acc (scan-body file (cddr form) current))
+            (append-result acc (%scan-body file (cddr form) current))
             (let* ((binding (car bindings))
                    (names (and (pair? binding) (value-binding-names (car binding))))
                    (expr (and (pair? binding) (pair? (cdr binding)) (cadr binding)))
@@ -296,9 +250,9 @@
         ((clauses (cdr form)) (acc '()))
         (if (null? clauses)
           acc
-          (let* ((clause (car clauses)) (names (and (pair? clause) (formals (car clause)))))
+          (let* ((clause (car clauses)) (names (and (pair? clause) (%formals (car clause)))))
             (if (and names (pair? (cdr clause)))
-              (let ((result (scan-body file (cdr clause) (append names env))))
+              (let ((result (%scan-body file (cdr clause) (append names env))))
                 (if result (loop (cdr clauses) (append acc result)) #f)
               ) ;let
               #f
@@ -321,16 +275,65 @@
       ) ;let
     ) ;define
 
+    ;; Defaults in define* and its record constructor are expressions, not declarations.
+    (define (scan-defaults file params env)
+      (if (not (pair? params))
+        '()
+        (let ((param (car params)))
+          (append
+            (if (and (pair? param) (pair? (cdr param)))
+              (or (scan-form file (cadr param) env) '())
+              '()
+            ) ;if
+            (scan-defaults file (cdr params) env)
+          ) ;append
+        ) ;let
+      ) ;if
+    ) ;define
+
     (define (scan-definition file form env)
       (if (and (pair? (cdr form)) (symbol? (cadr form)))
         (%scan-sequence file (cddr form) env)
         (if (and (pair? (cdr form)) (pair? (cadr form)))
-          (let* ((target (cadr form)) (names (and (pair? (cdr target)) (formals (cdr target)))))
-            (if names (scan-body file (cddr form) (append names env)) #f)
+          (let* ((target (cadr form))
+                 (names (%formals (cdr target)))
+                 (local (and names (append names env)))
+                ) ;
+            (and local
+              (append (if (eq? (car form) 'define*) (scan-defaults file (cdr target) local) '())
+                (%scan-body file (cddr form) local)
+              ) ;append
+            ) ;and
           ) ;let*
           #f
         ) ;if
       ) ;if
+    ) ;define
+
+    (define (scan-case file form env)
+      (and (pair? (cdr form))
+        (append (or (scan-form file (cadr form) env) '())
+          (apply append
+            (map
+              (lambda (clause) (if (pair? clause) (%scan-sequence file (cdr clause) env) '()))
+              (cddr form)
+            ) ;map
+          ) ;apply
+        ) ;append
+      ) ;and
+    ) ;define
+
+    (define (scan-receive file form env)
+      (and (pair? (cdr form))
+        (pair? (cddr form))
+        (let ((names (%formals (cadr form))))
+          (and names
+            (append (or (scan-form file (caddr form) env) '())
+              (%scan-body file (cdddr form) (append names env))
+            ) ;append
+          ) ;and
+        ) ;let
+      ) ;and
     ) ;define
 
     (define (scan-form file form env)
@@ -354,6 +357,17 @@
                  ((memq head '(define-syntax syntax-rules cond-expand eval
                                 include)) #f)
                  ((eq? head 'define-record-type) '())
+                 ((eq? head 'define*-record-type)
+                  (and (pair? (cdr form))
+                    (pair? (cddr form))
+                    (pair? (caddr form))
+                    (let* ((params (cdr (caddr form))) (names (%formals params)))
+                      (and names (scan-defaults file params (append names env)))
+                    ) ;let*
+                  ) ;and
+                 ) ;
+                 ((eq? head 'case) (scan-case file form env))
+                 ((eq? head 'receive) (scan-receive file form env))
                  ((eq? head 'lambda) (scan-lambda file form env))
                  ((eq? head 'case-lambda) (scan-case-lambda file form env))
                  ((and (memq head '(let letrec)) (pair? (cdr form)))

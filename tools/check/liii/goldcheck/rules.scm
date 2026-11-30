@@ -75,7 +75,7 @@
       (display "  unit-test              单元测试规范（文档置顶、函数名/描述/小节、结尾check-report）"
       ) ;display
       (newline)
-      (display "  free-variables         未绑定标识符（仅确定可分析的表达式）\n"
+      (display "  unbound-identifier     未绑定标识符（仅确定可分析的表达式）\n"
       ) ;display
       (newline)
       (display "  arity                  Same-file call argument count warning\n")
@@ -349,9 +349,9 @@
             (string-append "  " file ":" (number->string line) ": unit-test: " msg)
           ) ;let
          ) ;
-         ((eq? rule 'free-variables)
+         ((eq? rule 'unbound-identifier)
           (let ((file (cadr viol)) (line (caddr viol)) (name (cadddr viol)))
-            (string-append "  " file ":" (number->string line) ": free-variables: " name)
+            (format #f "  ~a:~a: unbound-identifier: ~a" file line name)
           ) ;let
          ) ;
          ((eq? rule 'arity) (string-append "  arity: " (object->string (cdr viol))))
