@@ -77,4 +77,20 @@
   ) ;let
 ) ;when
 
+;; 回归：大 input（超过管道缓冲区）经 run-pipe 不得死锁。
+;; 此前 Windows 在子进程启动前一次性 WriteFile 全部 input，
+;; input 超过 4KB 管道缓冲区即死锁（如 git log | grep 的 25KB 中间结果）。
+;; 用 python3 生成 64KB 输出再管道过滤，跨平台验证。
+(when (os-windows?)
+  (let* ((big (run-pipe "python3 -c \"print('x' * 65536)\""
+                        "python3 -c \"import sys; print(len(sys.stdin.read().strip()))\""
+                        :timeout 30
+                      ) ;run-pipe
+              ) ;big
+         ) ;
+    (check (either-right? big) => #t)
+    (check (string-trim-both (to-right big)) => "65536")
+  ) ;let
+) ;when
+
 (check-report)
