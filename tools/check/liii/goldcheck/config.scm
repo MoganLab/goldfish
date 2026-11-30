@@ -44,6 +44,7 @@
                 (string=? name "unit-test")
                 (string=? name "unbound-identifier")
                 (string=? name "arity")
+                (string=? name "record-alist-misuse")
               ) ;or
         (value-error "unknown rule: ~A" name)
       ) ;unless

@@ -10,7 +10,7 @@
 
 (define-library (liii goldcheck unbound-identifier internal bindings)
   (import (scheme base))
-  (export %definition-names %formals)
+  (export %definition-names %formals %record-type-metadata)
   (begin
     (define (%formals form)
       (cond ((symbol? form) (list form))
@@ -38,22 +38,65 @@
       ) ;cond
     ) ;define
 
-    (define (field-names clause)
+    (define (%record-field-metadata clause)
       (if (and (list? clause) (pair? clause))
         (let ((names (cdr clause)))
           (cond
            ((and (eq? (car clause) 'fields) (pair? names) (pair? (car names)))
-            (apply append (map field-names names))
+            (apply append (map %record-field-metadata names))
            ) ;
            ((and (pair? names) (symbol? (car names)))
-            (cons (car names)
-              (if (and (pair? (cdr names)) (symbol? (cadr names))) (list (cadr names)) '())
-            ) ;cons
+            (list
+              (list (car names) (if (pair? (cdr names)) (cadr names) #f))
+            ) ;list
            ) ;
            (else '())
           ) ;cond
         ) ;let
         '()
+      ) ;if
+    ) ;define
+
+    (define (%record-field-modifiers fields)
+      (if (null? fields)
+        '()
+        (append (if (symbol? (cadar fields)) (list (cadar fields)) '())
+          (%record-field-modifiers (cdr fields))
+        ) ;append
+      ) ;if
+    ) ;define
+
+    (define (%record-field-names fields)
+      (if (null? fields)
+        '()
+        (append (if (symbol? (cadar fields))
+                  (list (caar fields) (cadar fields))
+                  (list (caar fields))
+                ) ;if
+          (%record-field-names (cdr fields))
+        ) ;append
+      ) ;if
+    ) ;define
+
+    (define (%record-type-metadata form)
+      (if
+        (and (list? form)
+          (pair? form)
+          (memq (car form) '(define-record-type define*-record-type))
+          (>= (length form) 4)
+          (symbol? (cadr form))
+          (pair? (caddr form))
+          (symbol? (car (caddr form)))
+          (symbol? (cadddr form))
+        ) ;and
+        (let* ((fields (apply append (map %record-field-metadata (cddddr form))))
+               (accessors (map car fields))
+               (modifiers (%record-field-modifiers fields))
+               (field-names (%record-field-names fields))
+              ) ;
+          (list (car (caddr form)) (cadddr form) accessors modifiers field-names)
+        ) ;let*
+        #f
       ) ;if
     ) ;define
 
@@ -66,16 +109,10 @@
           (if (symbol? name) (list name) '())
         ) ;let*
        ) ;
-       ((and (memq (car form) '(define-record-type define*-record-type))
-          (>= (length form) 4)
-          (symbol? (cadr form))
-          (pair? (caddr form))
-          (symbol? (car (caddr form)))
-          (symbol? (cadddr form))
-        ) ;and
-        (append (list (car (caddr form)) (cadddr form))
-          (apply append (map field-names (cddddr form)))
-        ) ;append
+       ((%record-type-metadata form)
+        (let ((metadata (%record-type-metadata form)))
+          (append (list (car metadata) (cadr metadata)) (list-ref metadata 4))
+        ) ;let
        ) ;
        (else '())
       ) ;cond

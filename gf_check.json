@@ -27,6 +27,9 @@
     "arity": {
       "enabled": true
     },
+    "record-alist-misuse": {
+      "enabled": true
+    },
     "no-crlf": {
       "enabled": true,
       "suffix": [

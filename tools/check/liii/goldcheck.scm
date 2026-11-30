@@ -47,6 +47,7 @@
     (liii goldcheck unit-test)
     (liii goldcheck unbound-identifier)
     (liii goldcheck arity)
+    (liii goldcheck record-alist-misuse)
   ) ;import
   (export main check-file-lines check-tree-depth check-no-glue check-file
     check-files make-check-arg-parser format-violation display-help
@@ -155,7 +156,6 @@
         acc
       ) ;if
     ) ;define
-
     (define (check-file-rule-no-glue file-path cfg acc)
       (if
         (and (check-rule-enabled? cfg "no-glue")
@@ -176,7 +176,6 @@
         acc
       ) ;if
     ) ;define
-
     (define (check-file-rule-type-hint file-path cfg acc)
       (if
         (and (check-rule-enabled? cfg "type-hint")
@@ -186,7 +185,6 @@
         acc
       ) ;if
     ) ;define
-
     (define (check-file file-path cfg)
       "检查单个文件是否违反启用的度量规则。"
       (let* ((acc1 (check-file-rule-lines file-path cfg '()))
@@ -198,8 +196,9 @@
              (acc7 (check-file-rule-unit-test file-path cfg acc6))
              (acc8 (check-file-rule-type-hint file-path cfg acc7))
              (acc9 (%check-file-rule-unbound-identifier file-path cfg acc8))
+             (acc10 (%check-file-rule-arity file-path cfg acc9))
             ) ;
-        (reverse (%check-file-rule-arity file-path cfg acc9))
+        (reverse (%check-file-rule-record-alist-misuse file-path cfg acc10))
       ) ;let*
     ) ;define
 
@@ -280,7 +279,8 @@
 
     (define %all-rule-names
       '("max-file-lines" "max-tree-depth" "define-record-type" "layer-order"
-        "no-crlf" "no-glue" "type-hint" "unit-test" "unbound-identifier" "arity")
+        "no-crlf" "no-glue" "type-hint" "unit-test" "unbound-identifier" "arity"
+        "record-alist-misuse")
     ) ;define
 
     (define (enabled-rule-names cfg)
