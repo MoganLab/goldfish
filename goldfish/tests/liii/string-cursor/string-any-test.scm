@@ -24,18 +24,13 @@
 ;;
 ;; 说明
 ;; ----
-;; 1. string-any 是 SRFI-130 中的字符串检查函数
-;; 2. 与 (liii string) 中的 string-any 功能相同，但本版本使用 cursor 遍历字符串
-;; 3. start/end 参数可以是整数索引或 string-cursor
-;; 4. 与 (liii string) 版本的差异：本版本只接受谓词(procedure)，不支持字符参数
+;; 1. string-any 是 SRFI-130 中的字符串检查函数，使用 cursor 遍历字符串
+;; 2. start/end 参数可以是整数索引或 string-cursor
+;; 3. 与 (liii string) 版本的差异：本版本只接受谓词(procedure)，不支持字符参数
+;; 4. (liii string) 库也提供 string-any，支持 char/pred? 两种参数类型，基于整数索引遍历
+;;    参见：gf doc liii/string "string-any"
 ;; 5. 支持 Unicode 字符（包括多字节字符如中文、Emoji）的正确遍历和检查
-;;
-;; 说明
-;; ----
-;; (liii string) 库中也提供了 string-any 函数，该版本支持 char/pred?
-;; 两种参数类型，基于整数索引遍历。
-;; 参见: gf doc liii/string "string-any"
-;; 性能：O(n)，n 为检查的字符数
+;; 6. 性能：O(n)，n 为检查的字符数
 
 (import (liii check) (scheme char))
 (import (liii string-cursor))
@@ -54,7 +49,11 @@
 (check (string-any char-numeric? "abc") => #f)
 
 ;; 返回第一个满足谓词的结果
-(check (string-any (lambda (c) (if (char-numeric? c) c #f)) "abc123") => #\1)
+(check
+  (string-any (lambda (c) (if (char-numeric? c) c #f)) "abc123")
+  =>
+  #\1
+) ;check
 
 ;; 测试中文字符
 (check (string-any char? "中文") => #t)
@@ -72,11 +71,13 @@
 (check (string-any char-numeric? "中文123" 0 2) => #f)
 
 ;; 测试谓词返回非布尔真值（SRFI-130 特性）
-(check (string-any (lambda (c) (if (char-numeric? c) (string c) #f)) "abc123")
+(check
+  (string-any (lambda (c) (if (char-numeric? c) (string c) #f)) "abc123")
   =>
   "1"
 ) ;check
-(check (string-any (lambda (c) (if (char=? c #\中) 'found #f)) "中文测试")
+(check
+  (string-any (lambda (c) (if (char=? c #\中) 'found #f)) "中文测试")
   =>
   'found
 ) ;check
