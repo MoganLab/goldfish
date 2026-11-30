@@ -22,6 +22,7 @@
         (liii path)
         (liii sys)
         (liii list)
+        (liii go)
         (liii os)
         (liii goldtest)
 ) ;import
@@ -193,12 +194,13 @@
 ) ;check
 
 ;; ===== 场景14: -j / --jobs 选项解析 =====
-(check (parse-test-jobs '("bin/gf" "test")) => 8)
+;; 默认（未指定 -j）按 CPU 核数自适应，不再固定 8
+(check (parse-test-jobs '("bin/gf" "test")) => (go-worker-count))
 (check (parse-test-jobs '("bin/gf" "test" "-j" "4" "json")) => 4)
 (check (parse-test-jobs '("bin/gf" "test" "-j" "10")) => 10)
 (check (parse-test-jobs '("bin/gf" "test" "--jobs=8")) => 8)
 (check (parse-test-jobs '("bin/gf" "test" "-j=16")) => 16)
-(check (parse-test-jobs '("bin/gf" "test" "-j" "0")) => 1)
+;; 负数视为非法，回退串行
 (check (parse-test-jobs '("bin/gf" "test" "-j" "-2")) => 1)
 
 ;; -j 不影响目标位置参数识别

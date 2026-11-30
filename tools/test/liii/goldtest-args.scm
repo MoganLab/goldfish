@@ -19,6 +19,7 @@
     (scheme process-context)
     (liii string)
     (liii argparse)
+    (liii go)
     (liii os)
     (liii path)
   ) ;import
@@ -42,7 +43,10 @@
         (parser :add-argument '((name . "all") (action . store-true)))
         (parser
           :add-argument
-          '((name . "jobs") (short . "j") (type . number) (default . 8))
+          ;; 默认 0 表示自动：按 CPU 核数取值（见 parse-test-jobs）。
+          ;; 固定 8 在低核数机器（如 CI 3 核 runner）上并发过高，
+          ;; 子进程创建挤兑失败被误报为超时。
+          '((name . "jobs") (short . "j") (type . number) (default . 0))
         ) ;parser
         (parser :add-argument '((name . "help")
                                 (short . "h")
@@ -92,7 +96,12 @@
       (let ((parser (make-test-arg-parser)))
         (parser :parse-argv args)
         (let ((j (parser 'jobs)))
-          (if (and (number? j) (> j 0)) (exact j) 1)
+          (cond ((and (number? j) (> j 0)) (exact j))
+                ;; 未显式指定（默认 0）：按 CPU 核数自适应，
+                ;; 避免低核数机器上并发过高导致子进程创建失败
+                ((or (not (number? j)) (zero? j)) (go-worker-count))
+                (else 1)
+          ) ;cond
         ) ;let
       ) ;let
     ) ;define
@@ -205,7 +214,7 @@
       (display (string-append "gf test - Goldfish Scheme Test Runner\n\n"
                  "Usage:\n" "  gf test [options] [PATH|PATTERN]\n\n"
                  "Options:\n"
-                 "  -j, --jobs NUM                   Number of parallel worker jobs (default: 8)\n"
+                 "  -j, --jobs NUM                   Number of parallel worker jobs (default: CPU count)\n"
                  "  --all                            Run all tests (greedy: changed first, then all)\n"
                  "  --changed-since REV              Run tests changed since REV\n"
                  "  --force, --no-cache              Bypass cache, always run tests\n"

@@ -23,6 +23,7 @@
 #include <sstream>
 #include <string>
 #include <tbox/tbox.h>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1096,14 +1097,14 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     h_in_write= NULL;
   }
   else if (input) {
+    // 仅建管道、保留写端 h_in_write；input 的实际写入推迟到子进程启动后
+    // 由独立写线程完成。此前在进程启动前一次性 WriteFile 全部 input，
+    // 当 input 超过管道缓冲区（Windows 默认 4KB）时 WriteFile 阻塞等待
+    // 读者排空，而子进程尚未创建，导致死锁（如 git log | grep 的 25KB 中间结果）。
     CreatePipe (&h_in_read, &h_in_write, &sa, 0);
     SetHandleInformation (h_in_write, HANDLE_FLAG_INHERIT, 0);
-    attr.intype  = TB_PROCESS_REDIRECT_TYPE_FILE;
-    attr.in.file = (tb_file_ref_t) h_in_read;
-    DWORD written= 0;
-    WriteFile (h_in_write, input, (DWORD) input_len, &written, NULL);
-    CloseHandle (h_in_write);
-    h_in_write= NULL;
+    attr.intype = TB_PROCESS_REDIRECT_TYPE_FILE;
+    attr.in.file= (tb_file_ref_t) h_in_read;
   }
 #else
   else if (stdin_null) {
@@ -1115,13 +1116,13 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     tb_pipe_file_exit (in_pipe[1]);
   }
   else if (input) {
+    // 同 Windows：仅建管道、保留写端 in_pipe[1]，写入推迟到子进程启动后
+    // 由独立写线程完成，避免大 input 在进程启动前阻塞写死锁。
     tb_size_t mode[2]= {TB_PIPE_MODE_RO | TB_PIPE_MODE_BLOCK, TB_PIPE_MODE_WO | TB_PIPE_MODE_BLOCK};
     tb_pipe_file_init_pair (in_pipe, mode, 0);
     set_pipe_pair_cloexec (in_pipe);
     attr.intype = TB_PROCESS_REDIRECT_TYPE_PIPE;
     attr.in.pipe= in_pipe[0];
-    tb_pipe_file_write (in_pipe[1], (tb_byte_t*) input, input_len);
-    tb_pipe_file_exit (in_pipe[1]);
   }
 #endif
 
@@ -1197,6 +1198,11 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     tb_pipe_file_exit (err_pipe[1]);
     err_pipe[1]= tb_null;
   }
+  // 父进程关闭 input 读端（已交给子进程），写端 in_pipe[1] 留给写线程。
+  if (in_pipe[0]) {
+    tb_pipe_file_exit (in_pipe[0]);
+    in_pipe[0]= tb_null;
+  }
 #endif
 
   string    stdout_str;
@@ -1204,6 +1210,30 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
   tb_long_t status= -1;
 
   if (process) {
+    // 子进程已启动，现在才写 input：独立写线程阻塞写 stdin，主线程同时
+    // 排空 stdout/stderr，避免大 input 与输出互相等待的死锁。
+    // 写线程写完即关闭写端，使子进程 stdin 收到 EOF。
+    std::thread input_writer;
+#ifdef TB_CONFIG_OS_WINDOWS
+    if (input && h_in_write) {
+      HANDLE h_write= h_in_write;
+      h_in_write    = NULL; // 所有权移交写线程
+      input_writer  = std::thread ([h_write, input, input_len] () {
+        DWORD written= 0;
+        WriteFile (h_write, input, (DWORD) input_len, &written, NULL);
+        CloseHandle (h_write);
+      });
+    }
+#else
+    if (input && in_pipe[1]) {
+      tb_pipe_file_ref_t w= in_pipe[1];
+      in_pipe[1]          = tb_null; // 所有权移交写线程
+      input_writer        = std::thread ([w, input, input_len] () {
+        tb_pipe_file_write (w, (tb_byte_t*) input, input_len);
+        tb_pipe_file_exit (w);
+      });
+    }
+#endif
     tb_hong_t start_time= tb_mclock ();
     bool      timed_out = false;
     bool      out_open  = need_stdout_pipe;
@@ -1449,6 +1479,10 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
         status= -1;
       }
     }
+    // 子进程已退出/被 kill，管道读端关闭，写线程的 WriteFile/write 会
+    // 失败返回（Windows ERROR_NO_DATA / POSIX EPIPE，SIGPIPE 已被 tbox 忽略），
+    // join 不会阻塞。若写线程仍在写而子进程未读，超时路径已 kill 子进程。
+    if (input_writer.joinable ()) input_writer.join ();
     tb_process_exit (process);
   }
 #ifdef TB_CONFIG_OS_WINDOWS
@@ -1460,6 +1494,16 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
 #ifdef TB_CONFIG_OS_WINDOWS
   if (h_out_read) CloseHandle (h_out_read);
   if (h_err_read) CloseHandle (h_err_read);
+  // 进程启动失败时写线程未启动，补关 input 写端避免句柄泄漏。
+  if (h_in_write) {
+    CloseHandle (h_in_write);
+    h_in_write= NULL;
+  }
+#else
+  if (in_pipe[1]) {
+    tb_pipe_file_exit (in_pipe[1]);
+    in_pipe[1]= tb_null;
+  }
 #endif
 
   s7_pointer out_s7 = s7_make_string (sc, stdout_str.c_str ());
