@@ -1,5 +1,5 @@
 (define-library (liii alist)
-  (import (liii base) (liii list) (liii error) (scheme case-lambda))
+  (import (scheme base) (liii list) (liii error) (scheme case-lambda))
   (export alist? alist-cons alist-ref alist-ref/default vector->alist)
   (begin
 
@@ -14,6 +14,9 @@
        ) ;
        ((alist key thunk) (alist-ref alist key thunk eqv?))
        ((alist key thunk =)
+        (unless (alist? alist)
+          (type-error "alist-ref: first argument must be an alist" alist)
+        ) ;unless
         (let ((value (assoc key alist =)))
           (if value (cdr value) (thunk))
         ) ;let
@@ -23,22 +26,29 @@
 
     (define alist-ref/default
       (case-lambda
-       ((alist key default) (alist-ref alist key (lambda () default)))
-       ((alist key default =) (alist-ref alist key (lambda () default) =))
+       ((alist key default) (alist-ref/default alist key default eqv?))
+       ((alist key default =)
+        (unless (alist? alist)
+          (type-error "alist-ref/default: first argument must be an alist" alist)
+        ) ;unless
+        (let ((value (assoc key alist =)))
+          (if value (cdr value) default)
+        ) ;let
+       ) ;
       ) ;case-lambda
     ) ;define
 
-    (define (vector->alist x)
-      (unless (vector? x)
-        (error 'type-error "vector->alist: argument must be a vector" x)
+    (define (vector->alist vec)
+      (unless (vector? vec)
+        (type-error "vector->alist: argument must be a vector" vec)
       ) ;unless
-      (if (zero? (length x))
-        '()
-        (let loop
-          ((x (vector->list x)) (n 0))
-          (cons (cons n (car x)) (if (null? (cdr x)) '() (loop (cdr x) (+ n 1))))
-        ) ;let
-      ) ;if
+      (let loop
+        ((elements (vector->list vec)) (n 0))
+        (if (null? elements)
+          '()
+          (cons (cons n (car elements)) (loop (cdr elements) (+ n 1)))
+        ) ;if
+      ) ;let
     ) ;define
   ) ;begin
 ) ;define-library

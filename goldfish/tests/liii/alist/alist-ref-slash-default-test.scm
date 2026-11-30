@@ -31,17 +31,23 @@
 ;;
 ;; 错误处理
 ;; ----
-;; 无
+;; type-error 当alist不是关联列表时抛出。
 
-(import (liii alist) (liii check))
-
+(import (scheme base) (liii alist) (liii check))
 
 (check-set-mode! 'report-failed)
 
-
-
-
+(check (alist-ref/default '((a . 1)) 'a 2) => 1)
 (check (alist-ref/default '((a . 1)) 'b 2) => 2)
+(check (alist-ref/default '(("a" . 1)) "a" 2 string=?) => 1)
+(check (alist-ref/default '(("a" . 1)) "b" 2 string=?) => 2)
 
+;; 第一个参数不是 alist 时抛出 type-error
+(check-catch 'type-error (alist-ref/default 1 'a 2))
+(check-catch 'type-error (alist-ref/default "not-an-alist" 'a 2))
+(check-catch 'type-error (alist-ref/default '(1 2 3) 'a 2))
+(check-catch 'type-error (alist-ref/default '((a . 1) 2) 'a 2))
+(check-catch 'type-error (alist-ref/default 1 'a 2 eqv?))
+(check-catch 'type-error (alist-ref/default '(1 2 3) 'a 2 eqv?))
 
 (check-report)
