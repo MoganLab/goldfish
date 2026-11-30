@@ -3,8 +3,8 @@
   (export alist? alist-cons alist-ref alist-ref/default vector->alist)
   (begin
 
-    (define (alist? obj)
-      (and (list? obj) (every pair? obj))
+    (define (alist? l)
+      (and (list? l) (every pair? l))
     ) ;define
 
     (define alist-ref
