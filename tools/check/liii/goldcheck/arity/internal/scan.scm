@@ -3,6 +3,7 @@
 ;;
 (define-library (liii goldcheck arity internal scan)
   (import (scheme base)
+    (liii goldcheck arity internal mutation)
     (liii goldcheck arity internal scope)
     (liii goldcheck arity internal signature)
     (liii goldcheck type-hint parse)
@@ -46,8 +47,10 @@
         ) ;let*
       ) ;if
     ) ;define
-    (define (%collect-bindings forms env)
-      (%scope-extend (%collect-bindings-loop forms '()) env)
+    (define (%collect-bindings forms env region)
+      (%scope-extend (%suppress-mutations (%collect-bindings-loop forms '()) region)
+        env
+      ) ;%scope-extend
     ) ;define
     (define (%expand-begins forms)
       (let loop
@@ -60,30 +63,6 @@
               (loop (cdr rest) (cons form acc))
             ) ;if
           ) ;let
-        ) ;if
-      ) ;let
-    ) ;define
-
-    (define (%collect-set-targets form names)
-      (cond ((not (pair? form)) names)
-            ((eq? (car form) 'quote) names)
-            ((and (eq? (car form) 'set!) (pair? (cdr form)) (symbol? (cadr form)))
-             (%collect-set-targets (cddr form) (cons (cadr form) names))
-            ) ;
-            (else (%collect-set-targets (cdr form) (%collect-set-targets (car form) names)))
-      ) ;cond
-    ) ;define
-
-    (define (%mutation-env forms)
-      (let loop
-        ((rest forms) (env '()))
-        (if (not (pair? rest))
-          env
-          (loop (cdr rest)
-            (%scope-extend (map (lambda (name) (cons name 'mutated)) (%collect-set-targets (car rest) '()))
-              env
-            ) ;%scope-extend
-          ) ;loop
         ) ;if
       ) ;let
     ) ;define
@@ -116,7 +95,9 @@
         (if (not (pair? rest))
           acc
           (let ((form (car rest)))
-            (cond ((%definition-form? form) (loop (cdr rest) (cons form acc)))
+            (cond ((or (%definition-form? form) (%macro-name form))
+                   (loop (cdr rest) (cons form acc))
+                  ) ;
                   ((and (pair? form) (eq? (car form) 'begin))
                    (loop (append (cdr form) (cdr rest)) acc)
                   ) ;
@@ -128,7 +109,7 @@
     ) ;define
 
     (define (%body-env forms env)
-      (%collect-bindings (%leading-definitions forms) env)
+      (%collect-bindings (%leading-definitions forms) env forms)
     ) ;define
 
     (define (%scan-body file forms env)
@@ -235,21 +216,14 @@
       ) ;let
     ) ;define
 
-    (define (%let-scope bindings env)
-      (let loop
-        ((rest bindings) (scope env))
-        (if (null? rest)
-          scope
-          (let* ((binding (car rest))
-                 (name (%binding-name binding))
-                 (signature (%procedure-signature (%binding-init binding)))
-                ) ;
-            (loop (cdr rest)
-              (%scope-extend (list (cons name (or signature 'shadow))) scope)
-            ) ;loop
-          ) ;let*
-        ) ;if
-      ) ;let
+    (define (%let-entry binding)
+      (cons (%binding-name binding)
+        (or (%procedure-signature (%binding-init binding)) 'shadow)
+      ) ;cons
+    ) ;define
+
+    (define (%let-scope bindings env region)
+      (%scope-extend (%suppress-mutations (map %let-entry bindings) region) env)
     ) ;define
 
     (define (%scan-let-inits file bindings env)
@@ -269,14 +243,16 @@
                  (loop-scope
                    (if name
                      (%scope-extend
-                       (list (cons name (list 'fixed (length valid-bindings))))
+                       (%suppress-mutations
+                         (list (cons name (list 'fixed (length valid-bindings))))
+                         body
+                       ) ;%suppress-mutations
                        env
                      ) ;%scope-extend
                      env
                    ) ;if
                  ) ;loop-scope
-                 (body-scope (%scope-shadow (map %binding-name valid-bindings) loop-scope))
-                 (body-scope (%let-scope valid-bindings body-scope))
+                 (body-scope (%let-scope valid-bindings loop-scope body))
                 ) ;
             (append inits (%scan-body file body body-scope))
           ) ;let*
@@ -294,10 +270,8 @@
             (append acc (%scan-body file body scope))
             (let* ((binding (car rest))
                    (init-result (%scan-form file (%binding-init binding) scope))
-                   (name (%binding-name binding))
-                   (signature (%procedure-signature (%binding-init binding)))
                    (next
-                     (%scope-extend (list (cons name (or signature 'shadow))) scope)
+                     (%let-scope (list binding) scope (list (cons 'let* (cons (cdr rest) body))))
                    ) ;next
                   ) ;
               (loop (cdr rest) next (append acc init-result))
@@ -311,7 +285,7 @@
       (if (not (and (%let-bindings bindings) (%unique-let-bindings? bindings) (pair? body))
           ) ;not
         '()
-        (let* ((scope (%let-scope bindings env))
+        (let* ((scope (%let-scope bindings env (append (map %binding-init bindings) body)))
                (inits (%scan-let-inits file bindings scope))
               ) ;
           (append inits (%scan-body file body scope))
@@ -327,7 +301,23 @@
                ) ;memq
                '()
               ) ;
-              ((eq? head 'begin) (%scan-body file (cdr form) env))
+              ((eq? head 'begin) (%scan-sequence file (cdr form) env))
+              ((and (eq? head 'cond) (not (%resolve-binding head env)))
+               (let loop
+                 ((rest (cdr form)))
+                 (if (null? rest)
+                   '()
+                   (let ((clause (car rest)))
+                     (append (if (and (pair? clause) (proper-list? clause))
+                               (%scan-sequence file clause env)
+                               '()
+                             ) ;if
+                       (loop (cdr rest))
+                     ) ;append
+                   ) ;let
+                 ) ;if
+               ) ;let
+              ) ;
               ((eq? head 'if) (%scan-sequence file (cdr form) env))
               ((eq? head 'set!)
                (if (and (pair? (cdr form)) (pair? (cddr form)))
@@ -388,8 +378,7 @@
     (define (%scan-file-arity file)
       (let* ((forms (read-all-forms file))
              (body (%expand-begins (%source-body forms)))
-             (mutations (%mutation-env body))
-             (bindings (%collect-bindings body mutations))
+             (bindings (%collect-bindings body '() body))
             ) ;
         (%scan-sequence file body bindings)
       ) ;let*

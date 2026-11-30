@@ -47,44 +47,36 @@
       (if (not (proper-list? formals))
         #f
         (let loop
-          ((rest formals) (required 0) (optional 0) (optional-seen? #f) (names '()))
-          (cond
-           ((null? rest)
-            (if (= optional 0)
-              (list 'fixed required)
-              (list 'range required (+ required optional))
-            ) ;if
-           ) ;
-           ((eq? (car rest) :allow-other-keys)
-            (loop (cdr rest) required optional optional-seen? names)
-           ) ;
-           ((eq? (car rest) :rest)
-            (if (and (pair? (cdr rest))
-                  (%valid-formal? (cadr rest))
-                  (%unique-name? (cadr rest) names)
-                  (null? (cddr rest))
-                ) ;and
-              (list 'rest required)
-              #f
-            ) ;if
-           ) ;
-           ((keyword? (car rest)) #f)
-           ((symbol? (car rest))
-            (and (not optional-seen?)
-              (%valid-formal? (car rest))
-              (%unique-name? (car rest) names)
-              (loop (cdr rest) (+ required 1) optional #f (cons (car rest) names))
-            ) ;and
-           ) ;
-           ((and (pair? (car rest))
-              (proper-list? (car rest))
-              (= (length (car rest)) 2)
-              (%valid-formal? (caar rest))
-              (%unique-name? (caar rest) names)
-            ) ;and
-            (loop (cdr rest) required (+ optional 1) #t (cons (caar rest) names))
-           ) ;
-           (else #f)
+          ((rest formals) (count 0) (optional-seen? #f) (names '()))
+          (cond ((null? rest) (list 'range 0 count))
+                ((eq? (car rest) :allow-other-keys) #f)
+                ((eq? (car rest) :rest)
+                 (if (and (pair? (cdr rest))
+                       (%valid-formal? (cadr rest))
+                       (%unique-name? (cadr rest) names)
+                       (null? (cddr rest))
+                     ) ;and
+                   (list 'rest 0)
+                   #f
+                 ) ;if
+                ) ;
+                ((keyword? (car rest)) #f)
+                ((symbol? (car rest))
+                 (and (not optional-seen?)
+                   (%valid-formal? (car rest))
+                   (%unique-name? (car rest) names)
+                   (loop (cdr rest) (+ count 1) #f (cons (car rest) names))
+                 ) ;and
+                ) ;
+                ((and (pair? (car rest))
+                   (proper-list? (car rest))
+                   (= (length (car rest)) 2)
+                   (%valid-formal? (caar rest))
+                   (%unique-name? (caar rest) names)
+                 ) ;and
+                 (loop (cdr rest) (+ count 1) #t (cons (caar rest) names))
+                ) ;
+                (else #f)
           ) ;cond
         ) ;let
       ) ;if

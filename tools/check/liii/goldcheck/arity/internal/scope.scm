@@ -15,18 +15,7 @@
     ) ;define
 
     (define (%scope-extend bindings env)
-      (append
-        (map
-          (lambda (binding)
-            (if (eq? (%resolve-binding (car binding) env) 'mutated)
-              (cons (car binding) 'mutated)
-              binding
-            ) ;if
-          ) ;lambda
-          bindings
-        ) ;map
-        env
-      ) ;append
+      (append bindings env)
     ) ;define
 
     (define (%scope-shadow names env)
