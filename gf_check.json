@@ -21,7 +21,7 @@
     "unit-test": {
       "enabled": true
     },
-    "free-variables": {
+    "unbound-identifier": {
       "enabled": true
     },
     "arity": {

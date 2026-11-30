@@ -51,13 +51,13 @@
   ) ;let
 ) ;let*
 
-;; 4. Free-variable findings are reported as warnings and do not affect exit status
+;; 4. Unbound-identifier findings are reported as warnings and do not affect exit status
 (let* ((exit-code #f) (saved-exit exit))
   (set! exit (lambda (code) (set! exit-code code)))
   (let ((out
           (with-output-to-string
             (lambda ()
-              (report-and-exit (vector (list 'free-variables "a.scm" 1 "x")) 0.123)
+              (report-and-exit (vector (list 'unbound-identifier "a.scm" 1 "x")) 0.123)
             ) ;lambda
           ) ;with-output-to-string
         ) ;out

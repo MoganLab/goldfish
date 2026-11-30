@@ -39,8 +39,9 @@
 
     (define (display-rule-result result)
       (display
-        (format-rule-line (or (cadr result) (member (car result) '("free-variables"
-                                                                   "arity") string=?))
+        (format-rule-line (or (cadr result)
+                            (member (car result) '("unbound-identifier" "arity") string=?)
+                          ) ;or
           (car result)
           (caddr result)
         ) ;format-rule-line
@@ -130,7 +131,7 @@
         (if (null? items)
           (list->vector (reverse acc))
           (loop (cdr items)
-            (if (memq (caar items) '(free-variables arity)) acc (cons (car items) acc))
+            (if (memq (caar items) '(unbound-identifier arity)) acc (cons (car items) acc))
           ) ;loop
         ) ;if
       ) ;let

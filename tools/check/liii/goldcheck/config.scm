@@ -42,7 +42,7 @@
                 (string=? name "no-glue")
                 (string=? name "type-hint")
                 (string=? name "unit-test")
-                (string=? name "free-variables")
+                (string=? name "unbound-identifier")
                 (string=? name "arity")
               ) ;or
         (value-error "unknown rule: ~A" name)
