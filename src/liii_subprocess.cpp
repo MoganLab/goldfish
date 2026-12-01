@@ -17,12 +17,14 @@
 #include "liii_subprocess.hpp"
 #include "s7.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <sstream>
 #include <string>
 #include <tbox/tbox.h>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -63,6 +65,11 @@ set_pipe_pair_cloexec (tb_pipe_file_ref_t pipe[2]) {
 // tbox (tb_init) sets SIGPIPE to SIG_IGN, which child processes would otherwise
 // inherit across fork/exec and fail to terminate on broken pipes (e.g. `cmd | head`).
 // Temporarily restore SIG_DFL around process creation under a mutex.
+//
+// 注意：sigaction 是进程级状态，SIG_DFL 窗口对所有线程可见。若其它线程
+// （如 input 写线程）恰在窗口内 write 到 broken pipe，SIGPIPE 默认处置会
+// 杀死整个进程。因此写线程必须自行 pthread_sigmask 屏蔽 SIGPIPE，
+// 使 write 返回 EPIPE 而不依赖进程级处置（见 input_writer 线程体）。
 struct ScopedSigpipeDefault {
   std::unique_lock<std::mutex> lock;
   struct sigaction             old_act;
@@ -1096,14 +1103,14 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     h_in_write= NULL;
   }
   else if (input) {
+    // 仅建管道、保留写端 h_in_write；input 的实际写入推迟到子进程启动后
+    // 由独立写线程完成。此前在进程启动前一次性 WriteFile 全部 input，
+    // 当 input 超过管道缓冲区（Windows 默认 4KB）时 WriteFile 阻塞等待
+    // 读者排空，而子进程尚未创建，导致死锁（如 git log | grep 的 25KB 中间结果）。
     CreatePipe (&h_in_read, &h_in_write, &sa, 0);
     SetHandleInformation (h_in_write, HANDLE_FLAG_INHERIT, 0);
-    attr.intype  = TB_PROCESS_REDIRECT_TYPE_FILE;
-    attr.in.file = (tb_file_ref_t) h_in_read;
-    DWORD written= 0;
-    WriteFile (h_in_write, input, (DWORD) input_len, &written, NULL);
-    CloseHandle (h_in_write);
-    h_in_write= NULL;
+    attr.intype = TB_PROCESS_REDIRECT_TYPE_FILE;
+    attr.in.file= (tb_file_ref_t) h_in_read;
   }
 #else
   else if (stdin_null) {
@@ -1113,15 +1120,17 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     attr.intype = TB_PROCESS_REDIRECT_TYPE_PIPE;
     attr.in.pipe= in_pipe[0];
     tb_pipe_file_exit (in_pipe[1]);
+    in_pipe[1]= tb_null; // 已关闭，必须置空：末尾失败清理会再关一次，
+                         // fd 号被并发线程复用后双重关闭会关错 fd（EBADF）
   }
   else if (input) {
+    // 同 Windows：仅建管道、保留写端 in_pipe[1]，写入推迟到子进程启动后
+    // 由独立写线程完成，避免大 input 在进程启动前阻塞写死锁。
     tb_size_t mode[2]= {TB_PIPE_MODE_RO | TB_PIPE_MODE_BLOCK, TB_PIPE_MODE_WO | TB_PIPE_MODE_BLOCK};
     tb_pipe_file_init_pair (in_pipe, mode, 0);
     set_pipe_pair_cloexec (in_pipe);
     attr.intype = TB_PROCESS_REDIRECT_TYPE_PIPE;
     attr.in.pipe= in_pipe[0];
-    tb_pipe_file_write (in_pipe[1], (tb_byte_t*) input, input_len);
-    tb_pipe_file_exit (in_pipe[1]);
   }
 #endif
 
@@ -1197,13 +1206,82 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     tb_pipe_file_exit (err_pipe[1]);
     err_pipe[1]= tb_null;
   }
+  // 父进程关闭 input 读端（已交给子进程），写端 in_pipe[1] 留给写线程。
+  if (in_pipe[0]) {
+    tb_pipe_file_exit (in_pipe[0]);
+    in_pipe[0]= tb_null;
+  }
 #endif
 
   string    stdout_str;
   string    stderr_str;
   tb_long_t status= -1;
 
+  // 启动失败与超时区分：-1 仅表示已确认的执行超时；启动失败用 -2 并在
+  // stderr 给出原因。此前启动失败也返回 -1，被测试 runner 误报为
+  // "timeout 300s, killed"（实际毫秒级返回），掩盖真实故障。
+  if (!process) {
+    int e     = errno;
+    stderr_str= string ("subprocess: failed to start command: ") + strerror (e);
+    status    = -2;
+  }
+
   if (process) {
+    // 子进程已启动，现在才写 input：独立写线程阻塞写 stdin，主线程同时
+    // 排空 stdout/stderr，避免大 input 与输出互相等待的死锁。
+    // 写线程写完即关闭写端，使子进程 stdin 收到 EOF。
+    std::thread       input_writer;
+    std::atomic<bool> input_writer_stop{false};
+#ifdef TB_CONFIG_OS_WINDOWS
+    if (input && h_in_write) {
+      HANDLE h_write= h_in_write;
+      h_in_write    = NULL; // 所有权移交写线程
+      input_writer  = std::thread ([h_write, input, input_len] () {
+        DWORD written= 0;
+        WriteFile (h_write, input, (DWORD) input_len, &written, NULL);
+        CloseHandle (h_write);
+      });
+    }
+#else
+    if (input && in_pipe[1]) {
+      tb_pipe_file_ref_t w= in_pipe[1];
+      in_pipe[1]          = tb_null; // 所有权移交写线程
+                                     // macOS：write 到 broken pipe 产生的 SIGPIPE 是进程定向投递，内核会
+                                     // 选一个未屏蔽的线程（如主线程）执行默认处置杀死整个进程，仅屏蔽
+                                     // 写线程不够；对写端 fd 设 F_SETNOSIGPIPE 从源头抑制信号。
+#ifdef F_SETNOSIGPIPE
+      fcntl (tb_pipefile2fd (w), F_SETNOSIGPIPE, 1);
+#endif
+      input_writer= std::thread ([w, input, input_len, &input_writer_stop] () {
+        // Linux：write 的 SIGPIPE 线程定向，屏蔽本线程即可让 write 返回 EPIPE。
+        // 其它线程 spawn 期间 ScopedSigpipeDefault 会把进程级处置临时改为
+        // SIG_DFL，若不屏蔽，本线程写 broken pipe 会杀死整个进程
+        // （CI 并行跑测试时表现为随机超时/失败）。
+        sigset_t sigpipe_set;
+        sigemptyset (&sigpipe_set);
+        sigaddset (&sigpipe_set, SIGPIPE);
+        pthread_sigmask (SIG_BLOCK, &sigpipe_set, nullptr);
+        // 非阻塞写 + poll：子进程退出后若孙进程仍持有读端，阻塞 write 会
+        // 一直挂起；poll 读端关闭时返回 POLLHUP/POLLERR，stop 标志由主线程
+        // 在子进程退出/超时后置位，两者都能及时结束写线程。
+        int fd= tb_pipefile2fd (w);
+        fcntl (fd, F_SETFL, fcntl (fd, F_GETFL) | O_NONBLOCK);
+        size_t off= 0;
+        while (off < input_len && !input_writer_stop.load (std::memory_order_acquire)) {
+          ssize_t n= write (fd, input + off, input_len - off);
+          if (n > 0) {
+            off+= (size_t) n;
+            continue;
+          }
+          if (n < 0 && errno != EAGAIN && errno != EINTR) break; // EPIPE 等
+          struct pollfd pfd = {fd, POLLOUT, 0};
+          int           pret= ::poll (&pfd, 1, 50);
+          if (pret > 0 && (pfd.revents & (POLLHUP | POLLERR))) break;
+        }
+        tb_pipe_file_exit (w);
+      });
+    }
+#endif
     tb_hong_t start_time= tb_mclock ();
     bool      timed_out = false;
     bool      out_open  = need_stdout_pipe;
@@ -1449,6 +1527,12 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
         status= -1;
       }
     }
+    // 子进程已退出/被 kill，管道读端关闭，写线程的 WriteFile/write 会
+    // 失败返回（Windows ERROR_NO_DATA / POSIX EPIPE），join 不会阻塞。
+    // 若孙进程仍持有读端（sh -c 'sleep 30 <&0 &'），写线程由 stop 标志
+    // 唤醒并主动退出，不会突破 :timeout 语义（见写线程体）。
+    input_writer_stop.store (true, std::memory_order_release);
+    if (input_writer.joinable ()) input_writer.join ();
     tb_process_exit (process);
   }
 #ifdef TB_CONFIG_OS_WINDOWS
@@ -1460,6 +1544,16 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
 #ifdef TB_CONFIG_OS_WINDOWS
   if (h_out_read) CloseHandle (h_out_read);
   if (h_err_read) CloseHandle (h_err_read);
+  // 进程启动失败时写线程未启动，补关 input 写端避免句柄泄漏。
+  if (h_in_write) {
+    CloseHandle (h_in_write);
+    h_in_write= NULL;
+  }
+#else
+  if (in_pipe[1]) {
+    tb_pipe_file_exit (in_pipe[1]);
+    in_pipe[1]= tb_null;
+  }
 #endif
 
   s7_pointer out_s7 = s7_make_string (sc, stdout_str.c_str ());
@@ -1694,6 +1788,7 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
     attr.intype = TB_PROCESS_REDIRECT_TYPE_PIPE;
     attr.in.pipe= in_pipe[0];
     tb_pipe_file_exit (in_pipe[1]);
+    in_pipe[1]= tb_null; // 已关闭置空，避免失败清理双重关闭（fd 复用竞态）
   }
   else if (stdin_pipe) {
     tb_size_t mode[2]= {TB_PIPE_MODE_RO | TB_PIPE_MODE_BLOCK, TB_PIPE_MODE_WO | TB_PIPE_MODE_BLOCK};

@@ -19,6 +19,8 @@
     (scheme process-context)
     (liii string)
     (liii argparse)
+    (liii error)
+    (liii go)
     (liii os)
     (liii path)
   ) ;import
@@ -42,7 +44,9 @@
         (parser :add-argument '((name . "all") (action . store-true)))
         (parser
           :add-argument
-          '((name . "jobs") (short . "j") (type . number) (default . 8))
+          ;; 默认 0.7：按 CPU 核数 70% 取并发，向下取整，至少 1。
+          ;; 见 parse-test-jobs 对 0、(0,1) 比例、整数计数的分别处理。
+          '((name . "jobs") (short . "j") (type . number) (default . 0.7))
         ) ;parser
         (parser :add-argument '((name . "help")
                                 (short . "h")
@@ -88,11 +92,25 @@
       ) ;let
     ) ;define
 
+    ;; -j / --jobs 语义：
+    ;;   0           -> 等于 CPU 核数（1:1 占满）
+    ;;   (0, 1) 小数 -> 按 CPU 核数的比例取值，向下取整，至少 1
+    ;;   >= 1 整数   -> 直接作为并发数
+    ;;   其它（负数、>=1 的小数等）-> value-error
+    ;; 默认 0.7：3 核取 2、16 核取 11，既不在低核机器上挤兑子进程创建，
+    ;; 也不在高核机器上过度并发。
     (define (parse-test-jobs args)
       (let ((parser (make-test-arg-parser)))
         (parser :parse-argv args)
         (let ((j (parser 'jobs)))
-          (if (and (number? j) (> j 0)) (exact j) 1)
+          (cond ((not (number? j)) (value-error "jobs must be a number" j))
+                ((zero? j) (go-worker-count))
+                ((and (real? j) (> j 0) (< j 1))
+                 (max 1 (exact (floor (* j (go-worker-count)))))
+                ) ;
+                ((and (integer? j) (>= j 1)) j)
+                (else (value-error "jobs must be 0, a ratio in (0,1), or an integer >= 1" j))
+          ) ;cond
         ) ;let
       ) ;let
     ) ;define
@@ -205,7 +223,7 @@
       (display (string-append "gf test - Goldfish Scheme Test Runner\n\n"
                  "Usage:\n" "  gf test [options] [PATH|PATTERN]\n\n"
                  "Options:\n"
-                 "  -j, --jobs NUM                   Number of parallel worker jobs (default: 8)\n"
+                 "  -j, --jobs NUM                   Parallel jobs: 0=CPU count, (0,1)=ratio (floor), int=count (default: 0.7)\n"
                  "  --all                            Run all tests (greedy: changed first, then all)\n"
                  "  --changed-since REV              Run tests changed since REV\n"
                  "  --force, --no-cache              Bypass cache, always run tests\n"

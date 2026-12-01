@@ -22,8 +22,10 @@
         (liii path)
         (liii sys)
         (liii list)
+        (liii go)
         (liii os)
         (liii goldtest)
+        (liii error)
 ) ;import
 
 ;; ============================================================
@@ -193,13 +195,29 @@
 ) ;check
 
 ;; ===== 场景14: -j / --jobs 选项解析 =====
-(check (parse-test-jobs '("bin/gf" "test")) => 8)
+;; 默认（未指定 -j）按 CPU 核数 0.7 比例，向下取整，至少 1
+(check (parse-test-jobs '("bin/gf" "test"))
+  => (max 1 (exact (floor (* 0.7 (go-worker-count))))))
+;; 0 表示等于 CPU 核数（1:1 占满）
+(check (parse-test-jobs '("bin/gf" "test" "-j" "0")) => (go-worker-count))
+;; (0, 1) 小数按比例，向下取整，至少 1
+(check (parse-test-jobs '("bin/gf" "test" "-j" "0.5"))
+  => (max 1 (exact (floor (* 0.5 (go-worker-count))))))
+(check (parse-test-jobs '("bin/gf" "test" "-j" "0.7"))
+  => (max 1 (exact (floor (* 0.7 (go-worker-count))))))
+;; 0.1 在 16 核上为 floor(1.6)=1，但低核机器 floor 后可能为 0，故始终至少 1
+(check (parse-test-jobs '("bin/gf" "test" "-j" "0.1"))
+  => (max 1 (exact (floor (* 0.1 (go-worker-count))))))
+;; >= 1 整数直接作为并发数
+(check (parse-test-jobs '("bin/gf" "test" "-j" "1")) => 1)
 (check (parse-test-jobs '("bin/gf" "test" "-j" "4" "json")) => 4)
 (check (parse-test-jobs '("bin/gf" "test" "-j" "10")) => 10)
 (check (parse-test-jobs '("bin/gf" "test" "--jobs=8")) => 8)
 (check (parse-test-jobs '("bin/gf" "test" "-j=16")) => 16)
-(check (parse-test-jobs '("bin/gf" "test" "-j" "0")) => 1)
-(check (parse-test-jobs '("bin/gf" "test" "-j" "-2")) => 1)
+;; 非法：负数报 value-error
+(check-catch 'value-error (parse-test-jobs '("bin/gf" "test" "-j" "-2")))
+;; 非法：>= 1 的小数报 value-error
+(check-catch 'value-error (parse-test-jobs '("bin/gf" "test" "-j" "1.5")))
 
 ;; -j 不影响目标位置参数识别
 (check (parse-test-args '("bin/gf" "test" "-j" "4" "json"))

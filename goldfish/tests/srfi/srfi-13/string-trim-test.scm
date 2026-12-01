@@ -32,17 +32,12 @@
 ;;
 ;; 注意
 ;; ----
-;; string-trim会从字符串的左侧（开头）开始移除字符，直到遇到第一个不匹配指定条件的字符为止。
-;; 当使用谓词参数时，所有使谓词返回#t的连续字符都会被移除。
-;;
-;; 对于空字符串，始终返回空字符串。
-;; 当字符串以不匹配的字符开头，或字符串为空字符串时，返回原字符串的副本。
-;;
-;; 注意
-;; ----
-;; string-trim, string-trim-left, string-trim-right, string-trim-both
-;; 这些函数在处理 Unicode 字符(如中文)时可能有字节截断问题。
-;; 对于 Unicode 字符串，建议使用 (liii unicode) 中的 utf8-string-trim-* 系列函数。
+;; - string-trim 会从字符串的左侧（开头）开始移除字符，直到遇到第一个不匹配指定条件的字符为止
+;; - 当使用谓词参数时，所有使谓词返回 #t 的连续字符都会被移除
+;; - 对于空字符串，始终返回空字符串
+;; - 当字符串以不匹配的字符开头或为空字符串时，返回原字符串的副本
+;; - string-trim/string-trim-left/string-trim-right/string-trim-both 处理 Unicode 字符（如中文）时可能有字节截断问题
+;; - 对于 Unicode 字符串，建议使用 (liii unicode) 的 utf8-string-trim-* 系列函数
 ;;
 ;; 错误处理
 ;; ----

@@ -71,7 +71,7 @@
     ) ;define
 
     (define (check-doc-body body next-body l-num rel-path state)
-      ;; state: (fn-name fn-line has-desc has-syntax has-params has-ret first-sec-seen viols)
+      ;; state: (fn-name fn-line has-desc has-syntax has-params has-ret first-sec-seen seen-secs viols)
       (let ((fn-name (list-ref state 0))
             (fn-line (list-ref state 1))
             (has-desc (list-ref state 2))
@@ -79,7 +79,8 @@
             (has-params (list-ref state 4))
             (has-ret (list-ref state 5))
             (first-sec (list-ref state 6))
-            (viols (list-ref state 7))
+            (seen-secs (list-ref state 7))
+            (viols (list-ref state 8))
             (has-div (and next-body (divider-string? next-body)))
            ) ;
         (cond
@@ -92,9 +93,12 @@
               has-params
               has-ret
               first-sec
+              seen-secs
               (cons (list 'unit-test rel-path l-num "缺少函数名声明") viols)
             ) ;list
-            (list body l-num has-desc has-syntax has-params has-ret first-sec viols)
+            (list body l-num has-desc has-syntax has-params has-ret first-sec
+              seen-secs viols
+            ) ;list
           ) ;if
          ) ;
          ((string=? body "示例")
@@ -105,6 +109,7 @@
             has-params
             has-ret
             #t
+            seen-secs
             (cons (list 'unit-test
                     rel-path
                     l-num
@@ -115,19 +120,33 @@
           ) ;list
          ) ;
          ((member body %standard-sections)
-          (let ((v
-                  (if has-div
-                    viols
-                    (cons (list 'unit-test
-                            rel-path
-                            l-num
-                            (string-append "小节标题【" body "】下方必须紧跟 '----' 分割线")
-                          ) ;list
-                      viols
-                    ) ;cons
-                  ) ;if
-                ) ;v
-               ) ;
+          (let* ((dup? (member body seen-secs))
+                 (v1
+                   (if has-div
+                     viols
+                     (cons (list 'unit-test
+                             rel-path
+                             l-num
+                             (string-append "小节标题【" body "】下方必须紧跟 '----' 分割线")
+                           ) ;list
+                       viols
+                     ) ;cons
+                   ) ;if
+                 ) ;v1
+                 (v2
+                   (if dup?
+                     (cons (list 'unit-test
+                             rel-path
+                             l-num
+                             (string-append "小节标题【" body "】重复出现")
+                           ) ;list
+                       v1
+                     ) ;cons
+                     v1
+                   ) ;if
+                 ) ;v2
+                 (secs (if dup? seen-secs (cons body seen-secs)))
+                ) ;
             (list fn-name
               fn-line
               has-desc
@@ -135,9 +154,10 @@
               (or has-params (string=? body "参数"))
               (or has-ret (string=? body "返回值"))
               #t
-              v
+              secs
+              v2
             ) ;list
-          ) ;let
+          ) ;let*
          ) ;
          (has-div
            (list fn-name
@@ -147,6 +167,7 @@
              has-params
              has-ret
              #t
+             seen-secs
              (cons (list 'unit-test
                      rel-path
                      l-num
@@ -158,7 +179,9 @@
          ) ;has-div
          (else
            (let ((desc? (or has-desc (and (not first-sec) (not (divider-string? body))))))
-             (list fn-name fn-line desc? has-syntax has-params has-ret first-sec viols)
+             (list fn-name fn-line desc? has-syntax has-params has-ret first-sec
+               seen-secs viols
+             ) ;list
            ) ;let
          ) ;else
         ) ;cond
@@ -172,7 +195,7 @@
             (has-syntax (list-ref state 3))
             (has-params (list-ref state 4))
             (has-ret (list-ref state 5))
-            (viols (list-ref state 7))
+            (viols (list-ref state 8))
             (fallback-line (if (list-ref state 1) (list-ref state 1) 1))
            ) ;
         (let* ((v1 (if (and fn-name (not has-desc))
@@ -204,7 +227,7 @@
     (define (check-doc-elements doc-entries rel-path)
       (let ((n (length doc-entries)))
         (let loop
-          ((k 0) (state (list #f #f #f #f #f #f #f '())))
+          ((k 0) (state (list #f #f #f #f #f #f #f '() '())))
           (if (>= k n)
             (validate-doc-required-sections state rel-path)
             (let* ((entry (list-ref doc-entries k))
