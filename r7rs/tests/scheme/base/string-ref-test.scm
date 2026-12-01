@@ -32,10 +32,6 @@
 ;;
 ;; type-error
 ;; 当string不是字符串或k不是精确整数时抛出错误。
-;;
-;; 错误处理
-;; ----
-;; 当索引超出范围时，会抛出out-of-range异常。
 
 (import (liii check))
 (import (scheme base))
