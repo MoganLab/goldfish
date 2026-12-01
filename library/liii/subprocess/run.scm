@@ -103,7 +103,6 @@
             (stderr-mode (%keyword-value :stderr-mode opts #f))
             (stdin (%keyword-value :stdin opts #f))
             (cmd-spec (%command->exec-spec command))
-            (orig-dir #f)
            ) ;
         (%check-cwd-conflict command cwd)
         (when (string? cmd-spec)
@@ -130,15 +129,26 @@
         (unless (%valid-env? env)
           (type-error "run-values: :env must be a list of (key . value) string pairs")
         ) ;unless
-        (when cwd
-          (set! orig-dir (getcwd))
-          (chdir cwd)
-        ) ;when
+        ;; cwd 经 attr.curdir 传给 C++ 在子进程内生效，不在父进程 chdir：
+        ;; 当前目录是进程级状态，并行 worker 各自 chdir 会互相污染，
+        ;; 且异常路径可能跳过恢复（CI 并行测试随机失败的根因之一）。
+        ;; 仅 lambda 自定义命令在父进程执行，需要临时 chdir 并用
+        ;; dynamic-wind 保证恢复。
         (let-values (((out err code)
                       (cond
                        ((and (pair? cmd-spec) (eq? (car cmd-spec) 'lambda))
-                        (apply (cadr cmd-spec) (cddr cmd-spec))
-                        (values "" "" 0)
+                        (if cwd
+                          (let ((saved (getcwd)))
+                            (dynamic-wind (lambda () (chdir cwd))
+                              (lambda () (apply (cadr cmd-spec) (cddr cmd-spec)) (values "" "" 0))
+                              (lambda () (chdir saved))
+                            ) ;dynamic-wind
+                          ) ;let
+                          (begin
+                            (apply (cadr cmd-spec) (cddr cmd-spec))
+                            (values "" "" 0)
+                          ) ;begin
+                        ) ;if
                        ) ;
                        ((pair? cmd-spec)
                         (g_subprocess-run-values cmd-spec cwd env input timeout
@@ -153,9 +163,6 @@
                       ) ;cond
                      ) ;
                     ) ;
-          (when orig-dir
-            (chdir orig-dir)
-          ) ;when
           (values out err code)
         ) ;let-values
       ) ;let
@@ -170,47 +177,47 @@
             (stderr (%keyword-value :stderr opts #f))
             (stdin (%keyword-value :stdin opts #f))
             (cmd-spec (%command->exec-spec command))
-            (orig-dir #f)
            ) ;
         (%check-cwd-conflict command cwd)
         (when (string? cmd-spec)
           (%check-string-command cmd-spec)
         ) ;when
-        (when cwd
-          (set! orig-dir (getcwd))
-          (chdir cwd)
-        ) ;when
-        (let ((result
-                (cond
-                 ((and (pair? cmd-spec) (eq? (car cmd-spec) 'lambda))
-                  (apply (cadr cmd-spec) (cddr cmd-spec))
-                  0
-                 ) ;
-                 ((or (pair? cmd-spec) env input timeout stdout stderr stdin)
-                  (let-values (((out err code)
-                                (%run-values command
-                                  :cwd     cwd
-                                  :env     env
-                                  :input   input
-                                  :timeout timeout
-                                  :stdout  (or stdout 'inherit)
-                                  :stderr  (or stderr 'inherit)
-                                  :stdin   stdin
-                                ) ;%run-values
-                               ) ;
-                              ) ;
-                    code
-                  ) ;let-values
-                 ) ;
-                 (else (os-call cmd-spec))
-                ) ;cond
-              ) ;result
-             ) ;
-          (when orig-dir
-            (chdir orig-dir)
-          ) ;when
-          result
-        ) ;let
+        ;; 不再父进程 chdir：子进程命令的 cwd 由 attr.curdir 生效；
+        ;; 简单字符串命令带 :cwd 时也走 g_subprocess-run-values 而非 os-call。
+        (cond
+         ((and (pair? cmd-spec) (eq? (car cmd-spec) 'lambda))
+          ;; lambda 自定义命令在父进程执行，需要临时 chdir 并保证恢复
+          (if cwd
+            (let ((saved (getcwd)))
+              (dynamic-wind (lambda () (chdir cwd))
+                (lambda () (apply (cadr cmd-spec) (cddr cmd-spec)) 0)
+                (lambda () (chdir saved))
+              ) ;dynamic-wind
+            ) ;let
+            (begin
+              (apply (cadr cmd-spec) (cddr cmd-spec))
+              0
+            ) ;begin
+          ) ;if
+         ) ;
+         ((or (pair? cmd-spec) cwd env input timeout stdout stderr stdin)
+          (let-values (((out err code)
+                        (%run-values command
+                          :cwd     cwd
+                          :env     env
+                          :input   input
+                          :timeout timeout
+                          :stdout  (or stdout 'inherit)
+                          :stderr  (or stderr 'inherit)
+                          :stdin   stdin
+                        ) ;%run-values
+                       ) ;
+                      ) ;
+            code
+          ) ;let-values
+         ) ;
+         (else (os-call cmd-spec))
+        ) ;cond
       ) ;let
     ) ;define
 

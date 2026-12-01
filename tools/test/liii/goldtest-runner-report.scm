@@ -138,10 +138,13 @@
              (code (if p5 (caddr base) (cadr base)))
              (out (if p5 (cadddr base) (caddr base)))
              (err (if p5 (car (cddddr base)) (cadddr base)))
-             (reason (if (= code -1)
-                       (string-append " (timeout " (number->string tmo) "s, killed)\n")
-                       (string-append " exit-code=" (number->string code) "\n")
-                     ) ;if
+             ;; -1 仅表示已确认的执行超时；-2 为子进程启动失败（C++ 层
+             ;; 在 stderr 给出原因），不得误报为 "timeout Ns, killed"。
+             (reason
+               (cond ((= code -1) (string-append " (timeout " (number->string tmo) "s, killed)\n"))
+                     ((= code -2) (string-append " (spawn failed)\n"))
+                     (else (string-append " exit-code=" (number->string code) "\n"))
+               ) ;cond
              ) ;reason
             ) ;
         (display (show #f prefix (as-red "FAIL") reason))
