@@ -16,7 +16,7 @@
 (import (scheme base)
   (liii check)
   (liii json)
-  (liii path)
+  (liii os)
   (liii goldcheck)
   (liii goldcheck config)
   (liii goldcheck only)
@@ -25,10 +25,11 @@
 
 (check-set-mode! 'report-failed)
 
-(define (write-record-alist-file name content)
-  (let ((file (path->string (path-join (path-temp-dir) name))))
-    (path-write-bytes (path file) (string->utf8 content))
-    file
+(define (resource-file name)
+  (let ((local (string-append "tests/resources/record-alist-misuse/" name))
+        (alt (string-append "tools/check/tests/resources/record-alist-misuse/" name))
+       ) ;
+    (if (access local 'R_OK) local alt)
   ) ;let
 ) ;define
 
@@ -36,30 +37,7 @@
   (map cadddr violations)
 ) ;define
 
-(let ((file (write-record-alist-file "gf-record-alist-patterns.scm"
-              (string-append "(define-record-type <entry>\n"
-                "  (make-entry key value)\n"
-                "  entry?\n"
-                "  (key entry-key)\n"
-                "  (value entry-value set-entry-value!))\n"
-                "(define current (make-entry 'key 1))\n"
-                "(assoc 'key current)\n"
-                "(assq 'key (make-entry 'key 2))\n"
-                "(assv 'key current)\n"
-                "(car current)\n"
-                "(cdr (make-entry 'key 3))\n"
-                "(entry-key '((key . value)))\n"
-                "(define (local)\n"
-                "  (let ((item (make-entry 'local 4))) (car item)))\n"
-                "(define*-record-type <option>\n"
-                "  (make-option (value #f))\n"
-                "  option?\n"
-                "  (value option-value))\n"
-                "(option-value '((value . #t)))\n"
-              ) ;string-append
-            ) ;write-record-alist-file
-      ) ;file
-     ) ;
+(let ((file (resource-file "gf-record-alist-patterns.scm")))
   (let ((violations (check-record-alist-misuse file)))
     (check (map car violations)
       =>
@@ -81,56 +59,21 @@
       )
     ) ;check
   ) ;let
-  (path-unlink file #t)
 ) ;let
 
-(let ((file (write-record-alist-file "gf-record-alist-clean.scm"
-              (string-append "(define-record-type <entry>\n"
-                "  (make-entry key value) entry? (key entry-key))\n"
-                "(define current (make-entry 'key 1))\n"
-                "(entry-key current)\n"
-                "(define alias current)\n"
-                "(assoc 'key alias)\n"
-                "(assoc 'key '((key . value)))\n"
-                "(entry-key '())\n"
-                "(entry-key '(key))\n"
-                "(let ((make-entry list)) (car (make-entry 'key 1)))\n"
-                "(let make-entry () (car (make-entry)))\n"
-                "(lambda () (car current))\n"
-                "(define changed (make-entry 'key 2))\n"
-                "(set! changed '())\n"
-                "(car changed)\n"
-                "(define (shadow make-entry) (car (make-entry)))\n"
-              ) ;string-append
-            ) ;write-record-alist-file
-      ) ;file
-     ) ;
+(let ((file (resource-file "gf-record-alist-clean.scm")))
   (check (check-record-alist-misuse file) => '())
-  (path-unlink file #t)
 ) ;let
 
-(let ((file (write-record-alist-file "gf-record-alist-rebound-constructor.scm"
-              "(define-record-type <entry> (make-entry) entry?)\n(set! make-entry list)\n(car (make-entry))\n"
-            ) ;write-record-alist-file
-      ) ;file
-     ) ;
+(let ((file (resource-file "gf-record-alist-rebound-constructor.scm")))
   (check (check-record-alist-misuse file) => '())
-  (path-unlink file #t)
 ) ;let
 
-(let ((file (write-record-alist-file "gf-record-alist-ambiguous-constructor.scm"
-              "(define-record-type <entry> (make-record) entry?)\n(define-record-type <other> (make-record) other?)\n(car (make-record))\n"
-            ) ;write-record-alist-file
-      ) ;file
-     ) ;
+(let ((file (resource-file "gf-record-alist-ambiguous-constructor.scm")))
   (check (check-record-alist-misuse file) => '())
-  (path-unlink file #t)
 ) ;let
 
-(let* ((file (write-record-alist-file "gf-record-alist-config.scm"
-               "(define-record-type <entry> (make-entry) entry?)\n(car (make-entry))\n"
-             ) ;write-record-alist-file
-       ) ;file
+(let* ((file (resource-file "gf-record-alist-config.scm"))
        (enabled (string->json
                   "{\"rules\":{\"record-alist-misuse\":{\"enabled\":true}}}"
                 ) ;string->json
@@ -154,7 +97,6 @@
     (check (map caddr only-violations) => '(2))
     (check (map cadddr only-violations) => '("car applied to a record value"))
   ) ;let
-  (path-unlink file #t)
 ) ;let*
 
 (check-report)
