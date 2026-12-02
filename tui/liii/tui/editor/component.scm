@@ -28,12 +28,14 @@
     editor-set-focused! editor-placeholder editor-set-placeholder!
     editor-history-list editor-history editor-set-on-submit! editor-border-color
     editor-set-border-color! editor-max-lines editor-set-max-lines!
-    editor-top-row editor-viewport editor-expanded-text
+    editor-top-row editor-viewport editor-expanded-text editor-replace-range!
   ) ;export
   (import (scheme base)
-    (scheme write)
     (liii base)
     (liii error)
+    (only (liii string) string-contains?)
+    (only (liii list) every)
+    (liii unicode)
     (liii tui text-width)
     (liii tui component)
     (liii tui editor history)
@@ -90,6 +92,52 @@
         (when (procedure? (%ed-on-change data))
           ((%ed-on-change data) ed text)
         ) ;when
+      ) ;let*
+    ) ;define
+
+    (define (editor-replace-range! ed row start end replacement offset)
+      (unless (and (editor? ed)
+                (string? replacement)
+                (every exact-integer? (list row start end offset))
+              ) ;and
+        (type-error "editor-replace-range!: invalid argument types")
+      ) ;unless
+      (let* ((data (component-data ed))
+             (buf (%ed-buffer data))
+             (lines (buffer-lines buf))
+             (reg (%ed-pastes data))
+            ) ;
+        (unless
+          (and (<= 0 row (- (length lines) 1))
+            (<= 0 offset (utf8-string-length replacement))
+            (not (string-contains? replacement "\n"))
+            (not (string-contains? replacement "\r"))
+          ) ;and
+          (value-error "editor-replace-range!: invalid row, replacement or offset")
+        ) ;unless
+        (let* ((line (list-ref lines row)) (n (utf8-string-length line)))
+          (unless (and (<= 0 start end n)
+                    (not (paste-marker-interior? reg line start))
+                    (not (paste-marker-interior? reg line end))
+                  ) ;and
+            (value-error "editor-replace-range!: invalid range or partial paste marker")
+          ) ;unless
+          (let ((new-line (string-append (if (= start 0) "" (utf8-substring line 0 start))
+                            replacement
+                            (if (= end n) "" (utf8-substring line end n))
+                          ) ;string-append
+                ) ;new-line
+               ) ;
+            (%ed-undo-stack-set! data (cons (%editor-snapshot data) (%ed-undo-stack data)))
+            (%ed-last-action-set! data #f)
+            (buffer-lines-set! buf (%replace-line lines row new-line))
+            (editor-set-cursor! ed row (+ start offset))
+            (when (procedure? (%ed-on-change data))
+              ((%ed-on-change data) ed (buffer-text buf))
+            ) ;when
+            #t
+          ) ;let
+        ) ;let*
       ) ;let*
     ) ;define
 

@@ -30,6 +30,7 @@
     text-area?
     editor-text
     editor-set-text!
+    editor-replace-range!
     editor-cursor
     editor-set-cursor!
     editor-display-col

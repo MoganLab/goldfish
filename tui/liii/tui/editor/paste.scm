@@ -29,7 +29,7 @@
     %paste-large? make-paste-registry paste-registry? paste-registry-add!
     paste-registry-clear! paste-registry-count paste-registry-remove!
     paste-registry-snapshot paste-registry-restore! paste-expand
-    paste-marker-at-end paste-marker-at-start
+    paste-marker-at-end paste-marker-at-start paste-marker-interior?
   ) ;export
   (import (scheme base) (liii base) (liii list) (liii string) (liii unicode))
   (begin
@@ -274,6 +274,30 @@
           ) ;let
         ) ;if
       ) ;let
+    ) ;define
+
+    ;; A marker contains no nested brackets. Search the prefix by bytes once,
+    ;; then check its nearest opening bracket against the live registry.
+    (define (paste-marker-interior? reg line col)
+      (and (> (paste-registry-count reg) 0)
+        (> col 0)
+        (let ((prefix (utf8-substring line 0 col)))
+          (let loop
+            ((i (- (string-length prefix) 1)))
+            (cond ((< i 0) #f)
+                  ((char=? (string-ref prefix i) #\]) #f)
+                  ((char=? (string-ref prefix i) #\[)
+                   (let* ((start (utf8-string-length (substring prefix 0 i)))
+                          (hit (paste-marker-at-start reg line start))
+                         ) ;
+                     (and hit (< col (cdr hit)))
+                   ) ;let*
+                  ) ;
+                  (else (loop (- i 1)))
+            ) ;cond
+          ) ;let
+        ) ;let
+      ) ;and
     ) ;define
 
     ;; 光标前是否恰好以一个有效标记结尾，返回 (marker . start-col) 或 #f
