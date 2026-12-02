@@ -19,6 +19,7 @@ gf doc make-editor
 ## 函数分类索引
 
 ### 编辑器组件构建与谓词
+
 - `make-editor` - 创建通用行编辑器组件
 - `editor?` - 判断是否为编辑器组件
 - `make-text-input` - 创建单行文本输入框
@@ -27,7 +28,9 @@ gf doc make-editor
 - `text-area?` - 判断是否为多行编辑区
 
 ### 内容与光标操作
+
 - `editor-text` - 获取全文内容
+- `editor-replace-range!` - 原子替换单行逻辑区间并定位光标，支持一次撤销
 - `editor-set-text!` - 设置全文内容
 - `editor-expanded-text` - 获取展开粘贴标记后的完整内容
 - `editor-lines` - 获取文本行列表
@@ -37,12 +40,14 @@ gf doc make-editor
 - `editor-display-position` - 获取相对视口的光标显示位置
 
 ### 焦点与占位提示
+
 - `editor-focused?` - 查询聚焦状态
 - `editor-set-focused!` - 设置聚焦状态
 - `editor-placeholder` - 获取占位提示
 - `editor-set-placeholder!` - 设置占位提示
 
 ### 视口与外观
+
 - `editor-max-lines` - 获取最大可视行数
 - `editor-set-max-lines!` - 设置最大可视行数
 - `editor-top-row` - 获取视口起始行号
@@ -51,6 +56,7 @@ gf doc make-editor
 - `editor-set-border-color!` - 设置边框颜色
 
 ### 历史记录与提交
+
 - `editor-history` - 获取内部历史管理器
 - `editor-history-list` - 获取历史条目列表
 - `editor-set-on-submit!` - 设置提交回调
