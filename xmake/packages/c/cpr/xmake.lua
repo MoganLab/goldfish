@@ -50,6 +50,11 @@ package("cpr")
         table.insert(configs, "-DCMAKE_BUILD_TYPE=" .. (package:debug() and "Debug" or "Release"))
         table.insert(configs, "-DBUILD_SHARED_LIBS=" .. (package:config("shared") and "ON" or "OFF"))
         table.insert(configs, "-DCPR_ENABLE_SSL=" .. (package:config("ssl") and "ON" or "OFF"))
+        if package:config("ssl") and package:is_plat("windows", "mingw") then
+            -- CPR 在 Windows 上会优先选择 WinSSL，显式复用 libcurl 的 OpenSSL。
+            table.insert(configs, "-DOPENSSL_ROOT_DIR=" .. package:dep("libcurl"):dep("openssl3"):installdir())
+            table.insert(configs, "-DCPR_FORCE_OPENSSL_BACKEND=ON")
+        end
 
         local opt = {}
         opt.builddir = path.join(package:builddir(), "build")
