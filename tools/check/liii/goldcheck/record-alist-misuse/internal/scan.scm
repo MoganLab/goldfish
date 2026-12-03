@@ -13,7 +13,7 @@
     (liii goldcheck path)
     (liii goldcheck type-hint parse)
     (liii goldcheck record-alist-misuse internal util)
-    (liii goldcheck unbound-identifier internal bindings)
+    (only (liii goldcheck unbound-identifier internal bindings) %formals)
   ) ;import
   (export %scan-record-alist-misuse)
   (begin
@@ -87,8 +87,8 @@
 
     (define (scan-expression file expr constructors accessors shadowed values)
       (cond ((not (pair? expr)) '())
-            ((memq (car expr) ''quasiquote) '())
-            ((eq? (car expr) 'lambda)
+            ((%literal-syntax? (car expr)) '())
+            ((memq (car expr) '(lambda lambda*))
              (if (and (pair? (cdr expr)) (pair? (cddr expr)))
                (scan-sequence file
                  (cddr expr)
@@ -100,10 +100,35 @@
                '()
              ) ;if
             ) ;
-            ((memq (car expr) '(let let*))
-             (scan-let-expression file expr constructors accessors shadowed)
+            ((memq (car expr) '(case cond))
+             (scan-expressions file
+               (%branch-expressions expr)
+               constructors
+               accessors
+               shadowed
+               values
+             ) ;scan-expressions
             ) ;
-            ((memq (car expr) '(letrec letrec*)) '())
+            ((memq (car expr) '(let let*))
+             (let ((parts (%let-parts expr)))
+               (if parts
+                 (scan-let-expression file
+                   (car expr)
+                   parts
+                   constructors
+                   accessors
+                   shadowed
+                   values
+                 ) ;scan-let-expression
+                 '()
+               ) ;if
+             ) ;let
+            ) ;
+            ((memq (car expr)
+               '(letrec letrec* case-lambda do receive let-values let*-values)
+             ) ;memq
+             '()
+            ) ;
             ((memq (car expr) '(define-record-type define*-record-type)) '())
             (else (append (direct-misuse file expr constructors accessors shadowed values)
                     (scan-expressions file (cdr expr) constructors accessors shadowed values)
@@ -112,25 +137,17 @@
       ) ;cond
     ) ;define
 
-    (define (binding-name binding)
-      (and (pair? binding) (symbol? (car binding)) (car binding))
-    ) ;define
-
-    (define (binding-expression binding)
-      (and (pair? binding) (pair? (cdr binding)) (cadr binding))
-    ) ;define
-
-    (define (scan-let-initializers file bindings constructors accessors shadowed)
+    (define (scan-let-initializers file bindings constructors accessors shadowed values)
       (if (not (pair? bindings))
         '()
-        (append (scan-expression file
-                  (binding-expression (car bindings))
-                  constructors
-                  accessors
-                  shadowed
-                  '()
-                ) ;scan-expression
-          (scan-let-initializers file (cdr bindings) constructors accessors shadowed)
+        (append (scan-expression file (cadar bindings) constructors accessors shadowed values)
+          (scan-let-initializers file
+            (cdr bindings)
+            constructors
+            accessors
+            shadowed
+            values
+          ) ;scan-let-initializers
         ) ;append
       ) ;if
     ) ;define
@@ -138,10 +155,7 @@
     (define (let-record-values bindings constructors shadowed invalid)
       (if (not (pair? bindings))
         '()
-        (let* ((binding (car bindings))
-               (name (binding-name binding))
-               (expr (binding-expression binding))
-              ) ;
+        (let* ((binding (car bindings)) (name (car binding)) (expr (cadr binding)))
           (append
             (if (and name
                   (not (memq name invalid))
@@ -156,37 +170,42 @@
       ) ;if
     ) ;define
 
-    (define (scan-let-expression file form constructors accessors shadowed)
-      (let* ((named? (and (eq? (car form) 'let)
-                       (pair? (cdr form))
-                       (pair? (cddr form))
-                       (symbol? (cadr form))
-                     ) ;and
-             ) ;named?
-             (bindings (if named? (caddr form) (cadr form)))
-             (body (if named? (cdddr form) (cddr form)))
-             (names (map binding-name bindings))
-             (scope-names (if named? (cons (cadr form) names) names))
-             (invalid (%append-unique (%duplicate-names names) (%scope-assignment-names body))
-             ) ;invalid
-             (new-shadowed (%append-unique (%append-unique shadowed scope-names)
-                             (%scope-assignment-names body)
-                           ) ;%append-unique
-             ) ;new-shadowed
-             (local-values (let-record-values bindings constructors shadowed invalid))
+    (define (scan-let-expression file kind parts constructors accessors shadowed values)
+      (let* ((named? (car parts))
+             (bindings (cadr parts))
+             (body (caddr parts))
+             (names (map car bindings))
+             (scope-names (if named? (cons named? names) names))
+             (writes (%scope-assignment-names body))
+             (invalid (%append-unique (%duplicate-names names) writes))
+             (new-shadowed (%append-unique (%append-unique shadowed scope-names) writes))
+             (inherited (%drop-values values scope-names))
             ) ;
-        (if (eq? (car form) 'let*)
-          (scan-let-star file bindings body constructors accessors shadowed invalid)
-          (append (scan-let-initializers file bindings constructors accessors shadowed)
-            (scan-sequence file body constructors accessors new-shadowed local-values)
+        (if (eq? kind 'let*)
+          (scan-let-star file bindings body constructors accessors shadowed
+            invalid values
+          ) ;scan-let-star
+          (append (scan-let-initializers file bindings constructors accessors shadowed values)
+            (scan-sequence file
+              body
+              constructors
+              accessors
+              new-shadowed
+              (if named?
+                inherited
+                (append (let-record-values bindings constructors shadowed invalid) inherited)
+              ) ;if
+            ) ;scan-sequence
           ) ;append
         ) ;if
       ) ;let*
     ) ;define
 
-    (define (scan-let-star file bindings body constructors accessors shadowed invalid)
+    (define (scan-let-star file bindings body constructors accessors shadowed
+              invalid values
+            ) ;scan-let-star
       (let loop
-        ((rest bindings) (current-shadowed shadowed) (current-values '()) (acc '()))
+        ((rest bindings) (current-shadowed shadowed) (current-values values) (acc '()))
         (if (not (pair? rest))
           (append acc
             (scan-sequence file
@@ -198,8 +217,11 @@
             ) ;scan-sequence
           ) ;append
           (let* ((binding (car rest))
-                 (name (binding-name binding))
-                 (expr (binding-expression binding))
+                 (name (car binding))
+                 (expr (cadr binding))
+                 (writes (%scope-assignment-names (list expr)))
+                 (current-values (%drop-values current-values writes))
+                 (current-shadowed (%append-unique current-shadowed writes))
                  (violations (scan-expression file expr constructors accessors
                                current-shadowed current-values
                              ) ;scan-expression
@@ -291,37 +313,14 @@
              ) ;constructors
              (accessors (%unique-append inherited-accessors (%metadata-accessors metadata)))
              (local-definitions (%definition-names forms))
-             (shadowed (%append-unique (%append-unique (%append-unique shadowed local-definitions)
-                                         (%scope-assignment-names forms)
-                                       ) ;%append-unique
+             (writes (%scope-assignment-names forms))
+             (shadowed (%append-unique (%append-unique (%append-unique shadowed local-definitions) writes)
                          (record-name-conflicts metadata)
                        ) ;%append-unique
              ) ;shadowed
-             (invalid
-               (%append-unique
-                 (%duplicate-names
-                   (let loop
-                     ((rest forms) (acc '()))
-                     (if (not (pair? rest))
-                       (reverse acc)
-                       (loop (cdr rest) (cons (%definition-name (car rest)) acc))
-                     ) ;if
-                   ) ;let
-                 ) ;%duplicate-names
-                 (%scope-assignment-names forms)
-               ) ;%append-unique
+             (invalid (%append-unique (%duplicate-names (map %definition-name forms)) writes)
              ) ;invalid
-             (initial-values
-               (let loop
-                 ((rest initial-values) (acc '()))
-                 (if (not (pair? rest))
-                   (reverse acc)
-                   (if (memq (caar rest) invalid)
-                     (loop (cdr rest) acc)
-                     (loop (cdr rest) (cons (car rest) acc))
-                   ) ;if
-                 ) ;if
-               ) ;let
+             (initial-values (%drop-values initial-values (append local-definitions invalid))
              ) ;initial-values
             ) ;
         (let loop
