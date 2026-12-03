@@ -85,4 +85,48 @@
   ) ;let
 ) ;let*
 
+;; 6. Record/alist findings are warnings, including alongside blocking violations
+(let* ((exit-code #f) (saved-exit exit))
+  (set! exit (lambda (code) (set! exit-code code)))
+  (let ((out
+          (with-output-to-string
+            (lambda ()
+              (report-and-exit
+                (vector
+                  (list 'record-alist-misuse "a.scm" 2 "car applied to a record value")
+                ) ;vector
+                0.123
+              ) ;report-and-exit
+            ) ;lambda
+          ) ;with-output-to-string
+        ) ;out
+       ) ;
+    (set! exit saved-exit)
+    (check exit-code => 0)
+    (check (string-index-of out "Check warnings: 1 warning(s) found" 0) => 0)
+  ) ;let
+) ;let*
+
+(let* ((exit-code #f) (saved-exit exit))
+  (set! exit (lambda (code) (set! exit-code code)))
+  (let ((out
+          (with-output-to-string
+            (lambda ()
+              (report-and-exit
+                (vector
+                  (list 'record-alist-misuse "a.scm" 2 "car applied to a record value")
+                  (list 'no-crlf "a.scm" 3)
+                ) ;vector
+                0.123
+              ) ;report-and-exit
+            ) ;lambda
+          ) ;with-output-to-string
+        ) ;out
+       ) ;
+    (set! exit saved-exit)
+    (check exit-code => 1)
+    (check-true (string-index-of out "car applied to a record value" 0))
+  ) ;let
+) ;let*
+
 (check-report)

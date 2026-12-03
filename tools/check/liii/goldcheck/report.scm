@@ -40,7 +40,12 @@
     (define (display-rule-result result)
       (display
         (format-rule-line (or (cadr result)
-                            (member (car result) '("unbound-identifier" "arity") string=?)
+                            (member (car result)
+                              '("unbound-identifier"
+                                "arity"
+                                "record-alist-misuse")
+                              string=?
+                            ) ;member
                           ) ;or
           (car result)
           (caddr result)
@@ -131,7 +136,11 @@
         (if (null? items)
           (list->vector (reverse acc))
           (loop (cdr items)
-            (if (memq (caar items) '(unbound-identifier arity)) acc (cons (car items) acc))
+            (if (memq (caar items) '(unbound-identifier arity
+                                      record-alist-misuse))
+              acc
+              (cons (car items) acc)
+            ) ;if
           ) ;loop
         ) ;if
       ) ;let
