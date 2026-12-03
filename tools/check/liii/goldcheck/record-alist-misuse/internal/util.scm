@@ -9,11 +9,17 @@
 ;;
 
 (define-library (liii goldcheck record-alist-misuse internal util)
-  (import (scheme base) (liii goldcheck unbound-identifier internal bindings))
+  (import (scheme base)
+    (only (liii goldcheck unbound-identifier internal bindings)
+      %record-type-metadata
+      %formals
+    ) ;only
+  ) ;import
   (export %record-definition? %record-metadata-in %metadata-constructors
     %metadata-accessors %metadata-binding-names %unique-append %definition-name
     %definition-names %duplicate-names %append-unique %scope-assignment-names
     %direct-record-constructor? %record-value? %without-name %quoted-alist?
+    %let-parts %drop-values %literal-syntax? %branch-expressions
   ) ;export
   (begin
     (define (%record-definition? form)
@@ -77,7 +83,7 @@
 
     (define (%definition-name form)
       (and (pair? form)
-        (memq (car form) '(define define*))
+        (memq (car form) '(define define* define-syntax define-macro))
         (pair? (cdr form))
         (let ((target (cadr form)))
           (if (pair? target) (car target) target)
@@ -122,26 +128,129 @@
       ) ;if
     ) ;define
 
+    (define (%literal-syntax? name)
+      (memq name
+        '(quote quasiquote syntax quasisyntax syntax-rules syntax-case
+           define-syntax define-macro let-syntax letrec-syntax import export)
+      ) ;memq
+    ) ;define
+
+    ;; Return (loop-name bindings body) only for ordinary binding lists.
+    (define (%let-parts form)
+      (and (list? form)
+        (pair? (cdr form))
+        (let* ((named (and (eq? (car form) 'let) (symbol? (cadr form)) (cadr form)))
+               (tail (if named (cddr form) (cdr form)))
+              ) ;
+          (and (pair? tail)
+            (pair? (cdr tail))
+            (list? (car tail))
+            (let loop
+              ((bs (car tail)))
+              (or (null? bs)
+                (and (list? (car bs))
+                  (= (length (car bs)) 2)
+                  (symbol? (caar bs))
+                  (loop (cdr bs))
+                ) ;and
+              ) ;or
+            ) ;let
+            (list named (car tail) (cdr tail))
+          ) ;and
+        ) ;let*
+      ) ;and
+    ) ;define
+
+    (define (without-bound names bound)
+      (cond ((null? names) '())
+            ((memq (car names) bound) (without-bound (cdr names) bound))
+            (else (cons (car names) (without-bound (cdr names) bound)))
+      ) ;cond
+    ) ;define
+
+    (define (%drop-values values names)
+      (if (null? names)
+        values
+        (%drop-values (%without-name (car names) values) (cdr names))
+      ) ;if
+    ) ;define
+
+    (define (let-writes kind parts)
+      (let* ((bindings (cadr parts))
+             (names (map car bindings))
+             (locals (cons (car parts) names))
+             (body-writes (without-bound (%scope-assignment-names (caddr parts)) locals))
+             (recursive? (memq kind '(letrec letrec*)))
+            ) ;
+        (let loop
+          ((rest bindings) (bound (if recursive? names '())) (writes body-writes))
+          (if (null? rest)
+            writes
+            (loop (cdr rest)
+              (if (eq? kind 'let*) (cons (caar rest) bound) bound)
+              (append (without-bound (%scope-assignments (cadar rest)) bound) writes)
+            ) ;loop
+          ) ;if
+        ) ;let
+      ) ;let*
+    ) ;define
+
+    (define (%branch-expressions form)
+      (let* ((case? (eq? (car form) 'case))
+             (tail (cdr form))
+             (clauses (if (and case? (pair? tail)) (cdr tail) tail))
+            ) ;
+        (append (if (and case? (pair? tail)) (list (car tail)) '())
+          (let loop
+            ((rest clauses))
+            (if (not (pair? rest))
+              '()
+              (let ((clause (car rest)))
+                (append
+                  (cond
+                   ((not (and (pair? clause) (list? clause))) '())
+                   (case? (cdr clause))
+                   (else clause)
+                  ) ;cond
+                  (loop (cdr rest))
+                ) ;append
+              ) ;let
+            ) ;if
+          ) ;let
+        ) ;append
+      ) ;let*
+    ) ;define
+
     (define (%scope-assignments form)
       (cond ((not (pair? form)) '())
-            ((memq (car form)
-               '(quote quasiquote lambda case-lambda let let* letrec letrec*
-                  named-let receive define-syntax define-macro)
-             ) ;memq
-             '()
+            ((%literal-syntax? (car form)) '())
+            ((memq (car form) '(cond case))
+             (%scope-assignment-names (%branch-expressions form))
+            ) ;
+            ((memq (car form) '(let let* letrec letrec*))
+             (let ((parts (%let-parts form)))
+               (if parts (let-writes (car form) parts) '())
+             ) ;let
+            ) ;
+            ((and (memq (car form) '(lambda lambda*)) (pair? (cdr form)))
+             (without-bound (%scope-assignment-names (cddr form))
+               (or (%formals (cadr form)) '())
+             ) ;without-bound
             ) ;
             ((and (memq (car form) '(define define*)) (pair? (cdr form)) (pair? (cadr form)))
-             '()
+             (without-bound (%scope-assignment-names (cddr form))
+               (or (%formals (cdadr form)) '())
+             ) ;without-bound
             ) ;
             ((and (eq? (car form) 'set!) (pair? (cdr form)) (symbol? (cadr form)))
-             (append (list (cadr form)) (%scope-assignments (cddr form)))
+             (append (list (cadr form)) (%scope-assignment-names (cddr form)))
             ) ;
-            (else (append (%scope-assignments (car form)) (%scope-assignments (cdr form))))
+            (else (%scope-assignment-names form))
       ) ;cond
     ) ;define
 
     (define (%scope-assignment-names forms)
-      (if (null? forms)
+      (if (not (pair? forms))
         '()
         (append (%scope-assignments (car forms)) (%scope-assignment-names (cdr forms)))
       ) ;if
