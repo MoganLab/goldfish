@@ -827,7 +827,10 @@ if(CURL_USE_OPENSSL)
 
   # Depend on OpenSSL via imported targets. This allows our dependents to
   # get our dependencies transitively.
-  list(APPEND CURL_LIBS OpenSSL::SSL OpenSSL::Crypto dl)
+  list(APPEND CURL_LIBS OpenSSL::SSL OpenSSL::Crypto)
+  if(NOT WIN32)
+    list(APPEND CURL_LIBS dl)
+  endif()
 
   if(CURL_DEFAULT_SSL_BACKEND AND CURL_DEFAULT_SSL_BACKEND STREQUAL "openssl")
     set(_valid_default_ssl_backend TRUE)
