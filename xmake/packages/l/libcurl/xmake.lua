@@ -33,8 +33,10 @@ package("libcurl")
         -- curl 8.21 已删除 SecureTransport 后端（CURL_USE_SECTRANSP 选项不复存在，
         -- 传了也是空操作，会编出无 TLS 的 curl），macOS 同样必须走 OpenSSL；
         -- 且 curl 8.21 起要求 OpenSSL >= 3.0（lib/vtls/openssl.c 硬 #error），
-        -- 默认启用 openssl3，不要回退 openssl（xmake-repo 的 openssl 是 1.1.1-w）
-        if package:is_plat("linux", "android", "cross", "macosx", "iphoneos") then
+        -- 默认启用 openssl3，不要回退 openssl（xmake-repo 的 openssl 是 1.1.1-w）。
+        -- Windows/MinGW also defaults to OpenSSL 3 instead of Schannel, so the TLS
+        -- backend does not require Windows to reach certificate revocation servers.
+        if package:is_plat("windows", "mingw", "linux", "android", "cross", "macosx", "iphoneos") then
             if package:config("openssl") == nil and package:config("openssl3") == nil and package:config("mbedtls") == nil then
                 package:config_set("openssl3", true)
             end
@@ -47,9 +49,7 @@ package("libcurl")
         elseif package:is_plat("linux") then
             package:add("syslinks", "pthread")
         elseif package:is_plat("windows", "mingw") then
-            -- libcurl 8.21（SCHANNEL）在 Windows 上的系统依赖（见其 CMakeLists.txt 的 CURL_LIBS）：
-            -- iphlpapi(if_nametoindex)、secur32(InitSecurityInterfaceA)、bcrypt(BCryptGenRandom)、
-            -- normaliz(IdnToAscii)。旧表缺这 4 个会导致消费方/test 链接报 LNK2019。
+            -- Keep Windows networking system libraries. TLS is OpenSSL, not Schannel.
             package:add("syslinks", "advapi32", "crypt32", "wldap32", "winmm", "ws2_32", "user32",
                          "iphlpapi", "secur32", "bcrypt", "normaliz")
         end
@@ -122,7 +122,7 @@ package("libcurl")
             table.insert(configs, "-DCURL_DISABLE_LDAP=ON")
         end
         if package:is_plat("windows", "mingw") then
-            table.insert(configs, "-DCURL_USE_SCHANNEL=ON")
+            table.insert(configs, "-DCURL_CA_NATIVE=ON")
         end
         if package:is_plat("windows") then
             table.insert(configs, "-DCURL_STATIC_CRT=" .. (package:config("vs_runtime"):startswith("MT") and "ON" or "OFF"))
