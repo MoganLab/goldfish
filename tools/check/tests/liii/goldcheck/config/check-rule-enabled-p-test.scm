@@ -45,8 +45,17 @@
 
 ;; 4. 可选的未使用提示规则默认关闭，显式启用后开启
 (check (check-rule-enabled? #f "unused-import") => #f)
+(check (check-rule-enabled? (string->json "{\"rules\": {\"unit-test\": {\"enabled\": true}}}")
+         "unused-binding"
+       ) ;check-rule-enabled?
+  =>
+  #f
+) ;check
 (let ((cfg (string->json "{\"rules\": {\"unused-import\": {\"enabled\": true}}}")))
   (check (check-rule-enabled? cfg "unused-import") => #t)
+) ;let
+(let ((cfg (string->json "{\"rules\": {\"unused-binding\": {\"enabled\": true}}}")))
+  (check (check-rule-enabled? cfg "unused-binding") => #t)
 ) ;let
 
 (check-report)

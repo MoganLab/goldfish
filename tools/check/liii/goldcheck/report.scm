@@ -42,7 +42,8 @@
         (format-rule-line (or (cadr result)
                             (member (car result)
                               '("unbound-identifier" "arity"
-                                "record-alist-misuse" "unused-import")
+                                "record-alist-misuse" "unused-import"
+                                "unused-binding")
                               string=?
                             ) ;member
                           ) ;or
@@ -136,7 +137,8 @@
           (list->vector (reverse acc))
           (loop (cdr items)
             (if (memq (caar items)
-                  '(unbound-identifier arity record-alist-misuse unused-import)
+                  '(unbound-identifier arity record-alist-misuse unused-import
+                     unused-binding)
                 ) ;memq
               acc
               (cons (car items) acc)

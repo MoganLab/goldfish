@@ -49,6 +49,7 @@
     (liii goldcheck arity)
     (liii goldcheck record-alist-misuse)
     (liii goldcheck unused-import)
+    (liii goldcheck unused-binding)
   ) ;import
   (export main check-file-lines check-tree-depth check-no-glue check-file
     check-files make-check-arg-parser format-violation display-help
@@ -195,8 +196,9 @@
              (acc10 (%check-file-rule-arity file-path cfg acc9))
              (acc11 (%check-file-rule-record-alist-misuse file-path cfg acc10))
              (acc12 (%check-file-rule-unused-import file-path cfg acc11))
+             (acc13 (%check-file-rule-unused-binding file-path cfg acc12))
             ) ;
-        (reverse acc12)
+        (reverse acc13)
       ) ;let*
     ) ;define
 
@@ -278,7 +280,7 @@
     (define %all-rule-names
       '("max-file-lines" "max-tree-depth" "define-record-type" "layer-order"
         "no-crlf" "no-glue" "type-hint" "unit-test" "unbound-identifier" "arity"
-        "record-alist-misuse" "unused-import")
+        "record-alist-misuse" "unused-import" "unused-binding")
     ) ;define
 
     (define (enabled-rule-names cfg)

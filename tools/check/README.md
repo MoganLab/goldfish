@@ -45,7 +45,10 @@ gf check [options] [PATH...]
 6. **unused-import**：未使用导入提示（默认关闭）
    - 当已解析的导入名称未在文件中引用时发出警告；导出转发视为使用
    - 未解析或无法确定的导入子句不报告
-   - 提示为非阻断警告，不影响检查退出状态
+
+7. **unused-binding**：未使用局部绑定提示（默认关闭）
+   - 检查 `let`、`let*`、`letrec`、内部定义和 lambda 参数
+   - 两条提示均为非阻断警告，不影响检查退出状态
 
 ## Options
 
@@ -88,7 +91,8 @@ gf check goldfish/liii/
     "max-file-lines": { "enabled": true, "limit": 400 },
     "max-tree-depth": { "enabled": true, "limit": 15 },
     "no-glue": { "enabled": true },
-    "unused-import": { "enabled": false }
+    "unused-import": { "enabled": false },
+    "unused-binding": { "enabled": false }
   },
   "exclude": [
     { "path": "goldfish/srfi/", "reason": "官方标准规范实现优先保证完整性与对照性" },

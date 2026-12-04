@@ -33,6 +33,9 @@
     "unused-import": {
       "enabled": false
     },
+    "unused-binding": {
+      "enabled": false
+    },
     "no-crlf": {
       "enabled": true,
       "suffix": [

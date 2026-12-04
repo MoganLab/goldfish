@@ -104,12 +104,16 @@
   ) ;let
 ) ;let*
 
-;; 7. Unused import findings are warning-only
+;; 7. Unused import and binding findings are warning-only
 (let* ((exit-code #f) (saved-exit exit))
   (set! exit (lambda (code) (set! exit-code code)))
   (with-output-to-string
     (lambda ()
-      (report-and-exit (vector (list 'unused-import "a.scm" 1 "unused import")) 0.123)
+      (report-and-exit (vector (list 'unused-import "a.scm" 1 "unused import")
+                         (list 'unused-binding "a.scm" 2 "unused binding")
+                       ) ;vector
+        0.123
+      ) ;report-and-exit
     ) ;lambda
   ) ;with-output-to-string
   (set! exit saved-exit)

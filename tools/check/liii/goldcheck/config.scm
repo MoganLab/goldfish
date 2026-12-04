@@ -46,6 +46,7 @@
                 (string=? name "arity")
                 (string=? name "record-alist-misuse")
                 (string=? name "unused-import")
+                (string=? name "unused-binding")
               ) ;or
         (value-error "unknown rule: ~A" name)
       ) ;unless
@@ -231,7 +232,7 @@
     ) ;define
 
     (define (%default-rule-enabled? rule-name)
-      (not (string=? rule-name "unused-import"))
+      (not (member rule-name '("unused-import" "unused-binding") string=?))
     ) ;define
 
     (define (check-rule-enabled? cfg rule-name)

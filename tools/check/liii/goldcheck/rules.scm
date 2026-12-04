@@ -82,6 +82,7 @@
       (newline)
       (display "  record-alist-misuse   Record/alist misuse warning\n")
       (display "  unused-import         Unused import clause warning\n")
+      (display "  unused-binding        Unused local binding warning\n")
       (display "Arguments:")
       (newline)
       (display "  PATH...                要检查的文件或目录路径（可选）"
@@ -351,7 +352,10 @@
             (string-append "  " file ":" (number->string line) ": unit-test: " msg)
           ) ;let
          ) ;
-         ((memq rule '(unbound-identifier record-alist-misuse unused-import))
+         ((memq rule
+            '(unbound-identifier record-alist-misuse unused-import
+               unused-binding)
+          ) ;memq
           (format #f "  ~a:~a: ~a: ~a" (cadr viol) (caddr viol) rule (cadddr viol))
          ) ;
          ((eq? rule 'arity) (string-append "  arity: " (object->string (cdr viol))))
