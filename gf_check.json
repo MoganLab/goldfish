@@ -30,6 +30,9 @@
     "record-alist-misuse": {
       "enabled": true
     },
+    "unused-import": {
+      "enabled": false
+    },
     "no-crlf": {
       "enabled": true,
       "suffix": [

@@ -48,6 +48,7 @@
     (liii goldcheck unbound-identifier)
     (liii goldcheck arity)
     (liii goldcheck record-alist-misuse)
+    (liii goldcheck unused-import)
   ) ;import
   (export main check-file-lines check-tree-depth check-no-glue check-file
     check-files make-check-arg-parser format-violation display-help
@@ -75,7 +76,6 @@
         parser
       ) ;let
     ) ;define
-
     (define (check-file-rule-lines file-path cfg acc)
       (if
         (and (check-rule-enabled? cfg "max-file-lines")
@@ -94,7 +94,6 @@
         acc
       ) ;if
     ) ;define
-
     (define (check-file-rule-depth file-path cfg acc)
       (if
         (and (check-rule-enabled? cfg "max-tree-depth")
@@ -113,7 +112,6 @@
         acc
       ) ;if
     ) ;define
-
     ;; define-record-type 规则的内容哈希版本号
     (define %record-type-check-version 1)
 
@@ -131,7 +129,6 @@
         acc
       ) ;if
     ) ;define
-
     (define (check-file-rule-layer file-path cfg acc)
       (if
         (and (check-rule-enabled? cfg "layer-order")
@@ -165,7 +162,6 @@
         acc
       ) ;if
     ) ;define
-
     (define (check-file-rule-unit-test file-path cfg acc)
       (if
         (and (check-rule-enabled? cfg "unit-test")
@@ -197,8 +193,10 @@
              (acc8 (check-file-rule-type-hint file-path cfg acc7))
              (acc9 (%check-file-rule-unbound-identifier file-path cfg acc8))
              (acc10 (%check-file-rule-arity file-path cfg acc9))
+             (acc11 (%check-file-rule-record-alist-misuse file-path cfg acc10))
+             (acc12 (%check-file-rule-unused-import file-path cfg acc11))
             ) ;
-        (reverse (%check-file-rule-record-alist-misuse file-path cfg acc10))
+        (reverse acc12)
       ) ;let*
     ) ;define
 
@@ -280,7 +278,7 @@
     (define %all-rule-names
       '("max-file-lines" "max-tree-depth" "define-record-type" "layer-order"
         "no-crlf" "no-glue" "type-hint" "unit-test" "unbound-identifier" "arity"
-        "record-alist-misuse")
+        "record-alist-misuse" "unused-import")
     ) ;define
 
     (define (enabled-rule-names cfg)

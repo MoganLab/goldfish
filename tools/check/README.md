@@ -42,6 +42,11 @@ gf check [options] [PATH...]
    - 不得包含 `示例` 段落（文档下方的单元测试用例即为可执行示例）
    - 文件最后一行必须是 `(check-report)`，且上方必须保留一行空行
 
+6. **unused-import**：未使用导入提示（默认关闭）
+   - 当已解析的导入名称未在文件中引用时发出警告；导出转发视为使用
+   - 未解析或无法确定的导入子句不报告
+   - 提示为非阻断警告，不影响检查退出状态
+
 ## Options
 
 - `-h, --help`: 显示帮助信息
@@ -82,7 +87,8 @@ gf check goldfish/liii/
   "rules": {
     "max-file-lines": { "enabled": true, "limit": 400 },
     "max-tree-depth": { "enabled": true, "limit": 15 },
-    "no-glue": { "enabled": true }
+    "no-glue": { "enabled": true },
+    "unused-import": { "enabled": false }
   },
   "exclude": [
     { "path": "goldfish/srfi/", "reason": "官方标准规范实现优先保证完整性与对照性" },

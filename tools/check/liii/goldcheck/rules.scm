@@ -81,6 +81,7 @@
       (display "  arity                  Same-file call argument count warning\n")
       (newline)
       (display "  record-alist-misuse   Record/alist misuse warning\n")
+      (display "  unused-import         Unused import clause warning\n")
       (display "Arguments:")
       (newline)
       (display "  PATH...                要检查的文件或目录路径（可选）"
@@ -350,7 +351,7 @@
             (string-append "  " file ":" (number->string line) ": unit-test: " msg)
           ) ;let
          ) ;
-         ((memq rule '(unbound-identifier record-alist-misuse))
+         ((memq rule '(unbound-identifier record-alist-misuse unused-import))
           (format #f "  ~a:~a: ~a: ~a" (cadr viol) (caddr viol) rule (cadddr viol))
          ) ;
          ((eq? rule 'arity) (string-append "  arity: " (object->string (cdr viol))))

@@ -33,3 +33,4 @@ bin/gf doc "函数名"
 - `(liii goldcheck unit-test)`: `check-unit-test`
 - `(liii goldcheck unbound-identifier)`: `check-unbound-identifier`
 - `(liii goldcheck record-alist-misuse)`: `check-record-alist-misuse`
+- `(liii goldcheck unused-import)`: `check-unused-import`

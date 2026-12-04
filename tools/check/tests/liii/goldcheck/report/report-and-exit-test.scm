@@ -91,10 +91,7 @@
   (let ((out
           (with-output-to-string
             (lambda ()
-              (report-and-exit
-                (vector
-                  (list 'record-alist-misuse "a.scm" 2 "car applied to a record value")
-                ) ;vector
+              (report-and-exit (vector (list 'record-alist-misuse "a.scm" 2 "car applied to a record value"))
                 0.123
               ) ;report-and-exit
             ) ;lambda
@@ -107,16 +104,26 @@
   ) ;let
 ) ;let*
 
+;; 7. Unused import findings are warning-only
+(let* ((exit-code #f) (saved-exit exit))
+  (set! exit (lambda (code) (set! exit-code code)))
+  (with-output-to-string
+    (lambda ()
+      (report-and-exit (vector (list 'unused-import "a.scm" 1 "unused import")) 0.123)
+    ) ;lambda
+  ) ;with-output-to-string
+  (set! exit saved-exit)
+  (check exit-code => 0)
+) ;let*
+
 (let* ((exit-code #f) (saved-exit exit))
   (set! exit (lambda (code) (set! exit-code code)))
   (let ((out
           (with-output-to-string
             (lambda ()
-              (report-and-exit
-                (vector
-                  (list 'record-alist-misuse "a.scm" 2 "car applied to a record value")
-                  (list 'no-crlf "a.scm" 3)
-                ) ;vector
+              (report-and-exit (vector (list 'record-alist-misuse "a.scm" 2 "car applied to a record value")
+                                 (list 'no-crlf "a.scm" 3)
+                               ) ;vector
                 0.123
               ) ;report-and-exit
             ) ;lambda
