@@ -16,8 +16,38 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if !MS_WINDOWS
+#if MS_WINDOWS
+  #include <windows.h>
+  #include <wchar.h>
+
+/* Scheme strings are UTF-8. File ports must not depend on the CRT locale
+ * of whichever thread happens to open the port. */
+static wchar_t *file_port_widen(const char *str)
+{
+  int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str, -1, NULL, 0);
+  if (!n) { errno = EILSEQ; return NULL; }
+  wchar_t *wide = calloc((size_t)n, sizeof(*wide));
+  if (!wide) { errno = ENOMEM; return NULL; }
+  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str, -1, wide, n))
+    { free(wide); errno = EILSEQ; return NULL; }
+  return wide;
+}
+
+static FILE *file_port_fopen(const char *path, const char *mode)
+{
+  wchar_t *wpath = file_port_widen(path);
+  if (!wpath) return NULL;
+  wchar_t *wmode = file_port_widen(mode);
+  FILE *fp = wmode ? _wfopen(wpath, wmode) : NULL;
+  int saved_errno = errno;
+  free(wmode);
+  free(wpath);
+  errno = saved_errno;
+  return fp;
+}
+#else
   #include <sys/stat.h>
+  #define file_port_fopen fopen
 #endif
 
 s7_pointer method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ, int32_t num);
@@ -138,7 +168,7 @@ s7_pointer open_input_file_1(s7_scheme *sc, const char *name, const char *mode, 
   if (is_directory(name))
     file_error_nr(sc, caller, "file is a directory:", name);
   errno = 0;
-  fp = fopen(name, mode);
+  fp = file_port_fopen(name, mode);
   if (fp)
     return(make_input_file(sc, name, fp, (strchr(mode, 'b') != NULL)));
 
@@ -193,7 +223,7 @@ s7_pointer s7_open_output_file(s7_scheme *sc, const char *name, const char *mode
   /* see if we can open this file before allocating a port */
 
   errno = 0;
-  fp = fopen(name, mode);
+  fp = file_port_fopen(name, mode);
   if (!fp)
     {
 #if !MS_WINDOWS
