@@ -45,6 +45,8 @@
                 (string=? name "unbound-identifier")
                 (string=? name "arity")
                 (string=? name "record-alist-misuse")
+                (string=? name "unused-import")
+                (string=? name "unused-binding")
               ) ;or
         (value-error "unknown rule: ~A" name)
       ) ;unless
@@ -229,17 +231,21 @@
       (if (and cfg (not (json-null? cfg))) (json-ref cfg "rules") '(()))
     ) ;define
 
+    (define (%default-rule-enabled? rule-name)
+      (not (member rule-name '("unused-import" "unused-binding") string=?))
+    ) ;define
+
     (define (check-rule-enabled? cfg rule-name)
       (if (or (not cfg) (json-null? cfg))
-        #t
+        (%default-rule-enabled? rule-name)
         (let ((rules (json-ref cfg "rules")))
           (if (or (json-null? rules) (not (json-object? rules)))
-            #t
+            (%default-rule-enabled? rule-name)
             (let ((rule (json-ref rules rule-name)))
               (if (or (json-null? rule) (not (json-object? rule)))
-                #t
+                (%default-rule-enabled? rule-name)
                 (let ((en (json-ref rule "enabled")))
-                  (if (boolean? en) en #t)
+                  (if (boolean? en) en (%default-rule-enabled? rule-name))
                 ) ;let
               ) ;if
             ) ;let
