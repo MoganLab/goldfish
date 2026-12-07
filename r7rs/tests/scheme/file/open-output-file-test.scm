@@ -58,6 +58,14 @@
         =>
         "中文输出内容"
       ) ;check
+      ;; 追加模式重新打开 UTF-8 路径，不应截断已有内容。
+      (call-with-port (open-output-file chinese-file "a")
+        (lambda (port) (display "：追加" port))
+      ) ;call-with-port
+      (check (call-with-input-file chinese-file (lambda (port) (read-string 100 port)))
+        =>
+        "中文输出内容：追加"
+      ) ;check
       (delete-file chinese-file)
       ;; 清理
       (delete-file test-file)
