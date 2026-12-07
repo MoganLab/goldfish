@@ -187,8 +187,15 @@
   ;; 字符串命令经 wordexp 拆分，cd 在 Unix 是 builtin 无可执行文件，
   ;; 故用 sh -c 包装，让 cd 真正在子 shell 内执行。:cwd 用两个平台都
   ;; 存在的根目录 "/"，避免 macOS 缺 /home 导致派生失败。
-  (check (run-pipe '(sh "-c" "cd /tmp") :cwd "/" :stdout 'discard) => 0)
-  (check (run-pipe '(true) '(sh "-c" "cd /tmp") :cwd "/" :stdout 'discard) => 0)
+  (check (either-right? (run-pipe '(sh "-c" "cd /tmp") :cwd "/" :stdout 'discard))
+    =>
+    #t
+  ) ;check
+  (check (either-right? (run-pipe '(true) '(sh "-c" "cd /tmp") :cwd "/" :stdout 'discard)
+         ) ;either-right?
+    =>
+    #t
+  ) ;check
 
   ;; 回归（评审 #2）：部分派生失败不得泄漏已派生子进程。
   ;; 首级写 pid 后长睡眠，次级命令不存在导致派生中途报错；
