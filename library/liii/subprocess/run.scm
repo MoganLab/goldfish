@@ -68,11 +68,10 @@
 
     ;; :stdin 显式指定输入来源时以 :stdin 为准，与之不兼容的 :input 必须
     ;; 在派生任何进程前报错，而非静默丢弃：C++ 侧 stdin 分支顺序为
-    ;; path → guard → null/discard → input，显式来源下 input 写线程条件
-    ;; （input && in_pipe && !stdin_guard）永不成立；'guard 还会让子进程
-    ;; 读到哨兵字节后反被误报 'stdin-read；'inherit 在 run 路径被 C++ 忽略
-    ;; 而在 run-pipe 直通宿主，两个入口语义相反。故仅 :stdin #f / 'pipe
-    ;; 允许搭配 :input，其余组合一律抛 value-error。
+    ;; path → inherit → guard → null/discard → input，显式来源下 input 写线程
+    ;; 条件（input && in_pipe && !stdin_guard）永不成立；'guard 还会让子进程
+    ;; 读到哨兵字节后反被误报 'stdin-read。故仅 :stdin #f 允许搭配 :input
+    ;; （run 路径的 'pipe 单独被拒，见 %run-values），其余组合一律抛 value-error。
     (define (%check-stdin-input-conflict caller stdin input)
       (when (and input stdin (not (eq? stdin 'pipe)))
         (value-error (format #f
@@ -148,11 +147,13 @@
             #f
           ) ;%normalize-stream-spec
         ) ;set!
-        ;; run 路径（C++ g_subprocess-run-values）只支持 null/discard/guard/路径：
-        ;; 'pipe / 'inherit / 上游进程在此被静默忽略，必须显式拒绝而非静默降级。
-        (when (or (eq? stdin 'pipe) (eq? stdin 'inherit) (process? stdin))
+        ;; run 路径（C++ g_subprocess-run-values）支持 null/discard/guard/
+        ;; inherit/路径（#1816：'inherit 真直通宿主 stdin，与 run-pipe 语义
+        ;; 一致）。'pipe 单独使用无意义（run 非交互，不建交互管道），上游
+        ;; 进程属于 run-pipe 职责，均显式拒绝而非静默降级。
+        (when (or (eq? stdin 'pipe) (process? stdin))
           (value-error (format #f
-                         "run: :stdin ~a is not supported by run; use process-spawn"
+                         "run: :stdin ~a is not supported by run; use process-spawn or run-pipe"
                          (object->string stdin)
                        ) ;format
           ) ;value-error

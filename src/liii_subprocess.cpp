@@ -1208,9 +1208,10 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     args= s7_cdr (args);
   }
 
-  const char* stdin_path = nullptr;
-  bool        stdin_null = false;
-  bool        stdin_guard= false;
+  const char* stdin_path   = nullptr;
+  bool        stdin_null   = false;
+  bool        stdin_guard  = false;
+  bool        stdin_inherit= false;
   if (s7_is_pair (args)) {
     s7_pointer stdin_val= s7_car (args);
     if (s7_is_symbol (stdin_val) &&
@@ -1219,6 +1220,9 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     }
     else if (s7_is_symbol (stdin_val) && strcmp (s7_symbol_name (stdin_val), "guard") == 0) {
       stdin_guard= true;
+    }
+    else if (s7_is_symbol (stdin_val) && strcmp (s7_symbol_name (stdin_val), "inherit") == 0) {
+      stdin_inherit= true;
     }
     else if (s7_is_string (stdin_val)) {
       stdin_path= s7_string (stdin_val);
@@ -1364,6 +1368,17 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     attr.inmode = TB_FILE_MODE_RO;
   }
 #ifdef TB_CONFIG_OS_WINDOWS
+  else if (stdin_inherit) {
+    // 'inherit 真直通宿主 stdin（#1816）：同本函数 stdout/stderr 的 inherit
+    // 处理，把父进程 STDIN 句柄赋给子进程（tbox 会设可继承并列入
+    // PROC_THREAD_ATTRIBUTE_HANDLE_LIST）。此前 'inherit 落入无分支区域被
+    // 静默忽略。句柄无效时不重定向，保持 tbox 默认行为。
+    HANDLE h_parent_in= GetStdHandle (STD_INPUT_HANDLE);
+    if (h_parent_in != INVALID_HANDLE_VALUE && h_parent_in != NULL) {
+      attr.intype = TB_PROCESS_REDIRECT_TYPE_FILE;
+      attr.in.file= (tb_file_ref_t) h_parent_in;
+    }
+  }
   else if (stdin_guard) {
     CreatePipe (&h_in_read, &h_in_write, &sa, 0);
     SetHandleInformation (h_in_write, HANDLE_FLAG_INHERIT, 0);
@@ -1373,6 +1388,8 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     WriteFile (h_in_write, " ", 1, &written, NULL);
   }
 #else
+  // POSIX：'inherit 不设 attr.intype（保持 NONE）：fork/exec 天然继承父进程
+  // fd 0，与 spawn 路径的 inherit 行为一致，无需建管道或重定向。
   else if (stdin_guard) {
     // 哨兵字节管道：子进程实际读取 stdin 后，读端 FIONREAD 探测到哨兵消失。
     // 阻塞读端交给子进程；父进程额外 dup 一份 CLOEXEC 副本用于探测。
