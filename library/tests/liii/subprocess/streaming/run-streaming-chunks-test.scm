@@ -22,16 +22,98 @@
 ;; ----
 ;; integer 或 #f
 ;; 子进程退出码，0 表示正常退出；超时强杀时返回 #f。
+;; 回调抛异常时终止子进程并关闭管道，异常继续向外传播。
 
-(import (liii check)
+(import (liii base)
+  (liii check)
+  (liii os)
   (liii subprocess)
+  (liii subprocess run)
   (liii string)
+  (liii tempfile)
   (liii go)
   (liii time)
+  (scheme base)
+  (scheme file)
   (scheme time)
 ) ;import
 
 (check-set-mode! 'report-failed)
+
+;; 孤儿进程回归（#1814）辅助：子进程先写入自身 pid 再执行 tail；
+;; 宿主在接口返回后按 pid 检查子进程是否已被终止。
+
+(define (%pid-child-code pid-path tail)
+  (string-append "import os, sys\n"
+    "open(sys.argv[1], 'w').write(str(os.getpid()))\n"
+    tail
+  ) ;string-append
+) ;define
+
+(define (%read-pid path)
+  (and (file-exists? path)
+    (let ((port (open-input-file path)))
+      (dynamic-wind (lambda () #f)
+        (lambda ()
+          (let ((line (read-line port)))
+            (and (string? line) (string->number (string-trim line)))
+          ) ;let
+        ) ;lambda
+        (lambda () (close-port port))
+      ) ;dynamic-wind
+    ) ;let
+  ) ;and
+) ;define
+
+(define (%pid-alive? pid)
+  (and pid
+    (let-values (((out err code)
+                  (if (os-windows?)
+                    (%run-values (list "tasklist" "/FI" (string-append "PID eq " (number->string pid)) "/NH")
+                      :stdout 'capture
+                    ) ;%run-values
+                    (%run-values (list "ps" "-p" (number->string pid) "-o" "pid=") :stdout 'capture)
+                  ) ;if
+                 ) ;
+                ) ;
+      (if (and (string? out) (string-contains? out (number->string pid))) #t #f)
+    ) ;let-values
+  ) ;and
+) ;define
+
+;; 执行 thunk 并断言：pid 已落盘且子进程已被终止（不遗留孤儿）。
+;; 清理分支兜底 kill，避免断言失败时测试自身泄漏进程。
+
+(define (%check-no-orphan tail thunk)
+  (let-values (((port path) (make-temp-file "gf-chunks-" ".pid")))
+    (close-output-port port)
+    (dynamic-wind (lambda () #f)
+      (lambda ()
+        (let* ((cmd (list "python3" "-c" (%pid-child-code path tail) path))
+               (ret (thunk cmd))
+               (pid (%read-pid path))
+              ) ;
+          (check (integer? pid) => #t)
+          (check (%pid-alive? pid) => #f)
+          ret
+        ) ;let*
+      ) ;lambda
+      (lambda ()
+        (catch #t
+          (lambda ()
+            (let ((pid (%read-pid path)))
+              (when (%pid-alive? pid)
+                (process-kill-tree pid)
+              ) ;when
+            ) ;let
+            (delete-file path)
+          ) ;lambda
+          (lambda args #f)
+        ) ;catch
+      ) ;lambda
+    ) ;dynamic-wind
+  ) ;let-values
+) ;define
 
 ;; Windows 上子进程 stdout 为文本模式时按 CRLF 输出，规范化后再比较。
 
@@ -154,5 +236,65 @@
 (check-catch 'value-error
   (run-streaming-chunks '("python3" "-c" "pass") :timeout -1)
 ) ;check-catch
+
+;; 回归（#1814）：on-chunk 抛异常时 dynamic-wind 清理强杀子进程并关闭管道，
+;; 异常继续向外传播（子进程先写 pid 再输出，回调触发时 pid 必已落盘）
+(check
+  (%check-no-orphan "print('hello', flush=True)\nimport time; time.sleep(30)\n"
+    (lambda (cmd)
+      (catch #t
+        (lambda ()
+          (run-streaming-chunks cmd
+            :on-chunk (lambda (c) (error 'boom "chunk callback failure"))
+            :timeout  30
+          ) ;run-streaming-chunks
+        ) ;lambda
+        (lambda (tag . args) tag)
+      ) ;catch
+    ) ;lambda
+  ) ;%check-no-orphan
+  =>
+  'boom
+) ;check
+
+;; 回归（#1814）：should-abort? 抛异常同样强杀（首次轮询就抛时子进程
+;; 可能尚未写入 pid，此时只需验证无残留；用 sleep 后的计数器延迟抛错，
+;; 确保子进程已完成启动并写入 pid）
+(check
+  (%check-no-orphan "import time; time.sleep(30)\n"
+    (lambda (cmd)
+      (let ((calls 0))
+        (catch #t
+          (lambda ()
+            (run-streaming-chunks cmd
+              :should-abort?
+              (lambda ()
+                (set! calls (+ calls 1))
+                (when (> calls 20)
+                  (error 'boom "abort callback failure")
+                ) ;when
+                #f
+              ) ;lambda
+              :timeout 30
+            ) ;run-streaming-chunks
+          ) ;lambda
+          (lambda (tag . args) tag)
+        ) ;catch
+      ) ;let
+    ) ;lambda
+  ) ;%check-no-orphan
+  =>
+  'boom
+) ;check
+
+;; 回归（#1814）：子进程关闭 stdout 但仍存活，排空后剩余时间耗尽，
+;; finish! 等待超时时必须强杀而非只返回 #f
+(check
+  (%check-no-orphan "os.close(1)\nimport time\ntime.sleep(30)\n"
+    (lambda (cmd) (run-streaming-chunks cmd :on-chunk (lambda (c) #f) :timeout 1))
+  ) ;%check-no-orphan
+  =>
+  #f
+) ;check
 
 (check-report)
