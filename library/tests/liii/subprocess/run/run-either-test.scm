@@ -290,6 +290,13 @@
 (check-catch 'type-error (run-either "true" :stdin 123))
 (check-catch 'type-error (run-either "true" :cwd 123))
 
+;; 回归（#1815）：run-either 必须在派生前校验 :timeout，非数字报 type-error、
+;; 非正数报 value-error，而非静默降级为“无超时”。
+(check-catch 'type-error (run-either "true" :timeout "abc"))
+(check-catch 'type-error (run-either "true" :timeout 'oops))
+(check-catch 'value-error (run-either "true" :timeout -5))
+(check-catch 'value-error (run-either "true" :timeout 0))
+
 ;; 回归测试（issue #1741）：fold 的 C 循环回调内多轮 run-either。
 ;; g_fold 用 s7_call 回调用户闭包，闭包体经 cond 优化为 fx；
 ;; fx 包装的 semisafe C 函数（g_subprocess-run-values）内部会再进 eval，

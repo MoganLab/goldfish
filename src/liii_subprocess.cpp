@@ -1113,12 +1113,24 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     args= s7_cdr (args);
   }
 
+  // Scheme 层已由 %check-timeout 校验 :timeout 必须为正实数，但作为防御：
+  // 无法识别（非 #f/() 且非数值）的 timeout 不再静默跳过（等价无超时），
+  // 否则调用方以为设了超时却可能永久阻塞（#1815）。#f / () 视为未设置。
   tb_long_t timeout_ms= -1;
-  if (s7_is_pair (args) && (s7_is_integer (s7_car (args)) || s7_is_real (s7_car (args)))) {
-    timeout_ms= (tb_long_t) (s7_number_to_real (sc, s7_car (args)) * 1000.0);
-    args      = s7_cdr (args);
-  }
-  else if (s7_is_pair (args)) {
+  if (s7_is_pair (args)) {
+    s7_pointer to_arg= s7_car (args);
+    if (to_arg != s7_f (sc) && !s7_is_null (sc, to_arg)) {
+      if (!s7_is_integer (to_arg) && !s7_is_real (to_arg)) {
+        return subprocess_type_error (sc, "g_subprocess-run-values: timeout must be a real number or #f", to_arg);
+      }
+      tb_long_t ms= (tb_long_t) (s7_number_to_real (sc, to_arg) * 1000.0);
+      if (ms < 0) {
+        return s7_error (
+            sc, s7_make_symbol (sc, "value-error"),
+            s7_list (sc, 2, s7_make_string (sc, "g_subprocess-run-values: timeout must be non-negative"), to_arg));
+      }
+      timeout_ms= ms;
+    }
     args= s7_cdr (args);
   }
 
