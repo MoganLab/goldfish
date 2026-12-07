@@ -18,8 +18,12 @@
   (export run-streaming run-streaming-chunks)
   ;; (liii string) 必须显式导入：emit! 的 string-null? 若靠全局可见性侥幸解析，
   ;; 在 go 工作会话（按声明的 import 严格重求值）中会成为 unbound variable
-  (import (scheme base) (scheme time) (liii error) (liii string)
-    (liii subprocess process))
+  (import (scheme base)
+    (scheme time)
+    (liii error)
+    (liii string)
+    (liii subprocess process)
+  ) ;import
   (begin
 
     (define (%current-time-ms)
@@ -244,10 +248,7 @@
               (if (<= remaining 0)
                 #t
                 (let ((chunk (process-read proc :max-bytes 65536 :stream 'stdout)))
-                  (if (eof-object? chunk)
-                    #t
-                    (begin (emit! chunk) (loop (- remaining 1)))
-                  ) ;if
+                  (if (eof-object? chunk) #t (begin (emit! chunk) (loop (- remaining 1))))
                 ) ;let
               ) ;if
             ) ;let

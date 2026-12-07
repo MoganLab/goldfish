@@ -18,13 +18,16 @@
   (export run-and run-or run-sequence run-pipe run-if run-when)
   (import (scheme base)
     (liii either)
+    (liii error)
     (liii subprocess process)
     (liii subprocess run)
+    (liii subprocess internal pipe)
   ) ;import
   (begin
 
     (define (run-and . args)
       (let-values (((commands opts) (%split-args args)))
+        (%check-timeout "run-and" (%keyword-value :timeout opts #f))
         (let ((cwd (%keyword-value :cwd opts #f))
               (env (%keyword-value :env opts #f))
               (timeout (%keyword-value :timeout opts #f))
@@ -74,6 +77,7 @@
 
     (define (run-or . args)
       (let-values (((commands opts) (%split-args args)))
+        (%check-timeout "run-or" (%keyword-value :timeout opts #f))
         (let ((cwd (%keyword-value :cwd opts #f))
               (env (%keyword-value :env opts #f))
               (timeout (%keyword-value :timeout opts #f))
@@ -105,6 +109,7 @@
 
     (define (run-sequence . args)
       (let-values (((commands opts) (%split-args args)))
+        (%check-timeout "run-sequence" (%keyword-value :timeout opts #f))
         (let ((cwd (%keyword-value :cwd opts #f))
               (env (%keyword-value :env opts #f))
               (timeout (%keyword-value :timeout opts #f))
@@ -135,36 +140,40 @@
         (let ((cwd (%keyword-value :cwd opts #f))
               (env (%keyword-value :env opts #f))
               (timeout (%keyword-value :timeout opts #f))
+              (input (%keyword-value :input opts #f))
               (stdin (%keyword-value :stdin opts #f))
+              (stderr (%keyword-value :stderr opts #f))
              ) ;
-          (let loop
-            ((cmds commands) (input #f))
-            (cond ((null? cmds) (from-right ""))
-                  ((null? (cdr cmds))
-                   (run-either (car cmds)
-                     :cwd     cwd
-                     :env     env
-                     :timeout timeout
-                     :input   input
-                     :stdin   stdin
-                     :stdout  'capture
-                   ) ;run-either
-                  ) ;
-                  (else
-                    (let ((res (run-either (car cmds)
-                                 :cwd     cwd
-                                 :env     env
-                                 :timeout timeout
-                                 :input   input
-                                 :stdin   stdin
-                                 :stdout  'capture
-                               ) ;run-either
-                          ) ;res
-                         ) ;
-                      (if (either-right? res) (loop (cdr cmds) (to-right res)) res)
-                    ) ;let
-                  ) ;else
-            ) ;cond
+          ;; 显式 :stdin 优先于 :input（见 %pipe-spawn-all），不兼容的组合
+          ;; 会静默丢弃输入；非法 :input 类型会在首级派生后才报错并泄漏
+          ;; 子进程；均必须在派生任何进程前拒绝。cwd 与 cd 命令的冲突
+          ;; 校验与 run / run-either 对齐，逐级检查。
+          (%check-timeout "run-pipe" timeout)
+          (%check-stdin-input-conflict "run-pipe" stdin input)
+          (%check-input-type "run-pipe" input)
+          ;; run-pipe 非交互：'pipe 仅用于搭配 :input（由写线程写入并关闭写端）。
+          ;; 单独给 'pipe 会建一条永不写入/关闭的管道，首级读 stdin 只能等超时，
+          ;; 必须在派生任何进程前拒绝。
+          (when (and (eq? stdin 'pipe) (not input))
+            (value-error "run-pipe: :stdin 'pipe requires :input; run-pipe is non-interactive"
+            ) ;value-error
+          ) ;when
+          (for-each (lambda (cmd) (%check-cwd-conflict cmd cwd)) commands)
+          (let ((stderr-mode (%pipe-stderr-mode stderr)))
+            (if (null? commands)
+              (from-right "")
+              ;; spawned 盒在派生前就对清理分支可见：部分派生失败时
+              ;; 已派生成员也能被终止，不产生孤儿进程。
+              (let ((spawned (list '())))
+                (dynamic-wind (lambda () #f)
+                  (lambda ()
+                    (%pipe-spawn-all commands cwd env input stdin stderr-mode spawned)
+                    (%pipe-wait-and-read (reverse (car spawned)) input timeout)
+                  ) ;lambda
+                  (lambda () (%pipe-close-all spawned))
+                ) ;dynamic-wind
+              ) ;let
+            ) ;if
           ) ;let
         ) ;let
       ) ;let-values

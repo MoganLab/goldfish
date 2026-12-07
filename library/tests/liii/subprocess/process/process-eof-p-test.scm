@@ -24,11 +24,10 @@
 (check-set-mode! 'report-failed)
 
 ;; 读完全部输出后为 #t
-(let* ((child-code (string-append "import sys\n"
-                     "print('line', flush=True)\n"
-                   ) ;string-append
-       ) ;child-code
-       (proc (process-spawn `("python3" "-c" ,child-code) :stdout 'pipe))
+(let* ((child-code (string-append "import sys\n" "print('line', flush=True)\n"))
+       (proc
+         (process-spawn `("python3" "-c" ,child-code) :stdout 'pipe)
+       ) ;proc
       ) ;
   (check (process-eof? proc) => #f)
   (check (process-read-line proc :stream 'stdout) => "line")
@@ -39,14 +38,11 @@
 ) ;let*
 
 ;; :stream 'stderr
-(let* ((child-code (string-append "import sys\n"
-                     "print('err', file=sys.stderr, flush=True)\n"
-                   ) ;string-append
+(let* ((child-code (string-append "import sys\n" "print('err', file=sys.stderr, flush=True)\n")
        ) ;child-code
-       (proc (process-spawn `("python3" "-c" ,child-code)
-               :stdout 'pipe
-               :stderr 'pipe
-             )) ;process-spawn
+       (proc
+         (process-spawn `("python3" "-c" ,child-code) :stdout 'pipe :stderr 'pipe)
+       ) ;proc
       ) ;
   (check (process-eof? proc :stream 'stderr) => #f)
   (check (process-read-line proc :stream 'stderr) => "err")
