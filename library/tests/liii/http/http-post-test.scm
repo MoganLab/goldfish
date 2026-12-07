@@ -5,7 +5,8 @@
 ;; ----
 ;; (http-post url :params params :data data :headers headers :proxy proxy
 ;;            :files files :output-file output-file :stream stream
-;;            :callback callback :timeout timeout :idle-timeout idle-timeout)
+;;            :callback callback :timeout timeout :idle-timeout idle-timeout
+;;            :follow-redirects follow-redirects)
 ;;
 ;; 参数
 ;; ----
@@ -14,6 +15,7 @@
 ;; data        : string/alist (可选) - 原始请求体；若配合 files 使用，则表示 multipart 文本字段
 ;; headers     : alist (可选)    - 请求头列表
 ;; proxy       : alist (可选)    - 代理配置
+;; follow-redirects : boolean (默认 #t) - #f 返回原始重定向响应，不向 Location 发送请求。
 ;; files       : alist (可选)    - 文件上传配置，触发 multipart/form-data
 ;; output-file : string (可选)   - stream 模式下将响应体按 chunk 写入本地文件
 ;; stream      : boolean (可选)  - 启用简单流式模式
@@ -54,6 +56,7 @@
   (liii http)
   (liii string)
   (liii json)
+  (liii subprocess)
   (liii os)
   (scheme file)
   (scheme time)
@@ -108,6 +111,44 @@
 (check-catch 'value-error (g_http-post "http://x/" '() "" '() '() '() #f 0))
 (check-catch 'type-error (g_http-post "http://x/" '() "" '() '() '() #f #f "5"))
 (check-catch 'value-error (g_http-post "http://x/" '() "" '() '() '() #f #f 0))
+
+(check-catch 'type-error (http-post "http://x/" :follow-redirects 1))
+(check-catch 'type-error
+  (g_http-post "http://x/" '() "" '() '() '() #f #f #f #f 1)
+) ;check-catch
+
+;; 在独立端口统计实际到达重定向目标的请求，不依赖外部 HTTP 服务。
+(let* ((stub (if (file-exists? "library/tests/stub_redirect_server.py")
+               "library/tests/stub_redirect_server.py"
+               "tests/stub_redirect_server.py"
+             ) ;if
+       ) ;stub
+       (proc (process-spawn (list "python3" stub) :stdout 'pipe))
+      ) ;
+  (dynamic-wind (lambda () #f)
+    (lambda ()
+      (let ((base (string-append "http://127.0.0.1:" (process-read-line proc))))
+        (for-each
+          (lambda (status)
+            (let* ((url (string-append base "/" (number->string status)))
+                   (r (http-post url :data "probe" :follow-redirects #f :timeout 3))
+                  ) ;
+              (check (r 'status-code) => status)
+            ) ;let*
+          ) ;lambda
+          '(307 308)
+        ) ;for-each
+        (check ((http-get (string-append base "/count") :timeout 3) 'text) => "0")
+        (check ((http-post (string-append base "/307") :data "probe" :timeout 3) 'status-code)
+          =>
+          200
+        ) ;check
+        (check ((http-get (string-append base "/count") :timeout 3) 'text) => "1")
+      ) ;let
+    ) ;lambda
+    (lambda () (process-kill proc) (process-wait proc) (process-close proc))
+  ) ;dynamic-wind
+) ;let*
 
 ;; 环境检查
 (let ((env (getenv "GOLDFISH_TEST_HTTP")))

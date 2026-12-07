@@ -588,6 +588,11 @@ f_http_post (s7_scheme* sc, s7_pointer args) {
     return err;
   }
 
+  s7_pointer follow_redirects= s7_list_length (sc, args) > 10 ? s7_list_ref (sc, args, 10) : s7_t (sc);
+  if (!s7_is_boolean (follow_redirects)) {
+    return string_type_error (sc, "http-post: follow-redirects must be a boolean", follow_redirects);
+  }
+
   if (!s7_is_null (sc, files)) {
     if (!check_multipart_files (sc, files)) {
       return string_type_error (
@@ -625,6 +630,7 @@ f_http_post (s7_scheme* sc, s7_pointer args) {
     apply_session_idle_timeout (session, idle_timeout_sec);
     apply_session_progress_callback (sc, session, progress);
 
+    session.SetRedirect (cpr::Redirect (s7_boolean (sc, follow_redirects)));
     if (!s7_is_null (sc, files)) {
       session.SetMultipart (to_cpr_post_multipart (sc, body_or_data, files));
     }
@@ -668,8 +674,8 @@ glue_http_post (s7_scheme* sc) {
   s7_pointer  cur_env= s7_curlet (sc);
   const char* name   = "g_http-post";
   const char* doc    = "(g_http-post url params body-or-data headers proxy files callback [timeout] [idle-timeout] "
-                       "[progress]) => hash-table? | undefined";
-  auto        func_http_post= s7_make_typed_function (sc, name, f_http_post, 7, 3, false, doc, NULL);
+                       "[progress] [follow-redirects]) => hash-table? | undefined";
+  auto        func_http_post= s7_make_typed_function (sc, name, f_http_post, 7, 4, false, doc, NULL);
   s7_define (sc, cur_env, s7_make_symbol (sc, name), func_http_post);
 }
 

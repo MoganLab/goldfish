@@ -16,7 +16,9 @@
 
 (define-library (liii http)
   (import (liii error) (liii http common) (liii http error) (scheme file))
-  (export http-head http-get http-post http-delete http-ok? http-client-timeout-error)
+  (export http-head http-get http-post http-delete http-ok?
+    http-client-timeout-error
+  ) ;export
   (begin
 
     (define (http-stream-call runner output-file callback)
@@ -102,6 +104,7 @@
                (timeout #f)
                (idle-timeout #f)
                (progress #f)
+               (follow-redirects #t)
              ) ;http-post
       (let* ((url (http-require-string "http-post" "url" url))
              (params (http-normalize-string-alist "http-post" "params" params))
@@ -114,6 +117,8 @@
              (timeout (http-optional-timeout "http-post" "timeout" timeout))
              (idle-timeout (http-optional-timeout "http-post" "idle-timeout" idle-timeout))
              (progress (http-optional-procedure "http-post" "progress" progress))
+             (follow-redirects (http-require-boolean "http-post" "follow-redirects" follow-redirects)
+             ) ;follow-redirects
              (body-or-data (if (null? files)
                              (http-require-string "http-post" "data" data)
                              (http-normalize-post-form-data "http-post" data)
@@ -128,7 +133,7 @@
             ) ;
         (cond ((not stream)
                (g_http-post url params body-or-data headers proxy files #f
-                 timeout idle-timeout progress
+                 timeout idle-timeout progress follow-redirects
                ) ;g_http-post
               ) ;
               ((and (not output-file) (not callback))
@@ -138,6 +143,7 @@
                                         (g_http-post url params body-or-data
                                           headers proxy files stream-callback
                                           timeout idle-timeout progress
+                                          follow-redirects
                                         ) ;g_http-post
                                       ) ;lambda
                       output-file
