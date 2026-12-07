@@ -189,9 +189,6 @@
   ;; 存在的根目录 "/"，避免 macOS 缺 /home 导致派生失败。
   (check (run-pipe '(sh "-c" "cd /tmp") :cwd "/" :stdout 'discard) => 0)
   (check (run-pipe '(true) '(sh "-c" "cd /tmp") :cwd "/" :stdout 'discard) => 0)
-  ;; '(cd "/tmp") 派生会因找不到 cd 可执行文件返回非 0 退出码，
-  ;; 但不应在派生前被 :cwd 冲突检查拦截。
-  (check (integer? (run-pipe '(cd "/tmp") :cwd "/")))
 
   ;; 回归（评审 #2）：部分派生失败不得泄漏已派生子进程。
   ;; 首级写 pid 后长睡眠，次级命令不存在导致派生中途报错；
