@@ -80,4 +80,14 @@
   ) ;lambda
 ) ;with-source
 
+;; path-mkdir 调用内部过程 ensure-one，不应当报告它；同层未引用的定义仍应报告。
+(with-source "(define (f x) (define (ensure-one s) s) (define unused 0) (ensure-one x))\n"
+  (lambda (file)
+    (check (map cadddr (check-unused-binding file))
+      =>
+      '("unused local binding: unused")
+    ) ;check
+  ) ;lambda
+) ;with-source
+
 (check-report)

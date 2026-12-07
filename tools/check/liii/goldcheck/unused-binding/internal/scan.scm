@@ -157,16 +157,11 @@
     (define (%scan-body file body env)
       (let* ((definitions (%collect-definitions body))
              (records (%collect-record-names body))
-             (candidates
-               (map (lambda (definition) (%candidate (car definition) (cdr definition)))
-                 definitions
-               ) ;map
-             ) ;candidates
-             (body-env (append (%bindings-from-definitions definitions) (%shadow-bindings records) env)
-             ) ;body-env
+             (bindings (%bindings-from-definitions definitions))
+             (body-env (append bindings (%shadow-bindings records) env))
              (nested (%scan-sequence file body body-env))
             ) ;
-        (append nested (%unused-warnings file candidates))
+        (append nested (%unused-warnings file (map cdr bindings)))
       ) ;let*
     ) ;define
 
