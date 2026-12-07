@@ -182,11 +182,16 @@
     "AB"
   ) ;check
 
-  ;; 回归（评审 #11）：:cwd 与显式 cd 命令的冲突在派生前报 value-error，
-  ;; 与 run / run-either 对齐（修复前运行时才返回 Left 255）。
-  (check-catch 'value-error (run-pipe '("cd /tmp") :cwd "/home"))
-  (check-catch 'value-error (run-pipe '(true) '("cd /tmp") :cwd "/home"))
-  (check-catch 'value-error (run-pipe '(cd "/tmp") :cwd "/home"))
+  ;; issue #1818：:cwd 与命令内 cd 可共存，二者都在子进程内生效，
+  ;; 不再抛 value-error（启发式冲突检查不可靠，已取消）。
+  ;; 字符串命令经 wordexp 拆分，cd 在 Unix 是 builtin 无可执行文件，
+  ;; 故用 sh -c 包装，让 cd 真正在子 shell 内执行。:cwd 用两个平台都
+  ;; 存在的根目录 "/"，避免 macOS 缺 /home 导致派生失败。
+  (check (run-pipe '(sh "-c" "cd /tmp") :cwd "/" :stdout 'discard) => 0)
+  (check (run-pipe '(true) '(sh "-c" "cd /tmp") :cwd "/" :stdout 'discard) => 0)
+  ;; '(cd "/tmp") 派生会因找不到 cd 可执行文件返回非 0 退出码，
+  ;; 但不应在派生前被 :cwd 冲突检查拦截。
+  (check (integer? (run-pipe '(cd "/tmp") :cwd "/")))
 
   ;; 回归（评审 #2）：部分派生失败不得泄漏已派生子进程。
   ;; 首级写 pid 后长睡眠，次级命令不存在导致派生中途报错；

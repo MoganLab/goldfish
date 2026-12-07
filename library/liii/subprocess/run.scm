@@ -16,8 +16,7 @@
 
 (define-library (liii subprocess run)
   (export run run-either %run-values %symbol-keyword? %split-args %run-stdio
-    %check-stdin-input-conflict %check-input-type %check-cwd-conflict
-    %check-timeout
+    %check-stdin-input-conflict %check-input-type %check-timeout
   ) ;export
   (import (scheme base)
     (liii either)
@@ -31,75 +30,6 @@
     (liii subprocess process)
   ) ;import
   (begin
-
-    (define (%string-prefix? str prefix)
-      (let ((len-str (string-length str)) (len-pre (string-length prefix)))
-        (and (>= len-str len-pre) (string=? (substring str 0 len-pre) prefix))
-      ) ;let
-    ) ;define
-
-    ;; 只判断 shell 字符串的“命令名”是否为 cd：按 ; && || | 与换行切分命令段，
-    ;; 取每段首个 token。此前用 " cd " 子串匹配，`echo "a cd b"` 会被误报；
-    ;; `ls;cd /tmp` 又因分号紧邻而漏报。列表命令只比对首元素是否 'cd / "cd"，
-    ;; 不再对首元素递归套用字符串规则（'("cd /tmp" ...) 这类参数不应误报）。
-    (define (%shell-cd? str)
-      (let ((len (string-length str)))
-        (let loop
-          ((i 0) (start 0))
-          (cond ((= i len) (%cd-segment? str start len))
-                ((memv (string-ref str i) '(#\; #\| #\& #\newline))
-                 (or (%cd-segment? str start i) (loop (+ i 1) (+ i 1)))
-                ) ;
-                (else (loop (+ i 1) start))
-          ) ;cond
-        ) ;let
-      ) ;let
-    ) ;define
-
-    (define (%cd-segment? str start end)
-      (let ((i (%skip-space str start end)))
-        (and (< i end)
-          (let ((j (%token-end str i end)))
-            (string=? (substring str i j) "cd")
-          ) ;let
-        ) ;and
-      ) ;let
-    ) ;define
-
-    (define (%skip-space str i end)
-      (if (and (< i end) (memv (string-ref str i) '(#\space #\tab)))
-        (%skip-space str (+ i 1) end)
-        i
-      ) ;if
-    ) ;define
-
-    (define (%token-end str i end)
-      (if
-        (and (< i end) (not (memv (string-ref str i) '(#\space #\tab))))
-        (%token-end str (+ i 1) end)
-        i
-      ) ;if
-    ) ;define
-
-    (define (%cd-command? command)
-      (cond ((string? command) (%shell-cd? command))
-            ((and (pair? command) (list? command))
-             (let ((first (car command)))
-               (cond ((eq? first 'cd) #t)
-                     ((string? first) (%shell-cd? first))
-                     (else #f)
-               ) ;cond
-             ) ;let
-            ) ;
-            (else #f)
-      ) ;cond
-    ) ;define
-
-    (define (%check-cwd-conflict command cwd)
-      (when (and cwd (%cd-command? command))
-        (value-error "Cannot set :cwd when command explicitly contains cd")
-      ) ;when
-    ) ;define
 
     (define (%command->exec-spec command)
       (cond ((string? command) command)
@@ -189,7 +119,6 @@
             (stdin (%keyword-value :stdin opts #f))
             (cmd-spec (%command->exec-spec command))
            ) ;
-        (%check-cwd-conflict command cwd)
         (%check-timeout "run" timeout)
         (when (string? cmd-spec)
           (%check-string-command cmd-spec)
@@ -293,7 +222,6 @@
             (stdin (%keyword-value :stdin opts #f))
             (cmd-spec (%command->exec-spec command))
            ) ;
-        (%check-cwd-conflict command cwd)
         (%check-timeout "run" timeout)
         (when (string? cmd-spec)
           (%check-string-command cmd-spec)
