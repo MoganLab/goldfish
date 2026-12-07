@@ -146,8 +146,7 @@
              ) ;
           ;; 显式 :stdin 优先于 :input（见 %pipe-spawn-all），不兼容的组合
           ;; 会静默丢弃输入；非法 :input 类型会在首级派生后才报错并泄漏
-          ;; 子进程；均必须在派生任何进程前拒绝。cwd 与 cd 命令的冲突
-          ;; 校验与 run / run-either 对齐，逐级检查。
+          ;; 子进程；均必须在派生任何进程前拒绝。
           (%check-timeout "run-pipe" timeout)
           (%check-stdin-input-conflict "run-pipe" stdin input)
           (%check-input-type "run-pipe" input)
@@ -158,7 +157,6 @@
             (value-error "run-pipe: :stdin 'pipe requires :input; run-pipe is non-interactive"
             ) ;value-error
           ) ;when
-          (for-each (lambda (cmd) (%check-cwd-conflict cmd cwd)) commands)
           (let ((stderr-mode (%pipe-stderr-mode stderr)))
             (if (null? commands)
               (from-right "")

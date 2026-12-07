@@ -29,7 +29,8 @@
 ;; ----
 ;; 1. 字符串命令通过 wordexp 拆分后执行，不支持 shell 管道等特性。
 ;; 2. 列表形式以 symbol 开头，最终转换为字符串执行。
-;; 3. 命令中显式包含 cd 时不可同时设置 :cwd，否则抛 value-error。
+;; 3. :cwd 经 attr.curdir 在子进程内生效，不污染父进程目录；
+;;    命令内含 cd 时不再报错（cd 也在子进程内切换，对外无副作用）。
 
 (import (liii check)
   (liii os)
@@ -56,8 +57,13 @@
     (check (getcwd) => orig-dir)
   ) ;let
 
-  (check-catch 'value-error (run "cd /tmp" :cwd "/home"))
-  (check-catch 'value-error (run '(cd "/tmp") :cwd "/home"))
+  ;; :cwd 与命令内 cd 可共存：二者都在子进程内生效，不污染父进程。
+  ;; 复现见 issue #1818：cd 与 :cwd 冲突检查是不可靠的启发式，已取消。
+  ;; 字符串命令经 wordexp 拆分，不支持 shell 连接符，用 sh -c 包装 cd。
+  (let ((orig-dir (getcwd)))
+    (check (run '(sh "-c" "cd /tmp") :cwd "/" :stdout 'discard) => 0)
+    (check (getcwd) => orig-dir)
+  ) ;let
 
   ;; :env
   (check (run '(sh "-c" "test $FOO = bar") :env '(("FOO" . "bar"))) => 0)
@@ -79,8 +85,12 @@
     (check (getcwd) => orig-dir)
   ) ;let
 
-  (check-catch 'value-error (run "cd /tmp" :cwd (os-temp-dir)))
-  (check-catch 'value-error (run '(cd "/tmp") :cwd (os-temp-dir)))
+  ;; :cwd 与命令内 cd 可共存（issue #1818）：二者都在子进程内生效，
+  ;; 不污染父进程。Windows 的 cd 是 cmd 内建，用 cmd /c 包装执行。
+  (let ((orig-dir (getcwd)))
+    (check (run '(cmd "/c" "cd") :cwd (os-temp-dir) :stdout 'discard) => 0)
+    (check (getcwd) => orig-dir)
+  ) ;let
 
   ;; :env (need to preserve PATH on Windows)
   (let ((path-env (getenv "PATH")))
