@@ -39,4 +39,6 @@ gf doc liii/subprocess/streaming "函数名"
 
 - 回调参数不是过程时抛出 `type-error`
 - 超时值为负数或 `idle-timeout >= timeout` 时抛出 `value-error`
-- 超时或被强杀时返回 `#f`
+- 超时或被强杀时返回 `#f`，并保证子进程树已被终止、管道已关闭，不遗留孤儿进程
+- 回调（`:on-stdout` / `:on-stderr` / `:on-idle` / `:on-chunk` / `:should-abort?`）抛异常时，
+  `dynamic-wind` 清理会强杀进程树并关闭管道，异常继续向外传播

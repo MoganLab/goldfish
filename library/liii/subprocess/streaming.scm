@@ -103,11 +103,51 @@
       ) ;if
     ) ;define
 
+    ;; 结算失败（等待超时）时的兜底：强杀进程树、关闭管道并有界回收，返回 #f。
+    ;; 调用方拿到 #f 即认为进程已被清理，若只关管道不杀进程就会遗留孤儿进程
+    ;; （与 %streaming-loop 的超时分支行为保持一致）。
+    (define (%kill-stream-process! proc)
+      (process-kill-tree proc)
+      (process-close proc)
+      (process-wait proc 500)
+      #f
+    ) ;define
+
+    ;; dynamic-wind 清理分支：on-stdout / on-stderr / on-idle / on-chunk /
+    ;; should-abort? 抛异常等非局部退出时子进程仍在运行，必须强杀进程树并关闭
+    ;; 管道，否则子进程成为孤儿、管道句柄永不释放。
+    ;; 正常路径已结算（进程已退出并回收），此时 kill/close 均为幂等空操作。
+    ;; 清理自身不得抛错，否则会掩盖原始异常。
+    (define (%cleanup-stream-process! proc)
+      (catch #t
+        (lambda ()
+          (when (process-alive? proc)
+            (process-kill-tree proc)
+          ) ;when
+          (process-close proc)
+          (process-wait proc 500)
+        ) ;lambda
+        (lambda (tag . args) #f)
+      ) ;catch
+    ) ;define
+
     (define (%finish-stream-process! proc on-stdout on-stderr rem-ms)
       (%drain-stream! proc 'stdout on-stdout)
       (%drain-stream! proc 'stderr on-stderr)
       (process-close proc)
-      (process-wait proc rem-ms)
+      ;; 排空输出可能耗时，剩余时间耗尽时进程仍存活：必须强杀进程树，
+      ;; 否则返回 #f 却遗留孤儿进程。
+      (let ((code (process-wait proc rem-ms)))
+        (if code code (%kill-stream-process! proc))
+      ) ;let
+    ) ;define
+
+    ;; 无回调（stdout/stderr 均 inherit）时仅等待退出码：等待超时必须强杀进程树，
+    ;; 不能只关管道就返回 #f，否则调用方以为已清理，实际遗留孤儿进程。
+    (define (%wait-stream-process! proc timeout-ms)
+      (let ((code (process-wait proc (or timeout-ms -1))))
+        (if code (begin (process-close proc) code) (%kill-stream-process! proc))
+      ) ;let
     ) ;define
 
     (define (%streaming-loop proc on-stdout on-stderr on-idle idle-timeout deadline-ms)
@@ -119,10 +159,7 @@
               ) ;
           (cond
            ((or (and deadline-ms (<= rem-ms 0)) (and idle-timeout (<= idle-rem-ms 0)))
-            (process-kill-tree proc)
-            (process-close proc)
-            (process-wait proc 500)
-            #f
+            (%kill-stream-process! proc)
            ) ;
            (else
              (let* ((poll-timeout
@@ -186,14 +223,105 @@
                ) ;timeout-ms
                (deadline-ms (if timeout-ms (+ (%current-time-ms) timeout-ms) #f))
               ) ;
-          (if (and (not capture-out?) (not capture-err?))
-            (let ((code (process-wait proc (or timeout-ms -1))))
-              (process-close proc)
-              code
-            ) ;let
-            (%streaming-loop proc on-stdout on-stderr on-idle idle-timeout deadline-ms)
-          ) ;if
+          ;; 回调抛异常时子进程仍在运行、管道永不关闭：循环必须由 dynamic-wind
+          ;; 保护，清理分支统一强杀进程树并关闭管道。
+          (dynamic-wind (lambda () #f)
+            (lambda ()
+              (if (and (not capture-out?) (not capture-err?))
+                (%wait-stream-process! proc timeout-ms)
+                (%streaming-loop proc on-stdout on-stderr on-idle idle-timeout deadline-ms)
+              ) ;if
+            ) ;lambda
+            (lambda () (%cleanup-stream-process! proc))
+          ) ;dynamic-wind
         ) ;let*
+      ) ;let
+    ) ;define
+
+    ;; 块级流式的输出回调：非空字符串才交给 on-chunk。
+    (define (%emit-chunk! on-chunk chunk)
+      (when (and on-chunk (string? chunk) (not (string-null? chunk)))
+        (on-chunk chunk)
+      ) ;when
+    ) ;define
+
+    ;; 排空残余输出：进程被终止后子进程可能已不再写入但管道仍未 EOF
+    ;; （容器内 zombie/孙进程持有写端时常见），因此必须有界，
+    ;; 否则终止分支会在此无限阻塞，调用方永远收不到结算事件。
+    (define %chunk-drain-max-rounds 256)
+
+    (define (%drain-chunks! proc on-chunk)
+      (let loop
+        ((remaining %chunk-drain-max-rounds))
+        (if (<= remaining 0)
+          #t
+          (let ((chunk (process-read proc :max-bytes 65536 :stream 'stdout)))
+            (if (eof-object? chunk)
+              #t
+              (begin
+                (%emit-chunk! on-chunk chunk)
+                (loop (- remaining 1))
+              ) ;begin
+            ) ;if
+          ) ;let
+        ) ;if
+      ) ;let
+    ) ;define
+
+    ;; 先终止再排空：已产生的输出仍回调（对齐上游：aborted 命令保留已产生输出）。
+    ;; wait-ms 给被强杀进程回收一个有界窗口；result 为结算值。
+    (define (%terminate-chunks! proc on-chunk wait-ms result)
+      (process-kill-tree proc)
+      (%drain-chunks! proc on-chunk)
+      (process-close proc)
+      (process-wait proc wait-ms)
+      result
+    ) ;define
+
+    ;; 自然结束结算：排空耗时后剩余时间可能已耗尽，进程仍存活时必须强杀进程树，
+    ;; 否则返回 #f 却遗留孤儿进程。
+    (define (%finish-chunks! proc on-chunk deadline-ms)
+      (%drain-chunks! proc on-chunk)
+      (process-close proc)
+      (let ((code (process-wait proc (%calc-rem-ms deadline-ms))))
+        (if code code (%kill-stream-process! proc))
+      ) ;let
+    ) ;define
+
+    ;; 块级流式主循环。终止分支（超时/中止）先强杀进程树再排空已产生的输出；
+    ;; 回调抛异常等非局部退出由调用方的 dynamic-wind 兜底清理。
+    (define (%chunk-loop proc on-chunk deadline-ms should-abort?)
+      (let loop
+        ()
+        (cond ((and should-abort? (should-abort?))
+               (%terminate-chunks! proc on-chunk 50 'aborted)
+              ) ;
+              ((and deadline-ms (<= (%calc-rem-ms deadline-ms) 0))
+               (%terminate-chunks! proc on-chunk 500 #f)
+              ) ;
+              (else
+                (let ((ev (process-poll-io proc 50)))
+                  (cond
+                   ((eq? ev 'stdout)
+                    (let ((chunk (process-read proc :max-bytes 65536 :stream 'stdout)))
+                      (if (eof-object? chunk)
+                        (%finish-chunks! proc on-chunk deadline-ms)
+                        (begin
+                          (%emit-chunk! on-chunk chunk)
+                          (loop)
+                        ) ;begin
+                      ) ;if
+                    ) ;let
+                   ) ;
+                   ((eq? ev 'eof) (%finish-chunks! proc on-chunk deadline-ms))
+                   ((and (not (process-alive? proc)) (process-eof? proc 'stdout))
+                    (%finish-chunks! proc on-chunk deadline-ms)
+                   ) ;
+                   (else (loop))
+                  ) ;cond
+                ) ;let
+              ) ;else
+        ) ;cond
       ) ;let
     ) ;define
 
@@ -232,67 +360,13 @@
                ) ;proc
                (deadline-ms (and timeout (+ (%current-time-ms) (* timeout 1000.0))))
               ) ;
-          (define (emit! chunk)
-            (when (and on-chunk (string? chunk) (not (string-null? chunk)))
-              (on-chunk chunk)
-            ) ;when
-          ) ;define
-          ;; 排空残余输出：进程被终止后子进程可能已不再写入但管道仍未 EOF
-          ;; （容器内 zombie/孙进程持有写端时常见），因此必须有界，
-          ;; 否则 abort!/kill! 会在此无限阻塞，调用方永远收不到结算事件
-          (define %drain-max-rounds 256)
-
-          (define (drain!)
-            (let loop
-              ((remaining %drain-max-rounds))
-              (if (<= remaining 0)
-                #t
-                (let ((chunk (process-read proc :max-bytes 65536 :stream 'stdout)))
-                  (if (eof-object? chunk) #t (begin (emit! chunk) (loop (- remaining 1))))
-                ) ;let
-              ) ;if
-            ) ;let
-          ) ;define
-          (define (finish!)
-            (drain!)
-            (process-close proc)
-            (process-wait proc (%calc-rem-ms deadline-ms))
-          ) ;define
-          (define (kill!)
-            (process-kill-tree proc)
-            (drain!)
-            (process-close proc)
-            (process-wait proc 500)
-            #f
-          ) ;define
-          (define (abort!)
-            (process-kill-tree proc)
-            (drain!)
-            (process-close proc)
-            (process-wait proc 50)
-            'aborted
-          ) ;define
-          (let loop
-            ()
-            (if (and should-abort? (should-abort?))
-              (abort!)
-              (if (and deadline-ms (<= (%calc-rem-ms deadline-ms) 0))
-                (kill!)
-                (let ((ev (process-poll-io proc 50)))
-                  (cond
-                   ((eq? ev 'stdout)
-                    (let ((chunk (process-read proc :max-bytes 65536 :stream 'stdout)))
-                      (if (eof-object? chunk) (finish!) (begin (emit! chunk) (loop)))
-                    ) ;let
-                   ) ;
-                   ((eq? ev 'eof) (finish!))
-                   ((and (not (process-alive? proc)) (process-eof? proc 'stdout)) (finish!))
-                   (else (loop))
-                  ) ;cond
-                ) ;let
-              ) ;if
-            ) ;if
-          ) ;let
+          ;; on-chunk / should-abort? 抛异常时子进程仍在运行、管道永不关闭：
+          ;; 循环必须由 dynamic-wind 保护，清理分支统一强杀进程树并关闭管道
+          ;; （清理分支不再回调 on-chunk，避免异常展开期间二次抛错）。
+          (dynamic-wind (lambda () #f)
+            (lambda () (%chunk-loop proc on-chunk deadline-ms should-abort?))
+            (lambda () (%cleanup-stream-process! proc))
+          ) ;dynamic-wind
         ) ;let*
       ) ;let
     ) ;define
