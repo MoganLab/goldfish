@@ -17,11 +17,15 @@
 ;; :timeout — 超时时间（秒）。
 ;; :stdout — 'capture、'discard 或文件路径。
 ;; :stderr — 'capture、'stdout、'discard 或文件路径。
-;; :stdin — 文件路径、'null 或 'guard。
+;; :stdin — 文件路径、'null、'guard 或 'inherit。
 ;; 'guard 时向子进程 stdin 写入哨兵字节并监控：子进程实际读取 stdin
 ;; 时抛 'stdin-read 异常；不读取 stdin 的命令正常执行。
+;; 'inherit 真直通宿主 stdin（issue #1816，正向用例见
+;; run-stdin-inherit-test.scm）。
 ;; 显式 :stdin（'guard / 'null / 'discard / 'inherit / 文件路径）不可与
-;; :input 同时使用（参数矛盾），抛 value-error；仅 #f / 'pipe 可配 :input。
+;; :input 同时使用（参数矛盾），抛 value-error；仅 #f 可配 :input。
+;; 'pipe 单独使用与上游 <process> 在 run 路径不受支持，显式抛错而非
+;; 静默忽略（run 非交互，属 run-pipe / process-spawn 职责）。
 ;;
 ;; 返回值
 ;; ----
@@ -288,6 +292,11 @@
 (check-catch 'type-error (run-either "true" :stderr 123))
 (check-catch 'value-error (run-either "true" :stdin 'invalid-mode))
 (check-catch 'type-error (run-either "true" :stdin 123))
+
+;; 回归（#1816）：'pipe 单独使用在 run 路径无意义，必须派生前抛
+;; value-error；'inherit 已真直通宿主 stdin（正向用例见
+;; run-stdin-inherit-test.scm）；上游 <process> 由归一化报 type-error 拒绝。
+(check-catch 'value-error (run-either "true" :stdin 'pipe))
 (check-catch 'type-error (run-either "true" :cwd 123))
 
 ;; 回归（#1815）：run-either 必须在派生前校验 :timeout，非数字报 type-error、

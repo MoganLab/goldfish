@@ -18,7 +18,8 @@
 ;; :timeout — 超时时间（秒）。
 ;; :stdout — 'discard 或文件路径。
 ;; :stderr — 'stdout、'discard 或文件路径。
-;; :stdin — 文件路径、'null 或 'guard（'guard 不可与 :input 同时使用）。
+;; :stdin — 文件路径、'null、'guard 或 'inherit（均不可与 :input 同时使用）。
+;; 'inherit 真直通宿主 stdin（#1816，用例见 run-stdin-inherit-test.scm）。
 ;;
 ;; 返回值
 ;; ----

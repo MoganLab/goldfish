@@ -15,7 +15,10 @@
 ;; 支持 :cwd、:env、:input、:timeout、:stdin、:stdout、:stderr 及对应流模式选项。
 ;; :input 只接受 string 或 bytevector，其余类型抛 type-error。
 ;; 显式 :stdin（'guard / 'null / 'discard / 'inherit / 文件路径）不可与
-;; :input 同时使用（参数矛盾），抛 value-error；仅 :stdin #f / 'pipe 可配 :input。
+;; :input 同时使用（参数矛盾），抛 value-error；仅 :stdin #f 可配 :input。
+;; :stdin 'inherit 真直通宿主 stdin（issue #1816，正向用例见
+;; run-stdin-inherit-test.scm）；'pipe 单独使用与上游 <process> 不受
+;; run 路径支持，抛 value-error 而非静默忽略。
 ;;
 ;; 返回值
 ;; ----
@@ -66,6 +69,12 @@
 (check-catch 'type-error (%run-values "cat" :input 42))
 (check-catch 'type-error (%run-values "cat" :input '("a" "b")))
 
+;; 回归（issue #1816）：'pipe 单独使用在 run 路径无意义（非交互，不建
+;; 交互管道），必须派生前显式抛 value-error；'inherit 已真直通宿主
+;; stdin，正向直通用例见 run-stdin-inherit-test.scm。上游 <process> 由
+;; %normalize-stream-spec 在 allow-process?=#f 下报 type-error 拒绝。
+(check-catch 'value-error (%run-values "true" :stdin 'pipe))
+
 ;; bytevector 输入与 string 等价（与 process-write-stdin 对齐）。
 (let-values (((out err code) (%run-values '(cat) :input (bytevector 65 66 10))))
   (check out => "AB\n")
@@ -82,13 +91,20 @@
 ;; g_subprocess-run-values 仍不得静默跳过非法 timeout。非数字报 type-error、
 ;; 负数报 value-error；#f / () 视为未设置（无超时），正数正常生效。
 (check-catch 'type-error
-  (g_subprocess-run-values "true" #f (list) #f "abc"
-    'inherit #f 'inherit #f #f))
+  (g_subprocess-run-values "true" #f (list) #f "abc" 'inherit #f 'inherit #f #f)
+) ;check-catch
 (check-catch 'value-error
-  (g_subprocess-run-values "true" #f (list) #f -5
-    'inherit #f 'inherit #f #f))
-(check (let-values (((o e c)
-                    (g_subprocess-run-values "true" #f (list) #f #f
-                      'inherit #f 'inherit #f #f))) c) => 0)
+  (g_subprocess-run-values "true" #f (list) #f -5 'inherit #f 'inherit #f #f)
+) ;check-catch
+(check
+  (let-values (((o e c)
+                (g_subprocess-run-values "true" #f (list) #f #f 'inherit #f 'inherit #f #f)
+               ) ;
+              ) ;
+    c
+  ) ;let-values
+  =>
+  0
+) ;check
 
 (check-report)
