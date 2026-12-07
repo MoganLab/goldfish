@@ -123,4 +123,11 @@
   ) ;let*
 ) ;when
 
+;; 回归（#1815）：run 必须在派生前校验 :timeout，非数字报 type-error、
+;; 非正数报 value-error，而非静默降级为“无超时”让调用方以为设了超时。
+(check-catch 'type-error (run '(true) :timeout "abc"))
+(check-catch 'type-error (run '(true) :timeout 'oops))
+(check-catch 'value-error (run '(true) :timeout -5))
+(check-catch 'value-error (run '(true) :timeout 0))
+
 (check-report)

@@ -60,4 +60,10 @@
   ) ;check
 ) ;when
 
+;; 回归（#1815）：run-or 必须在派生前校验 :timeout，非数字报 type-error、
+;; 非正数报 value-error，而非静默降级为“无超时”。
+(check-catch 'type-error (run-or "true" "false" :timeout "abc"))
+(check-catch 'value-error (run-or "true" "false" :timeout -5))
+(check-catch 'value-error (run-or "true" "false" :timeout 0))
+
 (check-report)

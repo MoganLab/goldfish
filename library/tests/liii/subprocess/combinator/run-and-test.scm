@@ -172,4 +172,10 @@
   ) ;let
 ) ;when
 
+;; 回归（#1815）：run-and 必须在派生前校验 :timeout，非数字报 type-error、
+;; 非正数报 value-error，而非静默降级为“无超时”。
+(check-catch 'type-error (run-and "true" "true" :timeout "abc"))
+(check-catch 'value-error (run-and "true" "true" :timeout -5))
+(check-catch 'value-error (run-and "true" "true" :timeout 0))
+
 (check-report)
