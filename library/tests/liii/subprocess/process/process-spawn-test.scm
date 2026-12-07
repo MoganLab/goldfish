@@ -14,9 +14,11 @@
 ;; keyword value ... : 可选
 ;; :cwd — 工作目录字符串。
 ;; :env — 环境变量键值对列表 '(("KEY" . "VAL") ...)。
-;; :stdin — 'pipe、'null、'inherit 或文件路径字符串。
+;; :stdin — 'pipe、'null、'guard、'inherit、上游进程或文件路径字符串。
 ;; :stdout — 'pipe、'capture、'discard、'inherit 或文件路径字符串。
 ;; :stderr — 'pipe、'capture、'discard、'inherit、'stdout 或文件路径字符串。
+;; :input — 写入 stdin 的字符串或字节向量，由独立写线程异步写入并关闭写端；
+;;          仅与 :stdin 'pipe（或省略 :stdin）兼容，其余来源抛 value-error。
 ;;
 ;; 返回值
 ;; ----
@@ -26,6 +28,18 @@
 (import (liii check) (liii subprocess) (liii os))
 
 (check-set-mode! 'report-failed)
+
+;; process-read 只读当前缓冲区可用数据，并发调度下可能分多次返回；
+;; 本辅助循环读 stdout 直到 EOF，累加后量取长度，避免读取不完整。
+
+(define (read-all-stdout proc)
+  (let loop
+    ((acc ""))
+    (let ((chunk (process-read proc :stream 'stdout)))
+      (if (eof-object? chunk) acc (loop (string-append acc chunk)))
+    ) ;let
+  ) ;let
+) ;define
 
 ;; 异步派生并等待进程
 (let ((proc (process-spawn '("python3" "-c" "import sys; sys.exit(0)"))))
@@ -69,5 +83,30 @@
 (check-catch 'type-error (process-spawn 123))
 (check-catch 'type-error (process-spawn '("python3" 123)))
 (check-catch 'value-error (process-spawn '()))
+
+;; 错误消息与实际能力同源：:stdout/:stderr 不接受进程，消息不得宣称支持；
+;; :stdin 接受上游进程，type-error 消息必须提到它。
+(let ((p (process-spawn '("python3" "-c" "pass") :stdout 'discard :stderr 'discard)))
+  (check-catch 'type-error (process-spawn '("python3") :stdout p))
+  (check-catch 'type-error (process-spawn '("python3") :stderr p))
+  (process-close p)
+) ;let
+
+;; :input 由独立写线程异步写入并关闭写端。process-spawn 不会并发排空 stdout，
+;; 大输入转发 stdin->stdout 仍会互锁；这里用小输入验证写线程与 EOF 语义
+;; （大输入不死锁的回归在 run-pipe-test 中覆盖，那里会排空各级输出）。
+(let ((proc (process-spawn '(cat) :stdout 'pipe :input "hello")))
+  (check (process? proc) => #t)
+  (check (string-length (read-all-stdout proc)) => 5)
+  (check (process-input-written proc) => 5)
+  (check (process-wait proc 5000) => 0)
+  (process-close proc)
+) ;let
+
+;; :input 与其它 stdin 来源不兼容：派生前拒绝，不得静默丢弃输入。
+(check-catch 'value-error (process-spawn '(cat) :stdin 'null :input "x"))
+(check-catch 'value-error (process-spawn '(cat) :stdin 'guard :input "x"))
+(check-catch 'type-error (process-spawn '(cat) :input 42))
+(check-catch 'type-error (process-input-written 42))
 
 (check-report)

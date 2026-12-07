@@ -13,6 +13,9 @@
 ;;
 ;; keyword value ... : 可选
 ;; 支持 :cwd、:env、:input、:timeout、:stdin、:stdout、:stderr 及对应流模式选项。
+;; :input 只接受 string 或 bytevector，其余类型抛 type-error。
+;; 显式 :stdin（'guard / 'null / 'discard / 'inherit / 文件路径）不可与
+;; :input 同时使用（参数矛盾），抛 value-error；仅 :stdin #f / 'pipe 可配 :input。
 ;;
 ;; 返回值
 ;; ----
@@ -44,6 +47,29 @@
   (check out => "out")
   (check err => "err")
   (check code => 3)
+) ;let-values
+
+;; 回归（缺陷 3）：:stdin 'guard 与 :input 互斥。修复前输入被静默丢弃，
+;; 子进程读到哨兵字节后反被误报为 'stdin-read（code -3）。
+(check-catch 'value-error (%run-values "cat" :stdin 'guard :input "data"))
+
+;; 回归（评审 #1）：其余显式 :stdin 模式 + :input 同样静默丢数据，
+;; 必须在派生前统一拒绝；仅 #f / 'pipe 允许搭配 :input。
+(for-each (lambda (mode)
+            (check-catch 'value-error (%run-values "cat" :stdin mode :input "DATA"))
+          ) ;lambda
+  '(null discard inherit "/dev/null")
+) ;for-each
+
+;; 回归（评审 #3）：:input 非 string/bytevector 必须在派生前报 type-error，
+;; 而非被 C++ 静默忽略。
+(check-catch 'type-error (%run-values "cat" :input 42))
+(check-catch 'type-error (%run-values "cat" :input '("a" "b")))
+
+;; bytevector 输入与 string 等价（与 process-write-stdin 对齐）。
+(let-values (((out err code) (%run-values '(cat) :input (bytevector 65 66 10))))
+  (check out => "AB\n")
+  (check code => 0)
 ) ;let-values
 
 (check-report)

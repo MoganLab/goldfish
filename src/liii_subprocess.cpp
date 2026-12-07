@@ -62,6 +62,16 @@ set_pipe_pair_cloexec (tb_pipe_file_ref_t pipe[2]) {
   set_pipe_cloexec (pipe[1]);
 }
 
+// 查询管道中已缓冲的字节数，用于区分“可读”与“已到达末尾”。
+// 管道写端关闭后，Linux 的 poll 仅返回 POLLHUP，而 BSD/macOS 会同时返回
+// POLLIN|POLLHUP，因此不能只看 revents 判断是否还有数据可读。
+static bool
+pipe_has_buffered_data (int fd) {
+  int avail= 0;
+  if (ioctl (fd, FIONREAD, &avail) != 0) return true; // 无法探测时保守视为可读
+  return avail > 0;
+}
+
 // tbox (tb_init) sets SIGPIPE to SIG_IGN, which child processes would otherwise
 // inherit across fork/exec and fail to terminate on broken pipes (e.g. `cmd | head`).
 // Temporarily restore SIG_DFL around process creation under a mutex.
@@ -96,6 +106,83 @@ struct ScopedSigpipeDefault {
     }
   }
 };
+
+// 后台作业控制信号 SIGTTIN/SIGTTOU：子进程在共享宿主终端的会话里以
+// 后台进程组读 /dev/tty 或写终端时会被内核停止（T 态）。它既不退出也不
+// 产生输出，tbox 的 wait 会一直等到超时，最终被上层报成 "timed out"，
+// 真实的认证/终端错误（stderr）全部丢失。典型例子：无 askpass 的 sudo。
+//
+// 派生期间把宿主处置改为 SIG_IGN 并让子进程继承（exec 保留 SIG_IGN），
+// 终端读写因此直接返回 EIO，命令得以立刻失败并输出自己的 stderr。
+// 派生结束即恢复宿主原处置，不影响宿主自身的终端行为。
+//
+// 与 SIGPIPE 不同：SIG_IGN 不会杀死宿主，因此不与 ScopedSigpipeDefault
+// 共用互斥锁（共用会在同一线程内重复加锁而死锁）。
+struct ScopedTtySignalsIgnored {
+  struct sigaction old_ttin;
+  struct sigaction old_ttou;
+  bool             saved= false;
+
+  ScopedTtySignalsIgnored () {
+    struct sigaction ign;
+    std::memset (&ign, 0, sizeof (ign));
+    ign.sa_handler= SIG_IGN;
+    sigemptyset (&ign.sa_mask);
+    saved= sigaction (SIGTTIN, &ign, &old_ttin) == 0 && sigaction (SIGTTOU, &ign, &old_ttou) == 0;
+  }
+
+  ~ScopedTtySignalsIgnored () {
+    if (saved) {
+      sigaction (SIGTTIN, &old_ttin, nullptr);
+      sigaction (SIGTTOU, &old_ttou, nullptr);
+    }
+  }
+};
+
+// tbox 的 tb_process_wait 只回报正常退出码：子进程被信号杀死或被停止时
+// 返回 -1，与"仍在运行"无法区分。上层于是把毫秒级死亡当作存活，一直等到
+// 超时才强杀，并把 -1 报成 "Command timed out after N seconds"（输出与
+// stderr 全空）。这里用 WUNTRACED|WNOHANG 取原始 wait 状态并区分：
+//   1 = 已退出（exit_code 为退出码，被信号杀死时 128+signum，对齐 shell）
+//   2 = 被停止（stopped_signum 为停止信号，需唤醒或强杀后回收）
+//   0 = 仍在运行，-1 = 等待失败/已被回收
+static tb_long_t
+probe_child_status (tb_int_t pid, tb_long_t* exit_code, int* stopped_signum) {
+  *exit_code     = -1;
+  *stopped_signum= 0;
+  if (pid <= 0) return -1;
+  int status= 0;
+  int r     = waitpid (pid, &status, WNOHANG | WUNTRACED);
+  if (r <= 0) return r == 0 ? 0 : -1;
+  if (WIFSTOPPED (status)) {
+    *stopped_signum= WSTOPSIG (status);
+    return 2;
+  }
+  if (WIFEXITED (status)) *exit_code= WEXITSTATUS (status);
+  else if (WIFSIGNALED (status)) *exit_code= 128 + WTERMSIG (status);
+  return 1;
+}
+
+// 被停止的子进程不会自行退出：先 SIGCONT 唤醒，让它跑完自己的错误处理并
+// 输出 stderr；有界等待后仍不退出则强杀整个进程组。停止信号一并回传，
+// 由调用方写入 stderr，避免"命令毫无输出地失败"。
+static void
+resume_or_kill_stopped_child (tb_process_ref_t process, tb_int_t pid, int stop_sig, tb_long_t* status) {
+  if (pid > 1) kill (-pid, SIGCONT);
+  kill (pid, SIGCONT);
+  tb_long_t code= -1;
+  int       sig = 0;
+  for (int i= 0; i < 20; ++i) {
+    if (probe_child_status (pid, &code, &sig) == 1) {
+      *status= code;
+      return;
+    }
+    tb_msleep (10);
+  }
+  if (pid > 1) kill (-pid, SIGKILL);
+  kill (pid, SIGKILL);
+  tb_process_wait (process, status, -1);
+}
 #endif
 
 #if !defined(TB_CONFIG_OS_WINDOWS) && !defined(__EMSCRIPTEN__)
@@ -221,27 +308,148 @@ struct Subprocess {
   HANDLE h_err_read= NULL;
   HANDLE h_job     = NULL;
 #else
-  tb_pipe_file_ref_t in_pipe = tb_null;
-  tb_pipe_file_ref_t out_pipe= tb_null;
-  tb_pipe_file_ref_t err_pipe= tb_null;
+  tb_pipe_file_ref_t in_pipe            = tb_null;
+  int                guarded_stdin_write= -1;
+  // 父进程保留的 guard 管道读端副本（CLOEXEC，不传递给子进程）：
+  // 哨兵字节写入后驻留于管道缓冲，子进程读取后 read 端 FIONREAD 归零。
+  // 探测 read 端而非 write 端，以兼容 macOS/BSD（write 端 FIONREAD 语义不一致）。
+  int                guarded_stdin_probe= -1;
+  tb_pipe_file_ref_t out_pipe           = tb_null;
+  tb_pipe_file_ref_t err_pipe           = tb_null;
 #endif
 
   string stdout_buffer;
   string stderr_buffer;
-  bool   stdout_eof= false;
-  bool   stderr_eof= false;
+  bool   stdout_eof         = false;
+  bool   stderr_eof         = false;
+  bool   stdin_read_detected= false;
+  // 仅 guarded stdin 才需要哨兵探测；其余 stdin 来源一律不上报，避免 :input /
+  // 'pipe 场景被误判为 'stdin-read。
+  bool stdin_guarded= false;
+
+  // :input 写线程：process-spawn 的 :input 由独立线程异步写入并关闭写端，
+  // Scheme 侧不再同步阻塞写（首级 stdout 此刻无人排空，同步写会与子进程互相
+  // 等待造成死锁，且 :timeout 尚未开始计时）。
+  // input_buffer 持有输入副本（s7 字符串可能在 spawn 返回后被 GC）；线程只在
+  // close_stdin()/析构 join 之后才结束，副本生命周期安全。
+  std::thread         input_writer;
+  std::atomic<bool>   input_writer_stop{false};
+  std::atomic<size_t> input_bytes_written{0};
+  string              input_buffer;
+  bool                input_writer_active= false;
+#ifdef TB_CONFIG_OS_WINDOWS
+  // 写线程独占 h_in_write（写完即关闭，子进程 stdin 收到 EOF）；主线程保留一份
+  // 不可继承副本，仅用于 CancelIoEx 打断挂起的 WriteFile。
+  std::atomic<HANDLE> input_cancel_handle{nullptr};
+#endif
 
   tb_hong_t last_activity_time= 0;
 
-#ifndef TB_CONFIG_OS_WINDOWS
-  // 查询管道中已缓冲的字节数，用于区分“可读”与“已到达末尾”。
-  // 管道写端关闭后，Linux 的 poll 仅返回 POLLHUP，而 BSD/macOS 会同时返回
-  // POLLIN|POLLHUP，因此不能只看 revents 判断是否还有数据可读。
-  static bool pipe_has_buffered_data (int fd) {
-    int avail= 0;
-    if (ioctl (fd, FIONREAD, &avail) != 0) return true; // 无法探测时保守视为可读
-    return avail > 0;
+  bool stdin_was_read () {
+    if (!stdin_guarded) return false;
+    if (stdin_read_detected) return true;
+#ifdef TB_CONFIG_OS_WINDOWS
+    if (!h_in_write) return false;
+    DWORD available= 0;
+    if (!PeekNamedPipe (h_in_write, NULL, 0, NULL, &available, NULL)) return false;
+    stdin_read_detected= available == 0;
+#else
+    if (guarded_stdin_probe < 0) return false;
+    int available= 0;
+    if (ioctl (guarded_stdin_probe, FIONREAD, &available) != 0) return false;
+    stdin_read_detected= available == 0;
+#endif
+    return stdin_read_detected;
   }
+
+  // 启动 :input 写线程：写端所有权从 in_pipe / h_in_write 移交给线程，线程写完
+  // （或失败）即关闭写端，使子进程 stdin 收到 EOF；close_stdin 不再重复关闭。
+  void start_input_writer () {
+#ifdef TB_CONFIG_OS_WINDOWS
+    if (!h_in_write) return;
+    HANDLE h       = h_in_write;
+    h_in_write     = NULL;
+    HANDLE h_cancel= NULL;
+    DuplicateHandle (GetCurrentProcess (), h, GetCurrentProcess (), &h_cancel, 0, FALSE, DUPLICATE_SAME_ACCESS);
+    input_cancel_handle= h_cancel;
+    input_writer_active= true;
+    input_writer       = std::thread ([this, h] () {
+      const char* data= input_buffer.data ();
+      size_t      len = input_buffer.size ();
+      size_t      off = 0;
+      while (off < len && !input_writer_stop.load (std::memory_order_acquire)) {
+        DWORD want   = (DWORD) (std::min) (len - off, (size_t) (1 << 16));
+        DWORD written= 0;
+        if (!WriteFile (h, data + off, want, &written, NULL) || written == 0) break;
+        off+= written;
+        input_bytes_written.store (off, std::memory_order_release);
+      }
+      input_bytes_written.store (off, std::memory_order_release);
+      CloseHandle (h);
+      // 关闭主线程持有的写端副本：管道写端全部释放后子进程 stdin 才会收到
+      // EOF；否则 cat 会无限等待输入。input_cancel_handle 只在 stop_input_writer
+      // 未提前取消时由本线程关闭，用原子交换避免双关。
+      HANDLE h_c= input_cancel_handle.exchange (NULL, std::memory_order_acq_rel);
+      if (h_c) CloseHandle (h_c);
+    });
+#else
+    if (!in_pipe) return;
+    tb_pipe_file_ref_t w= in_pipe;
+    in_pipe             = tb_null;
+    int fd              = tb_pipefile2fd (w);
+#ifdef F_SETNOSIGPIPE
+    fcntl (fd, F_SETNOSIGPIPE, 1);
+#endif
+    input_writer_active= true;
+    input_writer       = std::thread ([this, w, fd] () {
+      sigset_t sigpipe_set;
+      sigemptyset (&sigpipe_set);
+      sigaddset (&sigpipe_set, SIGPIPE);
+      pthread_sigmask (SIG_BLOCK, &sigpipe_set, nullptr);
+      fcntl (fd, F_SETFL, fcntl (fd, F_GETFL) | O_NONBLOCK);
+      const char* data= input_buffer.data ();
+      size_t      len = input_buffer.size ();
+      size_t      off = 0;
+      while (off < len && !input_writer_stop.load (std::memory_order_acquire)) {
+        ssize_t n= write (fd, data + off, len - off);
+        if (n > 0) {
+          off+= (size_t) n;
+          input_bytes_written.store (off, std::memory_order_release);
+          continue;
+        }
+        if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) break;
+        struct pollfd pfd = {fd, POLLOUT, 0};
+        int           pret= ::poll (&pfd, 1, 50);
+        if (pret > 0 && (pfd.revents & (POLLHUP | POLLERR))) break;
+      }
+      input_bytes_written.store (off, std::memory_order_release);
+      tb_pipe_file_exit (w);
+    });
+#endif
+  }
+
+  // 停止并 join 写线程；必须在关闭 stdin 句柄/fd 之前调用。
+  void stop_input_writer () {
+    if (!input_writer_active) return;
+    input_writer_stop.store (true, std::memory_order_release);
+#ifdef TB_CONFIG_OS_WINDOWS
+    // 尝试取消写线程可能挂起的 WriteFile；input_cancel_handle 是写线程写完时
+    // 自关闭的副本，若已被线程 exchange 置空则说明线程已结束，无需取消。
+    HANDLE h_c= input_cancel_handle.load (std::memory_order_acquire);
+    if (h_c) CancelIoEx (h_c, NULL);
+#endif
+    if (input_writer.joinable ()) input_writer.join ();
+#ifdef TB_CONFIG_OS_WINDOWS
+    // 线程结束时已自行关闭副本；若线程因 join 超时未结束仍可能残留，
+    // 这里再尝试取走并关闭（exchange 避免双关）。
+    HANDLE h_left= input_cancel_handle.exchange (NULL, std::memory_order_acq_rel);
+    if (h_left) CloseHandle (h_left);
+#endif
+    input_writer_active= false;
+  }
+
+#ifndef TB_CONFIG_OS_WINDOWS
+  static bool pipe_has_buffered_data (int fd) { return ::pipe_has_buffered_data (fd); }
 #endif
 
   void update_activity () { last_activity_time= tb_mclock (); }
@@ -281,6 +489,10 @@ struct Subprocess {
         else {
           tb_process_kill (process);
         }
+        // 被停止（T 态）的成员只有 SIGKILL 能立即生效，SIGCONT 会让它
+        // 继续跑；先唤醒再回收，避免 wait 无限阻塞。
+        kill (-pid, SIGCONT);
+        kill (pid, SIGCONT);
 #endif
         tb_process_wait (process, &exit_code, -1);
         exited= true;
@@ -304,6 +516,7 @@ struct Subprocess {
   }
 
   void close_stdin () {
+    stop_input_writer (); // 先 join 写线程，再关闭写端，避免与线程并发关闭
 #ifdef TB_CONFIG_OS_WINDOWS
     if (h_in_write) {
       CloseHandle (h_in_write);
@@ -313,6 +526,14 @@ struct Subprocess {
     if (in_pipe) {
       tb_pipe_file_exit (in_pipe);
       in_pipe= tb_null;
+    }
+    if (guarded_stdin_write >= 0) {
+      close (guarded_stdin_write);
+      guarded_stdin_write= -1;
+    }
+    if (guarded_stdin_probe >= 0) {
+      close (guarded_stdin_probe);
+      guarded_stdin_probe= -1;
     }
 #endif
   }
@@ -352,6 +573,18 @@ struct Subprocess {
     if (!process) return false;
     tb_long_t status= -1;
     tb_long_t r     = tb_process_wait (process, &status, 0);
+#ifndef TB_CONFIG_OS_WINDOWS
+    if (r <= 0) {
+      // tbox 对"被信号杀死/被停止"同样返回 -1，这里用原始 wait 状态补齐，
+      // 否则上层会把已死亡的子进程当作存活，一直轮询到超时。
+      int stop_sig= 0;
+      r           = probe_child_status (pid, &status, &stop_sig);
+      if (r == 2) {
+        resume_or_kill_stopped_child (process, pid, stop_sig, &status);
+        r= 1;
+      }
+    }
+#endif
     if (r > 0) {
       exited   = true;
       exit_code= status;
@@ -377,6 +610,17 @@ struct Subprocess {
     if (!process) return -1;
     tb_long_t status= -1;
     tb_long_t r     = tb_process_wait (process, &status, timeout_ms);
+#ifndef TB_CONFIG_OS_WINDOWS
+    if (r <= 0) {
+      int       stop_sig= 0;
+      tb_long_t pr      = probe_child_status (pid, &status, &stop_sig);
+      if (pr == 2) {
+        resume_or_kill_stopped_child (process, pid, stop_sig, &status);
+        pr= 1;
+      }
+      if (pr == 1) r= 1;
+    }
+#endif
     if (r > 0) {
       exited   = true;
       exit_code= status;
@@ -430,6 +674,7 @@ struct Subprocess {
   }
 
   size_t write_stdin (const char* data, size_t len) {
+    if (input_writer_active) return 0; // stdin 归 :input 写线程所有
 #ifdef TB_CONFIG_OS_WINDOWS
     if (!h_in_write) return 0;
     size_t total  = 0;
@@ -851,14 +1096,20 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     envp.push_back (nullptr);
   }
 
+  // input 接受 string 或 bytevector（与 process-write-stdin 对齐）；
+  // 其余类型由 Scheme 层在派生前拒绝，此处跳过不写。
   const char* input    = nullptr;
   size_t      input_len= 0;
-  if (s7_is_pair (args) && s7_is_string (s7_car (args))) {
-    input    = s7_string (s7_car (args));
-    input_len= strlen (input);
-    args     = s7_cdr (args);
-  }
-  else if (s7_is_pair (args)) {
+  if (s7_is_pair (args)) {
+    s7_pointer input_val= s7_car (args);
+    if (s7_is_string (input_val)) {
+      input    = s7_string (input_val);
+      input_len= s7_string_length (input_val);
+    }
+    else if (s7_is_byte_vector (input_val)) {
+      input    = (const char*) s7_byte_vector_elements (input_val);
+      input_len= (size_t) s7_vector_length (input_val);
+    }
     args= s7_cdr (args);
   }
 
@@ -945,13 +1196,17 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     args= s7_cdr (args);
   }
 
-  const char* stdin_path= nullptr;
-  bool        stdin_null= false;
+  const char* stdin_path = nullptr;
+  bool        stdin_null = false;
+  bool        stdin_guard= false;
   if (s7_is_pair (args)) {
     s7_pointer stdin_val= s7_car (args);
     if (s7_is_symbol (stdin_val) &&
         (strcmp (s7_symbol_name (stdin_val), "null") == 0 || strcmp (s7_symbol_name (stdin_val), "discard") == 0)) {
       stdin_null= true;
+    }
+    else if (s7_is_symbol (stdin_val) && strcmp (s7_symbol_name (stdin_val), "guard") == 0) {
+      stdin_guard= true;
     }
     else if (s7_is_string (stdin_val)) {
       stdin_path= s7_string (stdin_val);
@@ -981,6 +1236,9 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
 #else
   tb_pipe_file_ref_t out_pipe[2]= {tb_null};
 #endif
+  // guarded stdin 读端探测副本（CLOEXEC，仅父进程持有）：跨平台从读端
+  // FIONREAD 探测哨兵字节是否被读走，避免误用写端（macOS/BSD 语义不一致）。
+  int guarded_stdin_probe= -1;
 
   if (stdout_mode == redirect_mode::file) {
     attr.outtype = TB_PROCESS_REDIRECT_TYPE_FILEPATH;
@@ -1094,6 +1352,40 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     attr.inmode = TB_FILE_MODE_RO;
   }
 #ifdef TB_CONFIG_OS_WINDOWS
+  else if (stdin_guard) {
+    CreatePipe (&h_in_read, &h_in_write, &sa, 0);
+    SetHandleInformation (h_in_write, HANDLE_FLAG_INHERIT, 0);
+    attr.intype  = TB_PROCESS_REDIRECT_TYPE_FILE;
+    attr.in.file = (tb_file_ref_t) h_in_read;
+    DWORD written= 0;
+    WriteFile (h_in_write, " ", 1, &written, NULL);
+  }
+#else
+  else if (stdin_guard) {
+    // 哨兵字节管道：子进程实际读取 stdin 后，读端 FIONREAD 探测到哨兵消失。
+    // 阻塞读端交给子进程；父进程额外 dup 一份 CLOEXEC 副本用于探测。
+    int guard_pipe[2]= {-1, -1};
+    if (pipe (guard_pipe) != 0 || write (guard_pipe[1], " ", 1) != 1) {
+      if (guard_pipe[0] >= 0) close (guard_pipe[0]);
+      if (guard_pipe[1] >= 0) close (guard_pipe[1]);
+      return subprocess_type_error (sc, "g_subprocess-run-values: failed to guard stdin", cmd_arg);
+    }
+    guarded_stdin_probe= dup (guard_pipe[0]);
+    if (guarded_stdin_probe < 0 || fcntl (guarded_stdin_probe, F_SETFD, FD_CLOEXEC) != 0) {
+      if (guarded_stdin_probe >= 0) close (guarded_stdin_probe);
+      close (guard_pipe[0]);
+      close (guard_pipe[1]);
+      return subprocess_type_error (sc, "g_subprocess-run-values: failed to guard stdin", cmd_arg);
+    }
+    fcntl (guard_pipe[0], F_SETFD, 0);
+    fcntl (guard_pipe[1], F_SETFD, FD_CLOEXEC);
+    attr.intype = TB_PROCESS_REDIRECT_TYPE_FILE;
+    attr.in.file= (tb_file_ref_t) (intptr_t) (guard_pipe[0] + 1);
+    in_pipe[0]  = (tb_pipe_file_ref_t) (intptr_t) (guard_pipe[0] + 1);
+    in_pipe[1]  = (tb_pipe_file_ref_t) (intptr_t) (guard_pipe[1] + 1);
+  }
+#endif
+#ifdef TB_CONFIG_OS_WINDOWS
   else if (stdin_null) {
     CreatePipe (&h_in_read, &h_in_write, &sa, 0);
     SetHandleInformation (h_in_write, HANDLE_FLAG_INHERIT, 0);
@@ -1141,7 +1433,8 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
   tb_process_ref_t process= tb_null;
   {
 #ifndef TB_CONFIG_OS_WINDOWS
-    ScopedSigpipeDefault sigpipe_guard;
+    ScopedSigpipeDefault    sigpipe_guard;
+    ScopedTtySignalsIgnored tty_guard;
 #endif
     if (s7_is_string (cmd_arg)) {
       const char* cmd_c= s7_string (cmd_arg);
@@ -1233,7 +1526,8 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     std::thread       input_writer;
     std::atomic<bool> input_writer_stop{false};
 #ifdef TB_CONFIG_OS_WINDOWS
-    if (input && h_in_write) {
+    // guarded stdin：保留写端供哨兵探测，不走 input 写线程。
+    if (input && h_in_write && !stdin_guard) {
       HANDLE h_write= h_in_write;
       h_in_write    = NULL; // 所有权移交写线程
       input_writer  = std::thread ([h_write, input, input_len] () {
@@ -1243,7 +1537,7 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
       });
     }
 #else
-    if (input && in_pipe[1]) {
+    if (input && in_pipe[1] && !stdin_guard) {
       tb_pipe_file_ref_t w= in_pipe[1];
       in_pipe[1]          = tb_null; // 所有权移交写线程
                                      // macOS：write 到 broken pipe 产生的 SIGPIPE 是进程定向投递，内核会
@@ -1282,8 +1576,23 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
       });
     }
 #endif
+    // guarded stdin：哨兵字节是否仍在管道缓冲中；0 字节表示已被子进程读走。
+    // 从读端探测副本（guarded_stdin_probe）查询 FIONREAD，跨平台一致。
+    auto stdin_marker_consumed= [&] () -> bool {
+#ifdef TB_CONFIG_OS_WINDOWS
+      if (!h_in_write) return false;
+      DWORD avail= 0;
+      return PeekNamedPipe (h_in_write, NULL, 0, NULL, &avail, NULL) && avail == 0;
+#else
+      if (guarded_stdin_probe < 0) return false;
+      int avail= 0;
+      return ioctl (guarded_stdin_probe, FIONREAD, &avail) == 0 && avail == 0;
+#endif
+    };
+
     tb_hong_t start_time= tb_mclock ();
     bool      timed_out = false;
+    bool      stdin_read= false;
     bool      out_open  = need_stdout_pipe;
     bool      err_open  = (stderr_mode == redirect_mode::tee || stderr_mode == redirect_mode::capture);
 #ifndef TB_CONFIG_OS_WINDOWS
@@ -1297,6 +1606,35 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     // 流式读取排空循环，防止大输出（如 10MB）管道缓冲区满导致子进程与父进程死锁
     while (out_open || err_open) {
       bool read_any= false;
+      if (stdin_guard && stdin_marker_consumed ()) {
+        // 哨兵已被读走：立即终止并结算为 -3，不再等输出/超时。
+        stdin_read= true;
+#ifdef TB_CONFIG_OS_WINDOWS
+        if (h_job) TerminateJobObject (h_job, 1);
+        tb_process_kill (process);
+#else
+        {
+          tb_int_t p_pid= get_process_pid (process);
+          if (p_pid > 1) {
+            kill (-p_pid, SIGKILL);
+            kill (p_pid, SIGKILL);
+            kill (-p_pid, SIGCONT);
+            kill (p_pid, SIGCONT);
+          }
+          else if (p_pid > 0) {
+            kill (p_pid, SIGKILL);
+            kill (p_pid, SIGCONT);
+          }
+          else {
+            tb_process_kill (process);
+          }
+        }
+#endif
+        tb_process_wait (process, &status, -1);
+        status   = -3;
+        timed_out= true;
+        break;
+      }
 #ifdef TB_CONFIG_OS_WINDOWS
       if (out_open) {
         DWORD avail= 0;
@@ -1359,35 +1697,59 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
       }
       int pret= ::poll (pfds, nfds, 50);
       if (pret > 0) {
+        // 仅 POLLHUP/POLLERR 不代表有数据可读：缓冲为空时是 EOF，直接
+        // 置流关闭标志；否则 read 返回 0 而标志不清，排空循环会死循环。
+        bool out_eof_now= false;
+        bool err_eof_now= false;
         if (out_idx >= 0 && (pfds[out_idx].revents & (POLLIN | POLLHUP | POLLERR))) {
-          char    buf[65536];
-          ssize_t n= read (pfds[out_idx].fd, buf, sizeof (buf));
-          if (n > 0) {
-            stdout_str.append (buf, n);
-            if (stdout_mode == redirect_mode::tee) {
-              fwrite (buf, 1, n, stdout);
-              fflush (stdout);
+          if (pipe_has_buffered_data (pfds[out_idx].fd)) {
+            char    buf[65536];
+            ssize_t n= read (pfds[out_idx].fd, buf, sizeof (buf));
+            if (n > 0) {
+              stdout_str.append (buf, n);
+              if (stdout_mode == redirect_mode::tee) {
+                fwrite (buf, 1, n, stdout);
+                fflush (stdout);
+              }
+              read_any= true;
             }
-            read_any= true;
+            else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
+              out_eof_now= true;
+            }
           }
-          else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
-            out_open= false;
+          else {
+            out_eof_now= true;
           }
         }
         if (err_idx >= 0 && (pfds[err_idx].revents & (POLLIN | POLLHUP | POLLERR))) {
-          char    buf[65536];
-          ssize_t n= read (pfds[err_idx].fd, buf, sizeof (buf));
-          if (n > 0) {
-            stderr_str.append (buf, n);
-            if (stderr_mode == redirect_mode::tee) {
-              fwrite (buf, 1, n, stderr);
-              fflush (stderr);
+          if (pipe_has_buffered_data (pfds[err_idx].fd)) {
+            char    buf[65536];
+            ssize_t n= read (pfds[err_idx].fd, buf, sizeof (buf));
+            if (n > 0) {
+              stderr_str.append (buf, n);
+              if (stderr_mode == redirect_mode::tee) {
+                fwrite (buf, 1, n, stderr);
+                fflush (stderr);
+              }
+              read_any= true;
             }
-            read_any= true;
+            else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
+              err_eof_now= true;
+            }
           }
-          else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
-            err_open= false;
+          else {
+            err_eof_now= true;
           }
+        }
+        if (out_eof_now) {
+          tb_pipe_file_exit (out_pipe[0]);
+          out_pipe[0]= tb_null;
+          out_open   = false;
+        }
+        if (err_eof_now) {
+          tb_pipe_file_exit (err_pipe[0]);
+          err_pipe[0]= tb_null;
+          err_open   = false;
         }
       }
 #endif
@@ -1407,9 +1769,12 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
         if (p_pid > 1) {
           kill (-p_pid, SIGKILL);
           kill (p_pid, SIGKILL);
+          kill (-p_pid, SIGCONT);
+          kill (p_pid, SIGCONT);
         }
         else if (p_pid > 0) {
           kill (p_pid, SIGKILL);
+          kill (p_pid, SIGCONT);
         }
         else {
           tb_process_kill (process);
@@ -1422,6 +1787,20 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
       }
 
       tb_long_t wait_ret= tb_process_wait (process, &status, 0);
+#ifndef TB_CONFIG_OS_WINDOWS
+      if (wait_ret <= 0) {
+        int       stop_sig= 0;
+        tb_long_t pr      = probe_child_status (get_process_pid (process), &status, &stop_sig);
+        if (pr == 2) {
+          // 被 SIGTTIN/SIGTTOU 停止：唤醒让它输出真实错误后回收
+          stderr_str+= string ("subprocess: stopped by signal ") + to_string (stop_sig) +
+                       " (background terminal access); resumed to let it report its error\n";
+          resume_or_kill_stopped_child (process, get_process_pid (process), stop_sig, &status);
+          pr= 1;
+        }
+        if (pr == 1) wait_ret= 1;
+      }
+#endif
       if (wait_ret > 0) {
         break;
       }
@@ -1493,6 +1872,7 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     }
 #endif
 
+    // guarded stdin 且无输出管道时排空循环不执行，这里也需持续探测哨兵。
     if (!timed_out && status == -1) {
       tb_long_t remaining_ms= -1;
       if (timeout_ms >= 0) {
@@ -1500,6 +1880,25 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
         remaining_ms     = (elapsed >= timeout_ms) ? 0 : (tb_long_t) (timeout_ms - elapsed);
       }
       tb_long_t wait_ret= tb_process_wait (process, &status, remaining_ms);
+#ifndef TB_CONFIG_OS_WINDOWS
+      if (wait_ret <= 0) {
+        int       stop_sig= 0;
+        tb_long_t pr      = probe_child_status (get_process_pid (process), &status, &stop_sig);
+        if (pr == 2) {
+          stderr_str+= string ("subprocess: stopped by signal ") + to_string (stop_sig) +
+                       " (background terminal access); resumed to let it report its error\n";
+          resume_or_kill_stopped_child (process, get_process_pid (process), stop_sig, &status);
+          pr= 1;
+        }
+        if (pr == 1) wait_ret= 1;
+      }
+#endif
+      // guarded stdin：wait 期间哨兵也可能被读走（如子进程 sleep 后才读），
+      // 必须在结算退出码前检测，否则 cat 读到哨兵后正常退出被记为成功。
+      if (wait_ret > 0 && stdin_guard && stdin_marker_consumed ()) {
+        stdin_read= true;
+        wait_ret  = 0;
+      }
       if (wait_ret == 0) {
 #ifdef TB_CONFIG_OS_WINDOWS
         if (h_job) {
@@ -1515,16 +1914,19 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
         if (p_pid > 1) {
           kill (-p_pid, SIGKILL);
           kill (p_pid, SIGKILL);
+          kill (-p_pid, SIGCONT);
+          kill (p_pid, SIGCONT);
         }
         else if (p_pid > 0) {
           kill (p_pid, SIGKILL);
+          kill (p_pid, SIGCONT);
         }
         else {
           tb_process_kill (process);
         }
 #endif
         tb_process_wait (process, &status, -1);
-        status= -1;
+        status= stdin_read ? -3 : -1;
       }
     }
     // 子进程已退出/被 kill，管道读端关闭，写线程的 WriteFile/write 会
@@ -1554,6 +1956,10 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     tb_pipe_file_exit (in_pipe[1]);
     in_pipe[1]= tb_null;
   }
+  if (guarded_stdin_probe >= 0) {
+    close (guarded_stdin_probe);
+    guarded_stdin_probe= -1;
+  }
 #endif
 
   s7_pointer out_s7 = s7_make_string (sc, stdout_str.c_str ());
@@ -1573,8 +1979,11 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
   s7_pointer cwd_arg   = s7_cadr (args);
   s7_pointer env_arg   = s7_caddr (args);
   s7_pointer stdin_arg = s7_cadddr (args);
-  s7_pointer stdout_arg= s7_car (s7_cddddr (args));
-  s7_pointer stderr_arg= s7_cadr (s7_cddddr (args));
+  s7_pointer tail      = s7_cddddr (args); // (stdout stderr [input])
+  s7_pointer stdout_arg= s7_car (tail);
+  s7_pointer stderr_arg= s7_cadr (tail);
+  s7_pointer input_arg = s7_f (sc);
+  if (s7_is_pair (s7_cdr (s7_cdr (tail)))) input_arg= s7_car (s7_cdr (s7_cdr (tail)));
 
   if (!s7_is_string (cmd_arg) && !s7_is_proper_list (sc, cmd_arg)) {
     return subprocess_type_error (sc, "g_subprocess-spawn: command must be a proper list or a string", cmd_arg);
@@ -1629,16 +2038,41 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
   if (cwd) attr.curdir= cwd;
   if (!envp.empty ()) attr.envp= (tb_char_t const**) envp.data ();
 
-  bool        stdin_pipe= false;
-  const char* stdin_path= nullptr;
-  bool        stdin_null= false;
+  bool        stdin_pipe   = false;
+  bool        stdin_guard  = false;
+  const char* stdin_path   = nullptr;
+  bool        stdin_null   = false;
+  Subprocess* stdin_process= nullptr;
   if (s7_is_symbol (stdin_arg)) {
     const char* sym= s7_symbol_name (stdin_arg);
     if (strcmp (sym, "pipe") == 0) stdin_pipe= true;
     else if (strcmp (sym, "null") == 0) stdin_null= true;
+    else if (strcmp (sym, "guard") == 0) stdin_guard= true;
   }
   else if (s7_is_string (stdin_arg)) {
     stdin_path= s7_string (stdin_arg);
+  }
+  else if (is_goldfish_process (sc, stdin_arg)) {
+    stdin_process= get_goldfish_process (sc, stdin_arg);
+  }
+
+  // :input 由独立写线程写入并关闭写端，只与 stdin 管道语义兼容；其余来源
+  // （路径 / guard / null / 上游进程）在派生前拒绝，避免静默丢弃输入。
+  const char* input    = nullptr;
+  size_t      input_len= 0;
+  if (s7_is_string (input_arg)) {
+    input    = s7_string (input_arg);
+    input_len= s7_string_length (input_arg);
+  }
+  else if (s7_is_byte_vector (input_arg)) {
+    input    = (const char*) s7_byte_vector_elements (input_arg);
+    input_len= (size_t) s7_vector_length (input_arg);
+  }
+  else if (input_arg != s7_f (sc) && !s7_is_null (sc, input_arg)) {
+    return subprocess_type_error (sc, "g_subprocess-spawn: input must be a string or bytevector", input_arg);
+  }
+  if (input && !stdin_pipe) {
+    return subprocess_type_error (sc, "g_subprocess-spawn: input requires stdin 'pipe", stdin_arg);
   }
 
   bool        stdout_pipe   = false;
@@ -1760,7 +2194,35 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
 #endif
 
   // Configure stdin
-  if (stdin_path) {
+  if (stdin_process) {
+    stdin_process->update_status ();
+#ifdef TB_CONFIG_OS_WINDOWS
+    if (!stdin_process->h_out_read ||
+        !DuplicateHandle (GetCurrentProcess (), stdin_process->h_out_read, GetCurrentProcess (), &h_in_read, 0, TRUE,
+                          DUPLICATE_SAME_ACCESS)) {
+      return subprocess_type_error (sc, "g_subprocess-spawn: failed to connect pipeline stdin", stdin_arg);
+    }
+    attr.intype = TB_PROCESS_REDIRECT_TYPE_FILE;
+    attr.in.file= (tb_file_ref_t) h_in_read;
+#else
+    if (!stdin_process->out_pipe) {
+      return subprocess_type_error (sc, "g_subprocess-spawn: failed to connect pipeline stdin", stdin_arg);
+    }
+    int source_fd= tb_pipefile2fd (stdin_process->out_pipe);
+    int input_fd = fcntl (source_fd, F_DUPFD_CLOEXEC, 3);
+    if (input_fd < 0 || fcntl (input_fd, F_SETFD, 0) != 0 ||
+        fcntl (input_fd, F_SETFL, fcntl (input_fd, F_GETFL) & ~O_NONBLOCK) != 0) {
+      if (input_fd >= 0) close (input_fd);
+      return subprocess_type_error (sc, "g_subprocess-spawn: failed to connect pipeline stdin", stdin_arg);
+    }
+    attr.intype = TB_PROCESS_REDIRECT_TYPE_FILE;
+    attr.in.file= (tb_file_ref_t) (intptr_t) (input_fd + 1);
+    // 用独立、阻塞 fd 作为子进程 stdin；父侧 stdout 读端仍保持非阻塞。
+    // 独立 fd 同时避免 infd == STDIN_FILENO 时 tbox dup2 后又 close 的错误。
+    in_pipe[0]= (tb_pipe_file_ref_t) (intptr_t) (input_fd + 1);
+#endif
+  }
+  else if (stdin_path) {
     attr.intype = TB_PROCESS_REDIRECT_TYPE_FILEPATH;
     attr.in.path= stdin_path;
     attr.inmode = TB_FILE_MODE_RO;
@@ -1774,11 +2236,15 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
     CloseHandle (h_in_write);
     h_in_write= NULL;
   }
-  else if (stdin_pipe) {
+  else if (stdin_pipe || stdin_guard) {
     CreatePipe (&h_in_read, &h_in_write, &sa, 0);
     SetHandleInformation (h_in_write, HANDLE_FLAG_INHERIT, 0);
     attr.intype = TB_PROCESS_REDIRECT_TYPE_FILE;
     attr.in.file= (tb_file_ref_t) h_in_read;
+    if (stdin_guard) {
+      DWORD written= 0;
+      WriteFile (h_in_write, " ", 1, &written, NULL);
+    }
   }
 #else
   else if (stdin_null) {
@@ -1798,11 +2264,38 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
     attr.in.pipe= in_pipe[0];
   }
 #endif
+  int guarded_stdin_write= -1;
+  int guarded_stdin_probe= -1;
+#ifndef TB_CONFIG_OS_WINDOWS
+  if (stdin_guard) {
+    int guard_pipe[2]= {-1, -1};
+    if (pipe (guard_pipe) != 0 || write (guard_pipe[1], " ", 1) != 1) {
+      if (guard_pipe[0] >= 0) close (guard_pipe[0]);
+      if (guard_pipe[1] >= 0) close (guard_pipe[1]);
+      return subprocess_type_error (sc, "g_subprocess-spawn: failed to guard stdin", stdin_arg);
+    }
+    // 子进程继承读端 guard_pipe[0]（其 stdin）；父进程额外 dup 一份并设 CLOEXEC，
+    // 仅用于探测哨兵字节是否被读走。
+    guarded_stdin_probe= dup (guard_pipe[0]);
+    if (guarded_stdin_probe < 0 || fcntl (guarded_stdin_probe, F_SETFD, FD_CLOEXEC) != 0) {
+      if (guarded_stdin_probe >= 0) close (guarded_stdin_probe);
+      close (guard_pipe[0]);
+      close (guard_pipe[1]);
+      return subprocess_type_error (sc, "g_subprocess-spawn: failed to guard stdin", stdin_arg);
+    }
+    fcntl (guard_pipe[0], F_SETFD, 0);
+    fcntl (guard_pipe[1], F_SETFD, FD_CLOEXEC);
+    attr.intype        = TB_PROCESS_REDIRECT_TYPE_FILE;
+    attr.in.file       = (tb_file_ref_t) (intptr_t) (guard_pipe[0] + 1);
+    guarded_stdin_write= guard_pipe[1];
+  }
+#endif
 
   tb_process_ref_t process= tb_null;
   {
 #ifndef TB_CONFIG_OS_WINDOWS
-    ScopedSigpipeDefault sigpipe_guard;
+    ScopedSigpipeDefault    sigpipe_guard;
+    ScopedTtySignalsIgnored tty_guard;
 #endif
     if (s7_is_string (cmd_arg)) {
       const char* cmd_c= s7_string (cmd_arg);
@@ -1843,10 +2336,23 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
   if (h_out_write) CloseHandle (h_out_write);
   if (h_err_write) CloseHandle (h_err_write);
   if (h_in_read) CloseHandle (h_in_read);
+  if (stdin_process && stdin_process->h_out_read) {
+    // 后级已复制前级读端，前级不再排空也不应持有该读端。
+    HANDLE h                 = stdin_process->h_out_read;
+    stdin_process->h_out_read= NULL;
+    CloseHandle (h);
+  }
 #else
   if (out_pipe[1]) tb_pipe_file_exit (out_pipe[1]);
   if (err_pipe[1]) tb_pipe_file_exit (err_pipe[1]);
   if (in_pipe[0]) tb_pipe_file_exit (in_pipe[0]);
+  // guard stdin：子进程已继承读端，父进程原始读端必须关闭，避免 fd 泄漏；
+  // 探测用 dup 副本（CLOEXEC）已存入 guarded_stdin_probe，不在此处关闭。
+  if (stdin_guard) close ((int) (intptr_t) attr.in.file - 1);
+  if (stdin_process) {
+    // 前级 stdout 已由后级继承；父进程保留的读端必须关闭，否则 EOF 永不到达。
+    stdin_process->close_stdout ();
+  }
 #endif
 
   if (!process) {
@@ -1859,6 +2365,10 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
     if (out_pipe[0]) tb_pipe_file_exit (out_pipe[0]);
     if (err_pipe[0]) tb_pipe_file_exit (err_pipe[0]);
     if (in_pipe[1]) tb_pipe_file_exit (in_pipe[1]);
+    if (guarded_stdin_write >= 0) close (guarded_stdin_write);
+    if (guarded_stdin_probe >= 0) close (guarded_stdin_probe);
+    if (stdin_guard) close ((int) (intptr_t) attr.in.file - 1);
+    if (stdin_process) stdin_process->close_stdout ();
 #endif
     return subprocess_type_error (sc, "g_subprocess-spawn: failed to start process", cmd_arg);
   }
@@ -1877,12 +2387,20 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
   if (!h_out_read) sub->stdout_eof= true;
   if (!h_err_read) sub->stderr_eof= true;
 #else
-  sub->out_pipe= out_pipe[0];
-  sub->err_pipe= err_pipe[0];
-  sub->in_pipe = in_pipe[1];
+  sub->out_pipe           = out_pipe[0];
+  sub->err_pipe           = err_pipe[0];
+  sub->in_pipe            = in_pipe[1];
+  sub->guarded_stdin_write= guarded_stdin_write;
+  sub->guarded_stdin_probe= guarded_stdin_probe;
   if (!out_pipe[0]) sub->stdout_eof= true;
   if (!err_pipe[0]) sub->stderr_eof= true;
 #endif
+
+  sub->stdin_guarded= stdin_guard;
+  if (input) {
+    sub->input_buffer.assign (input, input_len);
+    sub->start_input_writer ();
+  }
 
   return s7_make_c_object (sc, g_process_type_tag, sub);
 }
@@ -1935,12 +2453,53 @@ f_subprocess_wait (s7_scheme* sc, s7_pointer args) {
     timeout_ms= s7_integer (to_arg);
   }
 
-  auto* proc= get_goldfish_process (sc, proc_arg);
-  int   r   = proc->wait (timeout_ms);
-  if (r == 1) {
-    return s7_make_integer (sc, proc->exit_code);
+  auto*     proc      = get_goldfish_process (sc, proc_arg);
+  tb_hong_t start_time= tb_mclock ();
+  while (true) {
+    if (proc->stdin_was_read ()) {
+      proc->kill_proc ();
+      proc->wait (500);
+      proc->close_pipes ();
+      return s7_error (sc, s7_make_symbol (sc, "stdin-read"),
+                       s7_list (sc, 1, s7_make_string (sc, "subprocess read from guarded stdin")));
+    }
+    tb_long_t wait_ms= timeout_ms;
+#ifdef TB_CONFIG_OS_WINDOWS
+    if (proc->h_in_write) wait_ms= 10;
+#else
+    if (proc->guarded_stdin_write >= 0) wait_ms= 10;
+#endif
+    if (timeout_ms >= 0) {
+      tb_hong_t elapsed= tb_mclock () - start_time;
+      if (elapsed >= timeout_ms) return s7_f (sc);
+      wait_ms= (std::min) (wait_ms, timeout_ms - elapsed);
+    }
+    int r= proc->wait (wait_ms);
+    if (r == 1) {
+      if (proc->stdin_was_read ()) continue;
+      return s7_make_integer (sc, proc->exit_code);
+    }
+    if (r < 0) return s7_f (sc);
   }
-  return s7_f (sc);
+}
+
+s7_pointer
+f_subprocess_stdin_read_p (s7_scheme* sc, s7_pointer args) {
+  s7_pointer proc_arg= s7_car (args);
+  if (!is_goldfish_process (sc, proc_arg)) {
+    return subprocess_type_error (sc, "g_subprocess-stdin-read?: argument must be a process", proc_arg);
+  }
+  return s7_make_boolean (sc, get_goldfish_process (sc, proc_arg)->stdin_was_read ());
+}
+
+s7_pointer
+f_subprocess_input_written (s7_scheme* sc, s7_pointer args) {
+  s7_pointer proc_arg= s7_car (args);
+  if (!is_goldfish_process (sc, proc_arg)) {
+    return subprocess_type_error (sc, "g_subprocess-input-written: argument must be a process", proc_arg);
+  }
+  auto* proc= get_goldfish_process (sc, proc_arg);
+  return s7_make_integer (sc, (s7_int) proc->input_bytes_written.load (std::memory_order_acquire));
 }
 
 s7_pointer
@@ -2007,7 +2566,10 @@ f_subprocess_write (s7_scheme* sc, s7_pointer args) {
   else {
     return subprocess_type_error (sc, "process-write-stdin: second argument must be a string or bytevector", data_arg);
   }
-  auto*  proc   = get_goldfish_process (sc, proc_arg);
+  auto* proc= get_goldfish_process (sc, proc_arg);
+  if (proc->input_writer_active) {
+    return subprocess_type_error (sc, "process-write-stdin: stdin is owned by the :input writer", data_arg);
+  }
   size_t written= proc->write_stdin (data_ptr, data_len);
   return s7_make_integer (sc, (s7_int) written);
 }
@@ -2134,6 +2696,12 @@ posix_kill_tree (int pid, bool is_sigkill, int timeout_ms, Subprocess* proc) {
     kill (-pid, sig);
   }
   kill (pid, sig);
+  // SIGTERM 对停止态进程只是挂起待处理，必须先唤醒，否则下面的
+  // "仍存活则 SIGKILL" 判定会一直成立，白等 timeout_ms。
+  if (!is_sigkill) {
+    if (pid > 1) kill (-pid, SIGCONT);
+    kill (pid, SIGCONT);
+  }
 
   if (is_sigkill || timeout_ms <= 0) {
     if (!is_sigkill && timeout_ms <= 0) {
@@ -2294,13 +2862,17 @@ glue_subprocess (s7_scheme* sc) {
   glue_subprocess_run_values (sc);
 
   glue_define (sc, "g_process?", "(g_process? obj) => boolean", f_process_p, 1, 0);
-  glue_define (sc, "g_subprocess-spawn", "(g_subprocess-spawn cmd cwd env stdin stdout stderr) => <process>",
-               f_subprocess_spawn, 6, 0);
+  glue_define (sc, "g_subprocess-spawn", "(g_subprocess-spawn cmd cwd env stdin stdout stderr [input]) => <process>",
+               f_subprocess_spawn, 6, 1);
+  glue_define (sc, "g_subprocess-input-written", "(g_subprocess-input-written proc) => integer",
+               f_subprocess_input_written, 1, 0);
   glue_define (sc, "g_subprocess-pid", "(g_subprocess-pid proc) => integer", f_subprocess_pid, 1, 0);
   glue_define (sc, "g_subprocess-alive?", "(g_subprocess-alive? proc) => boolean", f_subprocess_alive_p, 1, 0);
   glue_define (sc, "g_subprocess-poll", "(g_subprocess-poll proc) => integer | #f", f_subprocess_poll, 1, 0);
   glue_define (sc, "g_subprocess-wait", "(g_subprocess-wait proc [timeout-ms]) => integer | #f", f_subprocess_wait, 1,
                1);
+  glue_define (sc, "g_subprocess-stdin-read?", "(g_subprocess-stdin-read? proc) => boolean", f_subprocess_stdin_read_p,
+               1, 0);
   glue_define (sc, "g_subprocess-terminate", "(g_subprocess-terminate proc) => unspecified", f_subprocess_terminate, 1,
                0);
   glue_define (sc, "g_subprocess-kill", "(g_subprocess-kill proc) => unspecified", f_subprocess_kill, 1, 0);

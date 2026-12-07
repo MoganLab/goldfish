@@ -26,11 +26,10 @@
 (check-set-mode! 'report-failed)
 
 ;; stdout 可读事件
-(let* ((child-code (string-append "import sys\n"
-                     "print('hello', flush=True)\n"
-                   ) ;string-append
-       ) ;child-code
-       (proc (process-spawn `("python3" "-c" ,child-code) :stdout 'pipe))
+(let* ((child-code (string-append "import sys\n" "print('hello', flush=True)\n"))
+       (proc
+         (process-spawn `("python3" "-c" ,child-code) :stdout 'pipe)
+       ) ;proc
        (ev (process-poll-io proc 2000))
       ) ;
   (check (and (memq ev '(stdout both)) #t) => #t)
@@ -40,9 +39,7 @@
 ) ;let*
 
 ;; 无事件时超时返回 #f
-(let ((proc (process-spawn '("python3" "-c" "import time; time.sleep(0.3)")
-             :stdout 'pipe
-           ) ;process-spawn
+(let ((proc (process-spawn '("python3" "-c" "import time; time.sleep(0.3)") :stdout 'pipe)
       ) ;proc
      ) ;
   (check (process-poll-io proc 10) => #f)
@@ -51,15 +48,11 @@
 ) ;let
 
 ;; stderr 可读事件
-(let* ((child-code (string-append "import sys\n"
-                     "print('oops', file=sys.stderr, flush=True)\n"
-                   ) ;string-append
+(let* ((child-code (string-append "import sys\n" "print('oops', file=sys.stderr, flush=True)\n")
        ) ;child-code
-       (proc (process-spawn `("python3" "-c" ,child-code)
-               :stdout 'pipe
-               :stderr 'pipe
-             ) ;process-spawn
-       ) ;
+       (proc
+         (process-spawn `("python3" "-c" ,child-code) :stdout 'pipe :stderr 'pipe)
+       ) ;proc
        (ev (process-poll-io proc 2000))
       ) ;
   (check (and (memq ev '(stderr both)) #t) => #t)
@@ -69,10 +62,7 @@
 ) ;let*
 
 ;; 两流全部读完后返回 'eof
-(let* ((proc (process-spawn '("python3" "-c" "print('x', flush=True)")
-             :stdout 'pipe
-           ) ;process-spawn
-       ) ;
+(let* ((proc (process-spawn '("python3" "-c" "print('x', flush=True)") :stdout 'pipe))
       ) ;
   (process-wait proc 2000)
   (check (process-read-line proc :stream 'stdout) => "x")
