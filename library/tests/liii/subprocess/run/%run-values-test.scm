@@ -72,4 +72,23 @@
   (check code => 0)
 ) ;let-values
 
+;; 回归（#1815）：%run-values 必须在派生前校验 :timeout，非数字报 type-error、
+;; 非正数报 value-error，而非静默降级为“无超时”。
+(check-catch 'type-error (%run-values '(true) :timeout "abc"))
+(check-catch 'value-error (%run-values '(true) :timeout -5))
+(check-catch 'value-error (%run-values '(true) :timeout 0))
+
+;; 回归（#1815 C++ 防御）：绕过 Scheme 校验直接调用底层 glue 时，
+;; g_subprocess-run-values 仍不得静默跳过非法 timeout。非数字报 type-error、
+;; 负数报 value-error；#f / () 视为未设置（无超时），正数正常生效。
+(check-catch 'type-error
+  (g_subprocess-run-values "true" #f (list) #f "abc"
+    'inherit #f 'inherit #f #f))
+(check-catch 'value-error
+  (g_subprocess-run-values "true" #f (list) #f -5
+    'inherit #f 'inherit #f #f))
+(check (let-values (((o e c)
+                    (g_subprocess-run-values "true" #f (list) #f #f
+                      'inherit #f 'inherit #f #f))) c) => 0)
+
 (check-report)
