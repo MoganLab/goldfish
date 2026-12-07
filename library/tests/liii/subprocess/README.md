@@ -18,7 +18,8 @@ gf doc liii/subprocess/run "run-either"
 
 ### 一、命令执行与组合
 - `run`、`run-either`：执行命令并返回退出码或 Either 结果，文档见 `run/`
-- `run-and`、`run-or`、`run-sequence`、`run-pipe`：串联多个命令，文档见 `combinator/`
+- `run-and`、`run-or`、`run-sequence`、`run-pipe`：串联多个命令，文档见 `combinator/`；
+  `run-pipe` 的管道引擎位于内部模块 `(liii subprocess internal pipe)`，不对最终用户开放
 - `run-if`、`run-when`：按条件选择或跳过命令，文档见 `combinator/`
 
 ### 二、命令注册与权限

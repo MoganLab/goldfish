@@ -19,8 +19,8 @@
     process-wait process-terminate process-kill process-kill-tree process-close
     process-close-stdin process-last-activity-time process-idle-seconds
     process-write process-write-stdin process-read process-read-line
-    process-poll-io process-eof? %keyword-value %valid-env?
-    %normalize-stream-spec %normalize-cwd
+    process-poll-io process-eof? process-input-written %keyword-value
+    %valid-env? %normalize-stream-spec %normalize-cwd %process-stdin-read?
   ) ;export
   (import (scheme base) (liii error) (liii list) (liii path))
   (begin
@@ -47,29 +47,39 @@
       ) ;or
     ) ;define
 
-    (define (%normalize-stream-spec caller kw val allowed-symbols default)
-      (cond ((not val) default)
-            ((path? val) (path->string val))
-            ((string? val) val)
-            ((symbol? val)
-             (unless (memq val allowed-symbols)
-               (value-error (format #f
-                              "Invalid ~a value: ~a, expected one of ~a or a string/path"
-                              kw val allowed-symbols
-                            ) ;format
-               ) ;value-error
-             ) ;unless
-             val
-            ) ;
-            (else (type-error (format #f
-                                "~a: ~a must be a symbol, string, or path, got: ~a"
-                                caller
+    ;; allow-process? 显式声明该关键字是否接受上游进程作为输入来源：
+    ;; 只有 process-spawn 的 :stdin 真正支持（C++ run-values 路径不支持），
+    ;; 消息文案与实际能力同源，不再对所有关键字宣称支持进程。
+    (define (%normalize-stream-spec caller kw val allowed-symbols default allow-process?)
+      (let ((accepted (string-append (if allow-process?
+                                       "a symbol, string, path, or stdin source process"
+                                       "a symbol, string, or path"
+                                     ) ;if
+                      ) ;string-append
+            ) ;accepted
+           ) ;
+        (cond ((not val) default)
+              ((path? val) (path->string val))
+              ((string? val) val)
+              ((and allow-process? (process? val)) val)
+              ((symbol? val)
+               (unless (memq val allowed-symbols)
+                 (value-error (format #f
+                                "Invalid ~a value: ~a, expected one of ~a, a string/path~a"
                                 kw
-                                (object->string val)
+                                val
+                                allowed-symbols
+                                (if allow-process? ", or a stdin source process" "")
                               ) ;format
-                  ) ;type-error
-            ) ;else
-      ) ;cond
+                 ) ;value-error
+               ) ;unless
+               val
+              ) ;
+              (else (type-error (format #f "~a: ~a must be ~a, got: ~a" caller kw accepted (object->string val))
+                    ) ;type-error
+              ) ;else
+        ) ;cond
+      ) ;let
     ) ;define
 
     (define (%normalize-cwd caller cwd)
@@ -115,6 +125,22 @@
         ) ;unless
         (g_subprocess-wait proc timeout-ms)
       ) ;let
+    ) ;define
+
+    ;; :input 由独立写线程异步写入：返回已写入首级 stdin 的字节数。
+    ;; 调用方（run-pipe）据此判断输入是否完整写入，不得静默截断。
+    (define (process-input-written proc)
+      (unless (process? proc)
+        (type-error "process-input-written: argument must be a process")
+      ) ;unless
+      (g_subprocess-input-written proc)
+    ) ;define
+
+    (define (%process-stdin-read? proc)
+      (unless (process? proc)
+        (type-error "process-stdin-read?: argument must be a process")
+      ) ;unless
+      (g_subprocess-stdin-read? proc)
     ) ;define
 
     (define (process-terminate proc)
@@ -309,6 +335,7 @@
             (stdin (%keyword-value :stdin opts #f))
             (stdout (%keyword-value :stdout opts #f))
             (stderr (%keyword-value :stderr opts #f))
+            (input (%keyword-value :input opts #f))
             (norm-cmd (%normalize-process-command command))
            ) ;
         (set! cwd (%normalize-cwd "process-spawn" cwd))
@@ -317,12 +344,17 @@
             (type-error "process-spawn: :env must be a list of (key . value) string pairs")
           ) ;unless
         ) ;when
-        (let ((norm-stdin (%normalize-stream-spec "process-spawn" :stdin stdin '(pipe null
-                                                                                  inherit) #f)
+        (let ((norm-stdin (%normalize-stream-spec "process-spawn"
+                            :stdin stdin
+                            '(pipe null guard inherit)
+                            #f
+                            #t
+                          ) ;%normalize-stream-spec
               ) ;norm-stdin
               (norm-stdout (%normalize-stream-spec "process-spawn"
                              :stdout stdout
                              '(pipe capture discard inherit)
+                             #f
                              #f
                            ) ;%normalize-stream-spec
               ) ;norm-stdout
@@ -330,10 +362,31 @@
                              :stderr stderr
                              '(pipe capture discard inherit stdout)
                              #f
+                             #f
                            ) ;%normalize-stream-spec
               ) ;norm-stderr
              ) ;
-          (g_subprocess-spawn norm-cmd cwd env norm-stdin norm-stdout norm-stderr)
+          ;; :input 只与 'pipe（或省略 :stdin，归一化为 #f）兼容；其余来源在
+          ;; 派生前拒绝，避免静默丢弃输入。C++ 侧由独立写线程写入并关闭写端。
+          (let ((final-stdin norm-stdin))
+            (when input
+              (unless (or (string? input) (bytevector? input))
+                (type-error "process-spawn: :input must be a string or bytevector")
+              ) ;unless
+              ;; 省略 :stdin 时归一化为 #f，C++ 侧要求 :input 必须配管道，
+              ;; 这里补成 'pipe 再传入，避免 C++ 报 "input requires stdin 'pipe"。
+              (cond ((not norm-stdin) (set! final-stdin 'pipe))
+                    ((eq? norm-stdin 'pipe))
+                    (else (value-error (format #f
+                                         "process-spawn: :stdin ~a cannot be combined with :input"
+                                         (object->string norm-stdin)
+                                       ) ;format
+                          ) ;value-error
+                    ) ;else
+              ) ;cond
+            ) ;when
+            (g_subprocess-spawn norm-cmd cwd env final-stdin norm-stdout norm-stderr input)
+          ) ;let
         ) ;let
       ) ;let
     ) ;define

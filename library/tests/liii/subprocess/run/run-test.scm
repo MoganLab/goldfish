@@ -18,7 +18,7 @@
 ;; :timeout — 超时时间（秒）。
 ;; :stdout — 'discard 或文件路径。
 ;; :stderr — 'stdout、'discard 或文件路径。
-;; :stdin — 文件路径或 'null。
+;; :stdin — 文件路径、'null 或 'guard（'guard 不可与 :input 同时使用）。
 ;;
 ;; 返回值
 ;; ----
@@ -64,6 +64,9 @@
 
   ;; list form with symbol head
   (check (run '(printf "%s" "hello world")) => 0)
+
+  ;; 回归（缺陷 3）：:stdin 'guard 与 :input 互斥，必须在 Scheme 层拒绝。
+  (check-catch 'value-error (run "cat" :stdin 'guard :input "data"))
 ) ;when
 
 (when (os-windows?)
