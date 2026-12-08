@@ -11,8 +11,7 @@
 ;; command ... : 多个命令（字符串或列表）。
 ;;
 ;; keyword value ... : 可选
-;; :cwd、:env、:timeout — 共享选项，作用到每个命令。
-;; :stdout、:stderr — 只对最后一个命令生效。
+;; :cwd、:env、:timeout、:stdout、:stderr — 作用到每个命令。
 ;; :input、:stdin — 只对第一个命令生效。
 ;;
 ;; 返回值
@@ -28,6 +27,11 @@
   (liii subprocess)
   (scheme file)
 ) ;import
+
+(define pass-command (if (os-windows?) "python3 -c pass" "true"))
+(define all-options-env
+  `(("PATH" . ,(getenv "PATH")) ("GF_COMBINATOR_TEST" . "yes"))
+) ;define
 
 (when (or (os-linux?) (os-macos?))
   (check (either-right? (run-and "true" "true")) => #t)
@@ -61,7 +65,7 @@
     0
   ) ;check
 
-  ;; :stdout only on last
+  ;; :stdout applies to every command
   (let ((tmpfile "/tmp/gf-run-and-stdout.txt"))
     (when (file-exists? tmpfile)
       (delete-file tmpfile)
@@ -177,5 +181,23 @@
 (check-catch 'type-error (run-and "true" "true" :timeout "abc"))
 (check-catch 'value-error (run-and "true" "true" :timeout -5))
 (check-catch 'value-error (run-and "true" "true" :timeout 0))
+(check-catch 'value-error (run-and "true" :unknown 'value))
+(check-catch 'value-error (run-and "true" :unknown))
+(check-catch 'value-error (run-and "true" :cwd))
+(check
+  (either-right?
+    (run-and pass-command pass-command
+      :cwd (os-temp-dir)
+      :env all-options-env
+      :timeout 5
+      :input "input"
+      :stdout 'discard
+      :stderr 'discard
+    ) ;run-and
+  ) ;either-right?
+  =>
+  #t
+) ;check
+(check (either-right? (run-and pass-command :stdin 'null)) => #t)
 
 (check-report)
