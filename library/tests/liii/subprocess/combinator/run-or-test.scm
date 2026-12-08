@@ -22,7 +22,9 @@
 (import (liii check) (liii either) (liii os) (liii subprocess))
 
 (define pass-command (if (os-windows?) "python3 -c pass" "true"))
+
 (define fail-command (if (os-windows?) "python3 -c 1/0" "false"))
+
 (define all-options-env
   `(("PATH" . ,(getenv "PATH")) ("GF_COMBINATOR_TEST" . "yes"))
 ) ;define
@@ -75,17 +77,16 @@
 (check-catch 'value-error (run-or "true" :unknown 'value))
 (check-catch 'value-error (run-or "true" :unknown))
 (check-catch 'value-error (run-or "true" :cwd))
-(check
-  (either-right?
-    (run-or fail-command pass-command
-      :cwd (os-temp-dir)
-      :env all-options-env
-      :timeout 5
-      :input "input"
-      :stdout 'discard
-      :stderr 'discard
-    ) ;run-or
-  ) ;either-right?
+(check (either-right? (run-or fail-command
+                        pass-command
+                        :cwd     (os-temp-dir)
+                        :env     all-options-env
+                        :timeout 5
+                        :input   "input"
+                        :stdout  'discard
+                        :stderr  'discard
+                      ) ;run-or
+       ) ;either-right?
   =>
   #t
 ) ;check
