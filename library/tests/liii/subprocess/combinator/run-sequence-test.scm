@@ -11,7 +11,8 @@
 ;; command ... : 多个命令。
 ;;
 ;; keyword value ... : 可选
-;; :cwd、:env、:timeout — 共享选项。
+;; :cwd、:env、:timeout、:stdout、:stderr — 作用到每个命令。
+;; :input、:stdin — 只对第一个命令生效。
 ;;
 ;; 返回值
 ;; ----
@@ -20,6 +21,12 @@
 ;; 失败时返回 Left（内含 <process-error> 记录）。
 
 (import (liii check) (liii either) (liii os) (liii subprocess))
+
+(define pass-command (if (os-windows?) "python3 -c pass" "true"))
+
+(define all-options-env
+  `(("PATH" . ,(getenv "PATH")) ("GF_COMBINATOR_TEST" . "yes"))
+) ;define
 
 (when (or (os-linux?) (os-macos?))
   (check (either-right? (run-sequence "true" "false" "true")) => #t)
@@ -74,5 +81,22 @@
 (check-catch 'type-error (run-sequence "true" "false" :timeout "abc"))
 (check-catch 'value-error (run-sequence "true" "false" :timeout -5))
 (check-catch 'value-error (run-sequence "true" "false" :timeout 0))
+(check-catch 'value-error (run-sequence "true" :unknown 'value))
+(check-catch 'value-error (run-sequence "true" :unknown))
+(check-catch 'value-error (run-sequence "true" :cwd))
+(check (either-right? (run-sequence pass-command
+                        pass-command
+                        :cwd     (os-temp-dir)
+                        :env     all-options-env
+                        :timeout 5
+                        :input   "input"
+                        :stdout  'discard
+                        :stderr  'discard
+                      ) ;run-sequence
+       ) ;either-right?
+  =>
+  #t
+) ;check
+(check (either-right? (run-sequence pass-command :stdin 'null)) => #t)
 
 (check-report)

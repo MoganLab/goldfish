@@ -25,48 +25,88 @@
   ) ;import
   (begin
 
-    (define (run-and . args)
+    (define %combinator-keywords
+      '(:cwd :env :timeout :input :stdin :stdout :stderr)
+    ) ;define
+
+    (define (%unknown-combinator-keyword caller keyword)
+      (value-error (format #f "~a: unknown keyword ~a" caller keyword))
+    ) ;define
+
+    (define (%combinator-args caller args)
       (let-values (((commands opts) (%split-args args)))
-        (%check-timeout "run-and" (%keyword-value :timeout opts #f))
-        (let ((cwd (%keyword-value :cwd opts #f))
-              (env (%keyword-value :env opts #f))
-              (timeout (%keyword-value :timeout opts #f))
-              (input (%keyword-value :input opts #f))
-              (stdin (%keyword-value :stdin opts #f))
-              (stdout (%keyword-value :stdout opts #f))
-              (stderr (%keyword-value :stderr opts #f))
-             ) ;
+        (let validate-options
+          ((rest opts))
+          (unless (null? rest)
+            (unless (memq (car rest) %combinator-keywords)
+              (%unknown-combinator-keyword caller (car rest))
+            ) ;unless
+            (validate-options (cddr rest))
+          ) ;unless
+        ) ;let
+        (let validate-commands
+          ((rest commands))
+          (unless (null? rest)
+            (when (%symbol-keyword? (car rest))
+              (if (memq (car rest) %combinator-keywords)
+                (value-error (format #f "~a: missing value for keyword ~a" caller (car rest)))
+                (%unknown-combinator-keyword caller (car rest))
+              ) ;if
+            ) ;when
+            (validate-commands (cdr rest))
+          ) ;unless
+        ) ;let
+        (values commands opts)
+      ) ;let-values
+    ) ;define
+
+    (define (%combinator-keyword-present? key opts)
+      (let loop
+        ((rest opts))
+        (cond ((null? rest) #f)
+              ((eq? (car rest) key) #t)
+              ((pair? (cdr rest)) (loop (cddr rest)))
+              (else #f)
+        ) ;cond
+      ) ;let
+    ) ;define
+
+    (define (%combinator-timeout opts default)
+      (if (%combinator-keyword-present? :timeout opts)
+        (%keyword-value :timeout opts #f)
+        default
+      ) ;if
+    ) ;define
+
+    (define (%combinator-command-options opts first? timeout)
+      (list
+        :cwd     (%keyword-value :cwd opts #f)
+        :env     (%keyword-value :env opts #f)
+        :timeout timeout
+        :input   (if first? (%keyword-value :input opts #f) #f)
+        :stdin   (if first? (%keyword-value :stdin opts #f) #f)
+        :stdout  (or (%keyword-value :stdout opts #f) 'inherit)
+        :stderr  (or (%keyword-value :stderr opts #f) 'inherit)
+      ) ;list
+    ) ;define
+
+    (define (%run-combinator-command runner command opts first? timeout)
+      (apply runner command (%combinator-command-options opts first? timeout))
+    ) ;define
+
+    (define (run-and . args)
+      (let-values (((commands opts) (%combinator-args "run-and" args)))
+        (let ((timeout (%combinator-timeout opts #f)))
+          (%check-timeout "run-and" timeout)
           (let loop
             ((cmds commands) (first? #t))
             (cond ((null? cmds) (from-right 0))
-                  ((null? (cdr cmds))
-                   (let ((res (run-either (car cmds)
-                                :cwd     cwd
-                                :env     env
-                                :timeout timeout
-                                :input   (if first? input #f)
-                                :stdin   (if first? stdin #f)
-                                :stdout  (or stdout 'inherit)
-                                :stderr  (or stderr 'inherit)
-                              ) ;run-either
-                         ) ;res
-                        ) ;
-                     (either-map (lambda (_) 0) res)
-                   ) ;let
-                  ) ;
                   (else
-                    (let ((res (run-either (car cmds)
-                                 :cwd     cwd
-                                 :env     env
-                                 :timeout timeout
-                                 :input   (if first? input #f)
-                                 :stdin   (if first? stdin #f)
-                                 :stdout  'inherit
-                                 :stderr  'inherit
-                               ) ;run-either
-                          ) ;res
-                         ) ;
-                      (if (either-right? res) (loop (cdr cmds) #f) res)
+                    (let ((res (%run-combinator-command run-either (car cmds) opts first? timeout)))
+                      (if (either-right? res)
+                        (if (null? (cdr cmds)) (either-map (lambda (_) 0) res) (loop (cdr cmds) #f))
+                        res
+                      ) ;if
                     ) ;let
                   ) ;else
             ) ;cond
@@ -76,28 +116,17 @@
     ) ;define
 
     (define (run-or . args)
-      (let-values (((commands opts) (%split-args args)))
-        (%check-timeout "run-or" (%keyword-value :timeout opts #f))
-        (let ((cwd (%keyword-value :cwd opts #f))
-              (env (%keyword-value :env opts #f))
-              (timeout (%keyword-value :timeout opts #f))
-             ) ;
+      (let-values (((commands opts) (%combinator-args "run-or" args)))
+        (let ((timeout (%combinator-timeout opts #f)))
+          (%check-timeout "run-or" timeout)
           (let loop
-            ((cmds commands))
+            ((cmds commands) (first? #t))
             (cond ((null? cmds) (from-right 0))
                   (else
-                    (let ((res (run-either (car cmds)
-                                 :cwd     cwd
-                                 :env     env
-                                 :timeout timeout
-                                 :stdout  'inherit
-                                 :stderr  'inherit
-                               ) ;run-either
-                          ) ;res
-                         ) ;
+                    (let ((res (%run-combinator-command run-either (car cmds) opts first? timeout)))
                       (cond ((either-right? res) (from-right 0))
                             ((null? (cdr cmds)) res)
-                            (else (loop (cdr cmds)))
+                            (else (loop (cdr cmds) #f))
                       ) ;cond
                     ) ;let
                   ) ;else
@@ -108,26 +137,15 @@
     ) ;define
 
     (define (run-sequence . args)
-      (let-values (((commands opts) (%split-args args)))
-        (%check-timeout "run-sequence" (%keyword-value :timeout opts #f))
-        (let ((cwd (%keyword-value :cwd opts #f))
-              (env (%keyword-value :env opts #f))
-              (timeout (%keyword-value :timeout opts #f))
-             ) ;
+      (let-values (((commands opts) (%combinator-args "run-sequence" args)))
+        (let ((timeout (%combinator-timeout opts #f)))
+          (%check-timeout "run-sequence" timeout)
           (let loop
-            ((cmds commands) (last-res (from-right 0)))
+            ((cmds commands) (last-res (from-right 0)) (first? #t))
             (if (null? cmds)
               last-res
-              (let ((res (run-either (car cmds)
-                           :cwd     cwd
-                           :env     env
-                           :timeout timeout
-                           :stdout  'inherit
-                           :stderr  'inherit
-                         ) ;run-either
-                    ) ;res
-                   ) ;
-                (loop (cdr cmds) (either-map (lambda (_) 0) res))
+              (let ((res (%run-combinator-command run-either (car cmds) opts first? timeout)))
+                (loop (cdr cmds) (either-map (lambda (_) 0) res) #f)
               ) ;let
             ) ;if
           ) ;let
@@ -177,23 +195,46 @@
       ) ;let-values
     ) ;define
 
-    (define (run-if condition then-cmd else-cmd)
-      (let ((chosen-cmd (if (zero? (run condition :stdout 'inherit :stderr 'inherit)) then-cmd else-cmd)
-            ) ;chosen-cmd
-           ) ;
-        (let ((res (run-either chosen-cmd :stdout 'inherit :stderr 'inherit)))
-          (either-map (lambda (_) 0) res)
+    (define (run-if condition then-cmd else-cmd . args)
+      (let-values (((commands opts) (%combinator-args "run-if" args)))
+        (unless (null? commands)
+          (value-error "run-if: unexpected positional argument")
+        ) ;unless
+        (let ((condition-timeout (%combinator-timeout opts 30))
+              (branch-timeout (%combinator-timeout opts #f))
+             ) ;
+          (%check-timeout "run-if" condition-timeout)
+          (let ((chosen-cmd (if (zero? (%run-combinator-command run condition opts #t condition-timeout))
+                              then-cmd
+                              else-cmd
+                            ) ;if
+                ) ;chosen-cmd
+               ) ;
+            (let ((res (%run-combinator-command run-either chosen-cmd opts #f branch-timeout)))
+              (either-map (lambda (_) 0) res)
+            ) ;let
+          ) ;let
         ) ;let
-      ) ;let
+      ) ;let-values
     ) ;define
 
-    (define (run-when condition command)
-      (if (zero? (run condition :stdout 'inherit :stderr 'inherit))
-        (from-right 0)
-        (let ((res (run-either command :stdout 'inherit :stderr 'inherit)))
-          (either-map (lambda (_) 0) res)
+    (define (run-when condition command . args)
+      (let-values (((commands opts) (%combinator-args "run-when" args)))
+        (unless (null? commands)
+          (value-error "run-when: unexpected positional argument")
+        ) ;unless
+        (let ((condition-timeout (%combinator-timeout opts 30))
+              (branch-timeout (%combinator-timeout opts #f))
+             ) ;
+          (%check-timeout "run-when" condition-timeout)
+          (if (zero? (%run-combinator-command run condition opts #t condition-timeout))
+            (from-right 0)
+            (let ((res (%run-combinator-command run-either command opts #f branch-timeout)))
+              (either-map (lambda (_) 0) res)
+            ) ;let
+          ) ;if
         ) ;let
-      ) ;if
+      ) ;let-values
     ) ;define
 
   ) ;begin
