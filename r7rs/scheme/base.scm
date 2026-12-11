@@ -530,16 +530,10 @@
       (if (inexact? q) (inexact (s7-denominator (exact q))) (s7-denominator q))
     ) ;define
 
-    ;; R7RS 6.2.6：rationalize 的精确性遵循“传染”规则——任一参与运算的参数
-    ;; 为非精确实数时结果必须非精确；全部参数精确时结果精确。s7 的 C 内建
-    ;; g_rationalize 总是返回精确有理数/整数，故在此包装：保留其 1 参 / 2 参
-    ;; arity 与错误行为，仅在精确性上修正。
-    ;; 单参形式 (rationalize x)：仅 x 一个参数参与运算，x 精确则结果精确，
-    ;; x 非精确则结果非精确（隐式 within 由 s7 提供，不改变这一判定）。
-    (define %s7-rationalize rationalize)
+    (define s7-rationalize rationalize)
 
     (define (rationalize x . rest)
-      (let ((r (apply %s7-rationalize x rest)))
+      (let ((r (apply s7-rationalize x rest)))
         (if
           (and (exact? x) (or (null? rest) (exact? (car rest))))
           r

@@ -20,6 +20,9 @@
 | `(min 1 2.0)` | `1.0`（不精确） | `(s7-min 1 2.0)` => `1`（原始参数） |
 | `(lcm 2 3.0)` | `6.0` | `(s7-lcm 2 3.0)` => 报错（只接受有理数） |
 | `(modulo 13 0)` | 抛 `division-by-zero` | `(s7-modulo 13 0)` => `13` |
+| `(numerator 5.5)` | `11.0`（不精确） | `(s7-numerator 5.5)` => 抛 `type-error` |
+| `(denominator 5.5)` | `2.0`（不精确） | `(s7-denominator 5.5)` => 抛 `type-error` |
+| `(rationalize 0.5 0.1)` | `0.5`（不精确） | `(s7-rationalize 0.5 0.1)` => `1/2`（精确） |
 
 选择建议：
 
@@ -51,6 +54,9 @@ gf doc liii/s7 "函数名"
 - `s7-modulo` - S7 原生模运算
 - `s7-lcm` - S7 原生最小公倍数运算
 - `s7-sqrt` - S7 原生平方根函数
+- `s7-numerator` - S7 原生分子函数
+- `s7-denominator` - S7 原生分母函数
+- `s7-rationalize` - S7 原生有理化函数
 
 ### 二、哈希表
 - `s7-make-hash-table` - 创建 S7 原生哈希表
