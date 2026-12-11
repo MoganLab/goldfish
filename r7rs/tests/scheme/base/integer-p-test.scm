@@ -25,10 +25,27 @@
 
 (check-set-mode! 'report-failed)
 
+;; 精确整数
 (check-true (integer? 123))
+(check-true (integer? -2))
+(check-true (integer? 0))
+(check-true (integer? 8/4))
+;; 非精确整数（R7RS 6.2.6：整数包含非精确整数）
+(check-true (integer? 3.0))
+(check-true (integer? -2.0))
+(check-true (integer? 0.0))
+;; 非整数
 (check-false (integer? 123.456))
+(check-false (integer? 3.5))
 (check-false (integer? 1/2))
+(check-false (integer? 1/3))
+;; 无穷大与 NaN 不是实数，更不是整数
+(check-false (integer? +inf.0))
+(check-false (integer? -inf.0))
+(check-false (integer? +nan.0))
+;; 复数（非实数）不是整数
 (check-false (integer? 1.0+2.0i))
+;; 非数值类型
 (check-false (integer? "123"))
 (check-false (integer? #t))
 (check-false (integer? 'symbol))

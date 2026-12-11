@@ -21,13 +21,25 @@
 
 (check-set-mode! 'report-failed)
 
+;; 精确整数
 (check-true (exact-integer? 42))
 (check-true (exact-integer? -42))
 (check-true (exact-integer? 0))
+(check-true (exact-integer? 8/4))
+;; 非精确整数是整数，但不是精确整数
 (check-false (exact-integer? 42.0))
+(check-false (exact-integer? 3.0))
+(check-false (exact-integer? -2.0))
+(check-false (exact-integer? 0.0))
+;; 非整数
 (check-false (exact-integer? 1/2))
 (check-false (exact-integer? 3.14))
+(check-false (exact-integer? 123.456))
+;; 复数、无穷大、NaN
 (check-false (exact-integer? 1.0+2.0i))
+(check-false (exact-integer? +inf.0))
+(check-false (exact-integer? +nan.0))
+;; 非数值类型
 (check-false (exact-integer? "42"))
 (check-false (exact-integer? #t))
 (check-false (exact-integer? 'symbol))
