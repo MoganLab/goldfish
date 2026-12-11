@@ -9,6 +9,12 @@
 ;;  - 原始字符串等 goldfish reader 扩展不会破坏扫描；
 ;;  - 注释、#; datum comment、rename 导出都按语义处理；
 ;;  - CLI 在坏文件存在时仍然给出提示并以普通错误码退出（不崩溃）。
+;;
+;; 扫描必须无条件有界（issue #1827）：*load-path* 被改成向上相对路径
+;; （"." ".." "../.." ... 串联）后，旧实现会退化成整盘/整个用户目录的递归
+;; 扫描，unbound variable 永不报错，进程无限挂起。本测试确保：
+;;  - tests / build / node_modules 等不可能定义库的目录不参与扫描；
+;;  - 向上相对路径串联的 load-path 下，CLI 仍立即报错退出（不挂起）。
 (import (liii check)
   (liii either)
   (liii os)
@@ -19,6 +25,10 @@
 ) ;import
 
 (check-set-mode! 'report-failed)
+
+;; 不参与扫描的目录名：版本库、构建产物、依赖缓存与测试目录。
+
+(define library-hint-skipped-dirs '("tests" "build" "node_modules"))
 
 (define (library-hint-cleanup base)
   (define (drop-file path)
@@ -37,7 +47,14 @@
             ) ;lambda
     '("broken.scm" "raw.scm" "deep.scm" "odd.scm" "quoted.scm" "unbalanced.scm")
   ) ;for-each
+  (for-each (lambda (dir)
+              (drop-file (path-join base "libroot" dir "hidden.scm"))
+              (drop-dir (path-join base "libroot" dir))
+            ) ;lambda
+    library-hint-skipped-dirs
+  ) ;for-each
   (drop-file (path-join base "hint-script.scm"))
+  (drop-file (path-join base "upward-script.scm"))
   (drop-dir (path-join base "libroot" "bad"))
   (drop-dir (path-join base "libroot" "good"))
   (drop-dir (path-join base "libroot"))
@@ -52,6 +69,38 @@
   ) ;run-either
 ) ;define
 
+;; levels = 0 -> "."，1 -> ".."，2 -> "../.."，以此类推
+
+(define (library-hint-upward-entry levels)
+  (if (= levels 0)
+    "."
+    (let loop
+      ((n 1) (acc ".."))
+      (if (>= n levels) acc (loop (+ n 1) (string-append acc "/..")))
+    ) ;let
+  ) ;if
+) ;define
+
+;; 生成 (list "." ".." "../.." ...) 的字面量文本：层数足够深时必然触达卷根，
+;; 旧实现会把它展开成整盘递归扫描（issue #1827 的挂起现场）。
+
+(define (library-hint-upward-load-path-text levels)
+  (let loop
+    ((n 0) (acc ""))
+    (if (> n levels)
+      acc
+      (loop (+ n 1)
+        (string-append acc
+          (if (string-null? acc) "" " ")
+          "\""
+          (library-hint-upward-entry n)
+          "\""
+        ) ;string-append
+      ) ;loop
+    ) ;if
+  ) ;let
+) ;define
+
 (let* ((base
          (path-join (path-temp-dir)
            (string-append "gf-library-hint-" (number->string (getpid)))
@@ -61,12 +110,24 @@
        (bad-dir (path-join libroot "bad"))
        (good-dir (path-join libroot "good"))
        (script-path (path-join base "hint-script.scm"))
+       (upward-script-path (path-join base "upward-script.scm"))
       ) ;
   (library-hint-cleanup base)
   (mkdir (path->string base))
   (mkdir (path->string libroot))
   (mkdir (path->string bad-dir))
   (mkdir (path->string good-dir))
+  (for-each
+    (lambda (dir)
+      (mkdir (path->string (path-join libroot dir)))
+      (path-write-text (path-join libroot dir "hidden.scm")
+        (string-append "(define-library (fixture hidden-" dir ")\n"
+          "  (export hidden-in-" dir ")\n" "  (begin)\n" ")\n"
+        ) ;string-append
+      ) ;path-write-text
+    ) ;lambda
+    library-hint-skipped-dirs
+  ) ;for-each
   (path-write-text (path-join bad-dir "broken.scm")
     "(define-library (fixture broken)\n  (export nothing-here)\n  (begin\n    (define value \"unterminated\n  )\n)\n"
   ) ;path-write-text
@@ -104,6 +165,19 @@
       "(display (hinted-fn 1))\n"
     ) ;string-append
   ) ;path-write-text
+  (path-write-text upward-script-path
+    (string-append "(import (scheme base))\n"
+      "(set! *load-path*\n"
+      "  (append (list "
+      (library-hint-upward-load-path-text 12)
+      ")\n"
+      "    *load-path*))\n"
+      "(display \"A\\n\")\n"
+      "(flush-output-port (current-output-port))\n"
+      "(nonexistent-xyz-fn)\n"
+      "(display \"B\\n\")\n"
+    ) ;string-append
+  ) ;path-write-text
 
   (dynamic-wind (lambda () #f)
     (lambda ()
@@ -115,6 +189,13 @@
         (check (g_function-libraries "quoted-only") => '())
         (check (g_function-libraries "nothing-here") => '())
         (check (g_function-libraries "raw-only") => '((fixture raw)))
+        ;; 不定义可导入库的目录（测试/构建产物/依赖缓存）不参与扫描
+        (for-each
+          (lambda (dir)
+            (check (g_function-libraries (string-append "hidden-in-" dir)) => '())
+          ) ;lambda
+          library-hint-skipped-dirs
+        ) ;for-each
         (set! *load-path* old-load-path)
       ) ;let
       ;; CLI：错误打印时的提示扫描必须跳过坏文件并给出提示
@@ -128,6 +209,20 @@
           (check-true (string-contains? output "unbound variable hinted-fn"))
           (check-true (string-contains? output "Hint:"))
           (check-true (string-contains? output "(fixture odd)"))
+        ) ;let*
+      ) ;let
+      ;; issue #1827：*load-path* 含多条向上相对路径时，unbound variable 必须
+      ;; 立即报错退出，而不是退化成整盘扫描后无限挂起。
+      (let ((result (library-hint-run-script upward-script-path)))
+        (check (either-left? result) => #t)
+        (let* ((process-error (to-left result))
+               (code (process-error-code process-error))
+               (output (process-error-stdout process-error))
+              ) ;
+          (check (number? code) => #t)
+          (check-true (string-contains? output "A"))
+          (check-true (string-contains? output "unbound variable nonexistent-xyz-fn"))
+          (check-false (string-contains? output "Command timed out"))
         ) ;let*
       ) ;let
     ) ;lambda
