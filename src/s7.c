@@ -79011,8 +79011,8 @@ static void init_rootlet(s7_scheme *sc)
 
   sc->real_part_symbol =             s7_define_typed_function(sc, "real-part", g_real_part, 1, 0, false, "(real-part num) returns the real part of num", s7_make_signature(sc, 2, sc->is_real_symbol, sc->is_number_symbol));
   sc->imag_part_symbol =             s7_define_typed_function(sc, "imag-part", g_imag_part, 1, 0, false, "(imag-part num) returns the imaginary part of num", s7_make_signature(sc, 2, sc->is_real_symbol, sc->is_number_symbol));
-  sc->numerator_symbol =             defun("numerator",	        numerator,		1, 0, false);
-  sc->denominator_symbol =           defun("denominator",	denominator,		1, 0, false);
+  sc->numerator_symbol =             s7_define_typed_function(sc, "s7-numerator", g_numerator, 1, 0, false, "(numerator rat) returns the numerator of the rational number rat", s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_rational_symbol)); set_is_translucent(sc->numerator_symbol);
+  sc->denominator_symbol =           s7_define_typed_function(sc, "s7-denominator", g_denominator, 1, 0, false, "(denominator rat) returns the denominator of the rational number rat", s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_rational_symbol)); set_is_translucent(sc->denominator_symbol);
   sc->is_even_symbol = s7_define_typed_function(sc, "even?", g_even, 1, 0, false, "(even? int) returns #t if the integer int32_t is even", s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->is_integer_symbol));
   sc->is_odd_symbol = s7_define_typed_function(sc, "odd?", g_odd, 1, 0, false, "(odd? int) returns #t if the integer int32_t is odd", s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->is_integer_symbol));
   sc->is_zero_symbol = s7_define_typed_function(sc, "zero?", g_zero, 1, 0, false, "(zero? num) returns #t if the number num is zero", sc->pl_bn);
