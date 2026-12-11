@@ -37,6 +37,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "liii_net.hpp"
@@ -105,7 +106,13 @@ static bool split_library_query (const string& query, string& group, string& lib
 
 static string find_goldfish_library ();
 
-static vector<string> find_function_libraries_in_load_path (s7_scheme* sc, const string& function_name);
+// 库提示扫描结果：library_queries 为“导出该函数的库”列表，truncated 表示扫描因预算提前停止。
+struct LibraryScanResult {
+  vector<string> library_queries;
+  bool           truncated= false;
+};
+
+static LibraryScanResult find_function_libraries_in_load_path (s7_scheme* sc, const string& function_name);
 
 #ifdef GOLDFISH_ENABLE_HTTP
 void glue_http (s7_scheme* sc);
@@ -1021,6 +1028,13 @@ goldfish_library_doc_command (const string& library_query, const string& functio
   return goldfish_cli_program_name () + " doc " + library_query + " " + goldfish_shell_double_quote (function_name);
 }
 
+// 扫描超预算（目录/文件数、深度、耗时）时提示用户：提示可能不完整，但报错本身不受影响。
+static string
+goldfish_library_scan_truncated_note () {
+  return "Note: the library scan stopped early (size/time budget exceeded); some `*load-path*` entries were not "
+         "fully scanned.\n";
+}
+
 static string
 goldfish_append_doc_hint_if_needed (s7_scheme* sc, const string& errmsg) {
   if (errmsg.find ("Hint: try `") != string::npos) {
@@ -1037,12 +1051,13 @@ goldfish_append_doc_hint_if_needed (s7_scheme* sc, const string& errmsg) {
     formatted+= '\n';
   }
 
-  vector<string> library_queries;
+  LibraryScanResult scan;
   try {
-    library_queries= find_function_libraries_in_load_path (sc, function_name);
+    scan= find_function_libraries_in_load_path (sc, function_name);
   } catch (const std::exception&) {
-    library_queries.clear ();
+    scan= LibraryScanResult ();
   }
+  const vector<string>& library_queries= scan.library_queries;
 
   if (library_queries.empty ()) {
     formatted+=
@@ -1052,6 +1067,9 @@ goldfish_append_doc_hint_if_needed (s7_scheme* sc, const string& errmsg) {
     formatted+= "If it finds nothing similar, try searching the codebase with `git grep " +
                 goldfish_shell_double_quote (function_name) +
                 "`, implement that function yourself, or stop using it.\n";
+    if (scan.truncated) {
+      formatted+= goldfish_library_scan_truncated_note ();
+    }
     return formatted;
   }
 
@@ -1061,6 +1079,9 @@ goldfish_append_doc_hint_if_needed (s7_scheme* sc, const string& errmsg) {
                 goldfish_library_display_name (library_queries.front ()) + "`.\n";
     if (!import_form.empty ()) {
       formatted+= "Please import that library first: `" + import_form + "`.\n";
+    }
+    if (scan.truncated) {
+      formatted+= goldfish_library_scan_truncated_note ();
     }
     return formatted;
   }
@@ -1072,6 +1093,9 @@ goldfish_append_doc_hint_if_needed (s7_scheme* sc, const string& errmsg) {
   formatted+= "Try one of these commands to decide which library to use:\n";
   for (const auto& library_query : library_queries) {
     formatted+= "  " + goldfish_library_doc_command (library_query, function_name) + "\n";
+  }
+  if (scan.truncated) {
+    formatted+= goldfish_library_scan_truncated_note ();
   }
   return formatted;
 }
@@ -2204,98 +2228,251 @@ make_library_name_list (s7_scheme* sc, const string& group, const string& librar
   return make_library_name_list (sc, parts);
 }
 
-static vector<fs::path>
-sorted_child_directories (const fs::path& root) {
-  vector<fs::path> directories;
-  std::error_code  ec;
+// ---------------------------------------------------------------------------
+// 库提示扫描：在 *load-path* 中查找“导出某个函数的库”，用于 unbound variable 报错提示。
+//
+// 该扫描运行在错误处理路径上，必须无条件有界。*load-path* 可能被脚本改成向上相对路径
+// （"." ".." "../.." ... 串联），逐层展开后会退化成整盘/整个用户目录的递归扫描，
+// 表现为解释器无限挂起（issue #1827）。因此：
+//   1. 跳过版本库、构建产物、依赖缓存与测试目录：这些目录不定义可导入的库；
+//   2. 用规范化路径去重：load 根互相嵌套时不重复扫描，符号链接成环也不会死循环；
+//   3. 广度优先：先扫所有 load 根的浅层目录（<root>/<group>/<lib>.scm 等常见布局），
+//      单个巨大目录不会饿死其它 load 根；
+//   4. 目录数、文件数、深度与总耗时都设硬上限，超限立即停止并返回已收集的结果。
+// ---------------------------------------------------------------------------
+struct LibraryScanLimits {
+  // 本仓库全部库根（去掉版本库/构建产物/测试目录）约 160 个目录、670 个 .scm，
+  // 上限留出数倍余量：正常扫描不会触顶，异常 load-path 则必然有界。
+  size_t                    max_directories= 5000;
+  size_t                    max_files      = 5000;
+  int                       max_depth      = 16;
+  std::chrono::milliseconds timeout{1000};
+};
 
-  for (fs::directory_iterator it (root, fs::directory_options::skip_permission_denied, ec), end; it != end;
-       it.increment (ec)) {
-    if (ec) {
-      ec.clear ();
-      continue;
-    }
-    if (it->is_directory (ec)) {
-      directories.push_back (it->path ());
-    }
-    ec.clear ();
+struct LibraryScanContext {
+  string                                function_name;
+  LibraryScanLimits                     limits;
+  std::chrono::steady_clock::time_point deadline;
+  std::unordered_set<string>            visited_directories;
+  vector<string>                        library_queries;
+  size_t                                directories_scanned= 0;
+  size_t                                files_read         = 0;
+  bool                                  budget_exhausted   = false;
+  // truncated：结果可能不完整（预算耗尽，或有 load 根被整根跳过）。
+  bool truncated= false;
+
+  LibraryScanContext (const string& name, const LibraryScanLimits& scan_limits)
+      : function_name (name), limits (scan_limits), deadline (std::chrono::steady_clock::now () + scan_limits.timeout) {
   }
+};
 
-  std::sort (directories.begin (), directories.end (),
-             [] (const fs::path& lhs, const fs::path& rhs) { return lhs.string () < rhs.string (); });
-  return directories;
+static bool
+library_scan_budget_exhausted (LibraryScanContext& ctx) {
+  if (ctx.budget_exhausted) {
+    return true;
+  }
+  if ((ctx.directories_scanned >= ctx.limits.max_directories) || (ctx.files_read >= ctx.limits.max_files) ||
+      (std::chrono::steady_clock::now () >= ctx.deadline)) {
+    ctx.budget_exhausted= true;
+    ctx.truncated       = true;
+    return true;
+  }
+  return false;
 }
 
-static vector<fs::path>
-sorted_scheme_source_files (const fs::path& dir) {
-  vector<fs::path> files;
-  std::error_code  ec;
+// 规范化路径作为去重键：fs::canonical 解析 ".." 与符号链接，保证同一目录只有一个键。
+static string
+library_scan_directory_key (const fs::path& dir) {
+  std::error_code ec;
+  fs::path        resolved= fs::canonical (dir, ec);
+  if (ec) {
+    ec.clear ();
+    resolved= dir.lexically_normal ();
+  }
+  return resolved.generic_string ();
+}
+
+static bool
+library_scan_is_filesystem_root (const fs::path& dir) {
+  std::error_code ec;
+  fs::path        resolved= fs::canonical (dir, ec);
+  if (ec) {
+    ec.clear ();
+    return false;
+  }
+  return resolved.parent_path () == resolved;
+}
+
+static bool
+library_scan_should_skip_directory (const fs::path& dir) {
+  static const std::unordered_set<string> skipped_names= {
+      ".git",        ".hg",          ".svn",     ".xmake", ".cache", ".idea",  ".vscode", ".venv", "venv",
+      "__pycache__", "node_modules", "3rdparty", "build",  "dist",   "target", "vendor",  "tests", "test"};
+  const string name= dir.filename ().string ();
+  return skipped_names.count (name) > 0;
+}
+
+struct LibraryScanEntry {
+  fs::path path;
+  bool     is_directory= false;
+};
+
+// 列出目录项（子目录与 .scm 文件），按路径排序以保证结果稳定。
+// 读取或迭代出错时立即停止：出错后继续 increment 可能原地打转。
+// 单个目录的条目数同样设上限（仅标记结果不完整），避免超大目录把内存与时间一次吃光。
+static vector<LibraryScanEntry>
+library_scan_list_entries (const fs::path& dir, LibraryScanContext& ctx) {
+  vector<LibraryScanEntry> entries;
+  std::error_code          ec;
 
   for (fs::directory_iterator it (dir, fs::directory_options::skip_permission_denied, ec), end; it != end;
        it.increment (ec)) {
     if (ec) {
       ec.clear ();
+      break;
+    }
+    if (std::chrono::steady_clock::now () >= ctx.deadline) {
+      ctx.budget_exhausted= true;
+      ctx.truncated       = true;
+      break;
+    }
+    if (entries.size () >= ctx.limits.max_directories) {
+      ctx.truncated= true;
+      break;
+    }
+
+    std::error_code type_ec;
+    const bool      is_directory= it->is_directory (type_ec);
+    if (type_ec) {
+      type_ec.clear ();
       continue;
     }
-    if (it->is_regular_file (ec) && (it->path ().extension () == ".scm")) {
-      files.push_back (it->path ());
-    }
-    ec.clear ();
-  }
-
-  std::sort (files.begin (), files.end (),
-             [] (const fs::path& lhs, const fs::path& rhs) { return lhs.string () < rhs.string (); });
-  return files;
-}
-
-static vector<fs::path>
-sorted_recursive_scheme_source_files (const fs::path& dir) {
-  vector<fs::path> files;
-  std::error_code  ec;
-
-  for (fs::recursive_directory_iterator it (dir, fs::directory_options::skip_permission_denied, ec), end; it != end;
-       it.increment (ec)) {
-    if (ec) {
-      ec.clear ();
+    if (is_directory) {
+      entries.push_back ({it->path (), true});
       continue;
     }
-    if (it->is_regular_file (ec) && (it->path ().extension () == ".scm")) {
-      files.push_back (it->path ());
+    if (it->is_regular_file (type_ec) && (it->path ().extension () == ".scm")) {
+      if (!type_ec) {
+        entries.push_back ({it->path (), false});
+      }
     }
-    ec.clear ();
+    type_ec.clear ();
   }
 
-  std::sort (files.begin (), files.end (),
-             [] (const fs::path& lhs, const fs::path& rhs) { return lhs.string () < rhs.string (); });
-  return files;
+  std::sort (entries.begin (), entries.end (), [] (const LibraryScanEntry& lhs, const LibraryScanEntry& rhs) {
+    return lhs.path.string () < rhs.path.string ();
+  });
+  return entries;
 }
 
-static vector<string>
-find_function_libraries_in_load_path (s7_scheme* sc, const string& function_name) {
-  vector<string>  library_queries;
-  std::error_code ec;
+// 单个源文件读取失败（无权限、被占用等）不应中断整次扫描。
+static bool
+source_file_exports_function_safe (const fs::path& source_file, const string& function_name, string& group,
+                                   string& library) {
+  try {
+    return source_file_exports_function (source_file, function_name, group, library);
+  } catch (const std::exception&) {
+    return false;
+  }
+}
 
-  for (const auto& load_root_string : current_load_path_entries (sc)) {
-    fs::path load_root (load_root_string);
+static void
+library_scan_directory (const fs::path& dir, vector<fs::path>& next_level, LibraryScanContext& ctx) {
+  if (library_scan_budget_exhausted (ctx)) {
+    return;
+  }
+  ++ctx.directories_scanned;
+
+  for (const auto& entry : library_scan_list_entries (dir, ctx)) {
+    if (library_scan_budget_exhausted (ctx)) {
+      return;
+    }
+
+    if (entry.is_directory) {
+      if (library_scan_should_skip_directory (entry.path)) {
+        continue;
+      }
+      if (!ctx.visited_directories.insert (library_scan_directory_key (entry.path)).second) {
+        continue;
+      }
+      next_level.push_back (entry.path);
+      continue;
+    }
+
+    ++ctx.files_read;
+    string group;
+    string library;
+    if (source_file_exports_function_safe (entry.path, ctx.function_name, group, library)) {
+      append_unique_exact_string (ctx.library_queries, group + "/" + library);
+    }
+  }
+}
+
+static LibraryScanResult
+scan_library_roots (const vector<string>& load_roots, const string& function_name) {
+  LibraryScanContext         ctx (function_name, LibraryScanLimits ());
+  vector<fs::path>           level;
+  std::unordered_set<string> seen_roots;
+
+  for (const auto& load_root_string : load_roots) {
+    if (library_scan_budget_exhausted (ctx)) {
+      break;
+    }
+
+    std::error_code ec;
+    const fs::path  load_root (load_root_string);
     if ((!fs::exists (load_root, ec)) || (!fs::is_directory (load_root, ec))) {
       ec.clear ();
       continue;
     }
     ec.clear ();
 
-    for (const auto& group_dir : sorted_child_directories (load_root)) {
-      for (const auto& source_file : sorted_recursive_scheme_source_files (group_dir)) {
-        string group;
-        string library;
-        if (source_file_exports_function (source_file, function_name, group, library)) {
-          append_unique_exact_string (library_queries, group + "/" + library);
-        }
+    // 卷根（C:\、/）不可能是库根，整盘扫描不可接受：直接跳过并标记结果不完整。
+    if (library_scan_is_filesystem_root (load_root)) {
+      ctx.truncated= true;
+      continue;
+    }
+    if (!seen_roots.insert (library_scan_directory_key (load_root)).second) {
+      continue;
+    }
+
+    for (const auto& entry : library_scan_list_entries (load_root, ctx)) {
+      if (!entry.is_directory) {
+        continue;
       }
+      if (library_scan_should_skip_directory (entry.path)) {
+        continue;
+      }
+      if (!ctx.visited_directories.insert (library_scan_directory_key (entry.path)).second) {
+        continue;
+      }
+      level.push_back (entry.path);
     }
   }
 
-  std::sort (library_queries.begin (), library_queries.end ());
-  return library_queries;
+  for (int depth= 1; (depth <= ctx.limits.max_depth) && (!level.empty ()) && (!ctx.budget_exhausted); ++depth) {
+    vector<fs::path> next_level;
+    for (const auto& dir : level) {
+      library_scan_directory (dir, next_level, ctx);
+      if (ctx.budget_exhausted) {
+        break;
+      }
+    }
+    level= std::move (next_level);
+  }
+
+  LibraryScanResult result;
+  result.library_queries= std::move (ctx.library_queries);
+  result.truncated      = ctx.truncated;
+  std::sort (result.library_queries.begin (), result.library_queries.end ());
+  return result;
+}
+
+static LibraryScanResult
+find_function_libraries_in_load_path (s7_scheme* sc, const string& function_name) {
+  // 先取完 s7 侧的 load-path，再进入纯 C++ 扫描：扫描帧内不再调用 s7。
+  const vector<string> load_roots= current_load_path_entries (sc);
+  return scan_library_roots (load_roots, function_name);
 }
 
 static s7_pointer
@@ -2314,7 +2491,7 @@ make_library_name_list_list (s7_scheme* sc, const vector<string>& library_querie
 static bool
 find_libraries_safe (s7_scheme* sc, const string& function_name, vector<string>& out, std::string& err_msg) {
   try {
-    out= find_function_libraries_in_load_path (sc, function_name);
+    out= find_function_libraries_in_load_path (sc, function_name).library_queries;
     return true;
   } catch (const std::exception& ex) {
     err_msg= string ("g_function-libraries: failed to inspect libraries: ") + ex.what ();
