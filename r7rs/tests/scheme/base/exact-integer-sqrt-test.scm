@@ -52,6 +52,7 @@
 (check-catch 'type-error (exact-integer-sqrt "a"))
 (check-catch 'value-error (exact-integer-sqrt -1))
 (check-catch 'type-error (exact-integer-sqrt 1.1))
+(check-catch 'type-error (exact-integer-sqrt 4.0))
 (check-catch 'type-error (exact-integer-sqrt 1.0+1.0i))
 
 (check-report)
