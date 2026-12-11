@@ -522,16 +522,12 @@
       ) ;let*
     ) ;define
 
-    ;; R7RS 6.2.6: 整数包含非精确整数（3.0 是整数），只有 +inf.0/-inf.0/+nan.0 不是整数。
-    ;; s7 内建 integer? 对所有非精确实数返回 #f，这里覆写为符合规范的实现。
-    ;; 不能直接用 floor 判定非精确值：s7 的 floor 对 |x| >= 2^53 的非精确浮点会报越界错。
-    ;; 由于 IEEE754 双精度浮点数在 |x| >= 2^53 后不再有小数部分，该范围内的非精确实数
-    ;; 必为整数，可直接返回 #t；|x| < 2^53 时 floor 不会越界，用 (= x (floor x)) 判定。
-    ;; 对精确值 floor 永远安全（整数的 floor 返回自身），故不需绕开 abs/floor。
+    (define (rational? obj)
+      (and (real? obj) (< obj +inf.0) (> obj -inf.0))
+    ) ;define
+
     (define (integer? obj)
-      (and (real? obj)
-        (< obj +inf.0)
-        (> obj -inf.0)
+      (and (rational? obj)
         (if (inexact? obj)
           (or (>= (abs obj) 9007199254740992.0) (= obj (floor obj)))
           (= obj (floor obj))
