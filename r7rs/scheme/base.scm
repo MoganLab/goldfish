@@ -522,6 +522,14 @@
       ) ;let*
     ) ;define
 
+    (define (numerator q)
+      (if (inexact? q) (inexact (s7-numerator (exact q))) (s7-numerator q))
+    ) ;define
+
+    (define (denominator q)
+      (if (inexact? q) (inexact (s7-denominator (exact q))) (s7-denominator q))
+    ) ;define
+
     (define (rational? obj)
       (and (real? obj) (< obj +inf.0) (> obj -inf.0))
     ) ;define
