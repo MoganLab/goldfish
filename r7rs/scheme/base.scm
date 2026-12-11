@@ -511,8 +511,8 @@
     ) ;define
 
     (define (exact-integer-sqrt n)
-      (when (not (integer? n))
-        (error 'type-error "n must be an integer" n)
+      (when (not (exact-integer? n))
+        (error 'type-error "n must be an exact non-negative integer" n)
       ) ;when
       (when (< n 0)
         (error 'value-error "n must be non-negative" n)
@@ -522,7 +522,28 @@
       ) ;let*
     ) ;define
 
-    (define exact-integer? integer?)
+    ;; R7RS 6.2.6: 整数包含非精确整数（3.0 是整数），只有 +inf.0/-inf.0/+nan.0 不是整数。
+    ;; s7 内建 integer? 对所有非精确实数返回 #f，这里覆写为符合规范的实现。
+    ;; 不能直接用 floor 判定非精确值：s7 的 floor 对 |x| >= 2^53 的非精确浮点会报越界错。
+    ;; 由于 IEEE754 双精度浮点数在 |x| >= 2^53 后不再有小数部分，该范围内的非精确实数
+    ;; 必为整数，可直接返回 #t；|x| < 2^53 时 floor 不会越界，用 (= x (floor x)) 判定。
+    ;; 对精确值 floor 永远安全（整数的 floor 返回自身），故不需绕开 abs/floor。
+    (define (integer? obj)
+      (and (real? obj)
+        (< obj +inf.0)
+        (> obj -inf.0)
+        (if (inexact? obj)
+          (or (>= (abs obj) 9007199254740992.0) (= obj (floor obj)))
+          (= obj (floor obj))
+        ) ;if
+      ) ;and
+    ) ;define
+
+    ;; R7RS 6.2.6: exact-integer? 要求精确且为整数。
+    ;; 不能直接用 integer? 别名，否则 3.0 这类非精确整数会被误判为精确整数。
+    (define (exact-integer? obj)
+      (and (integer? obj) (exact? obj))
+    ) ;define
 
     (define (boolean=? obj1 obj2 . rest)
       (define (same-boolean obj rest)
@@ -563,7 +584,7 @@
       (unless (bytevector? v)
         (error 'type-error "bytevector-copy: parameter must be a bytevector" v)
       ) ;unless
-      (unless (and (integer? start) (integer? end))
+      (unless (and (exact-integer? start) (exact-integer? end))
         (error 'type-error "bytevector-copy: start and end must be integers")
       ) ;unless
       (if (or (< start 0) (> start end) (> end (bytevector-length v)))
@@ -596,13 +617,13 @@
       (unless (bytevector? to)
         (error 'type-error "bytevector-copy!: 'to' must be a bytevector" to)
       ) ;unless
-      (unless (integer? at)
+      (unless (exact-integer? at)
         (error 'type-error "bytevector-copy!: 'at' must be an integer" at)
       ) ;unless
       (unless (bytevector? from)
         (error 'type-error "bytevector-copy!: 'from' must be a bytevector" from)
       ) ;unless
-      (unless (and (integer? start) (integer? end))
+      (unless (and (exact-integer? start) (exact-integer? end))
         (error 'type-error "bytevector-copy!: 'start' and 'end' must be integers")
       ) ;unless
       (if
@@ -1316,7 +1337,7 @@
       (unless (binary-port? port)
         (error 'type-error "read-bytevector!: expected a binary port" port)
       ) ;unless
-      (unless (and (integer? start) (integer? end))
+      (unless (and (exact-integer? start) (exact-integer? end))
         (error 'type-error "read-bytevector!: start and end must be integers")
       ) ;unless
       (if (or (< start 0) (< end start) (> end (bytevector-length bytevector)))
@@ -1343,7 +1364,7 @@
     ) ;define*
 
     (define* (read-bytevector k (port (current-input-port)))
-      (unless (and (integer? k) (>= k 0))
+      (unless (and (exact-integer? k) (>= k 0))
         (error 'type-error "read-bytevector: k must be a non-negative integer" k)
       ) ;unless
       (unless (and (input-port? port) (input-port-open? port))
@@ -1364,7 +1385,7 @@
     ) ;define*
 
     (define* (write-u8 byte (port (current-output-port)))
-      (unless (and (integer? byte) (exact? byte) (<= 0 byte 255))
+      (unless (and (exact-integer? byte) (<= 0 byte 255))
         (error 'type-error "write-u8: expected a byte (exact integer in 0..255)" byte)
       ) ;unless
       (unless (and (output-port? port) (output-port-open? port))
@@ -1408,7 +1429,7 @@
     ) ;define*
 
     (define* (read-string k (port (current-input-port)))
-      (unless (and (integer? k) (exact? k) (>= k 0))
+      (unless (and (exact-integer? k) (>= k 0))
         (error 'type-error "read-string: k must be a non-negative integer" k)
       ) ;unless
       (unless (and (input-port? port) (input-port-open? port))
@@ -1465,10 +1486,10 @@
         (unless (textual-port? port)
           (error 'type-error "write-string: expected a textual port" port)
         ) ;unless
-        (unless (and (integer? start) (exact? start) (<= 0 start))
+        (unless (and (exact-integer? start) (<= 0 start))
           (error 'type-error "write-string: start must be a non-negative integer" start)
         ) ;unless
-        (unless (and (integer? end) (exact? end) (<= start end (string-length string)))
+        (unless (and (exact-integer? end) (<= start end (string-length string)))
           (error 'out-of-range
             "write-string: invalid start or end index"
             (list start end)
@@ -1506,7 +1527,7 @@
       (unless (binary-port? port)
         (error 'type-error "write-bytevector: expected a binary port" port)
       ) ;unless
-      (unless (and (integer? start) (integer? end))
+      (unless (and (exact-integer? start) (exact-integer? end))
         (error 'type-error "write-bytevector: start and end must be integers")
       ) ;unless
       (if (or (< start 0) (< end start) (> end (bytevector-length bytevector)))
@@ -1548,7 +1569,7 @@
       (vector-copy v (start 0) (end (and (vector? v) (vector-length v))))
       (if (not (vector? v))
         (error 'type-error "vector-copy: parameter must be a vector")
-        (if (or (not (integer? start)) (not (integer? end)))
+        (if (or (not (exact-integer? start)) (not (exact-integer? end)))
           (error 'type-error "vector-copy: start and end must be integers")
           (if (or (< start 0) (> start end) (> end (vector-length v)))
             (error 'out-of-range "vector-copy")
@@ -1610,11 +1631,11 @@
         (error 'type-error "vector-fill!: first argument must be a vector" vec)
       ) ;unless
       (unless (null? rest)
-        (unless (integer? (car rest))
+        (unless (exact-integer? (car rest))
           (error 'type-error "vector-fill!: start must be an integer" (car rest))
         ) ;unless
         (unless (null? (cdr rest))
-          (unless (integer? (cadr rest))
+          (unless (exact-integer? (cadr rest))
             (error 'type-error "vector-fill!: end must be an integer" (cadr rest))
           ) ;unless
         ) ;unless
@@ -1631,11 +1652,11 @@
       ) ;vector-copy!
       (if (not (vector? to))
         (error 'type-error "vector-copy!: 'to' must be a vector")
-        (if (not (integer? at))
+        (if (not (exact-integer? at))
           (error 'type-error "vector-copy!: 'at' must be an integer")
           (if (not (vector? from))
             (error 'type-error "vector-copy!: 'from' must be a vector")
-            (if (or (not (integer? start)) (not (integer? end)))
+            (if (or (not (exact-integer? start)) (not (exact-integer? end)))
               (error 'type-error "vector-copy!: 'start' and 'end' must be integers")
               (if
                 (or (< at 0)
@@ -1679,11 +1700,11 @@
       ) ;string-copy!
       (if (not (string? to))
         (error 'type-error "string-copy!: 'to' must be a string")
-        (if (not (integer? at))
+        (if (not (exact-integer? at))
           (error 'type-error "string-copy!: 'at' must be an integer")
           (if (not (string? from))
             (error 'type-error "string-copy!: 'from' must be a string")
-            (if (or (not (integer? start)) (not (integer? end)))
+            (if (or (not (exact-integer? start)) (not (exact-integer? end)))
               (error 'type-error "string-copy!: 'start' and 'end' must be integers")
               (if
                 (or (< at 0)
@@ -1725,7 +1746,7 @@
         (if (not (vector? v))
           (error 'type-error "vector->string: first argument must be a vector")
           (let ((stop (or end (vector-length v))))
-            (if (or (not (integer? start)) (not (integer? stop)))
+            (if (or (not (exact-integer? start)) (not (exact-integer? stop)))
               (error 'type-error "vector->string: start and end must be integers")
               (if (or (< start 0) (> start stop) (> stop (vector-length v)))
                 (error 'out-of-range "vector->string: index out of range")
@@ -1760,7 +1781,7 @@
       (if (not (or (string? s) (vector? s) (list? s) (bytevector? s)))
         (error 'type-error "string->vector: first argument must be a sequence")
         (let ((stop (or end (length s))))
-          (if (or (not (integer? start)) (not (integer? stop)))
+          (if (or (not (exact-integer? start)) (not (exact-integer? stop)))
             (error 'type-error "string->vector: start and end must be integers")
             (if (or (< start 0) (> start stop) (> stop (length s)))
               (error 'out-of-range "string->vector: index out of range")
