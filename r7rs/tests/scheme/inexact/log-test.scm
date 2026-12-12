@@ -72,4 +72,108 @@
 (check-catch 'wrong-number-of-args (log))
 (check-catch 'wrong-number-of-args (log 12 4 5))
 
+;; 回归测试：https://github.com/MoganLab/goldfish/issues/1838
+;; 在 Windows/MSVC（HAVE_COMPLEX_NUMBERS=0）构建上，进入复数分支会让进程崩溃
+;; （访问违例 0xC0000005），guard / with-exception-handler 都拦不住。修复后这些
+;; 用例必须在所有平台上正常返回复数（与 POSIX 的 clog 路径数学等价），而不是崩溃。
+;; check-approx 的比较器对复数取差会报错，因此分别比较实部与虚部，容许末位误差。
+
+;; 单参数复数
+(check-approx (real-part (log 1.0+2.0i))
+  =>
+  0.8047189562170503
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+(check-approx (imag-part (log 1.0+2.0i))
+  =>
+  1.1071487177940904
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+(check-approx (real-part (log -1.0+0.0i)) => 0.0 :rel-tol 1e-12 :abs-tol 1e-12)
+(check-approx (imag-part (log -1.0+0.0i))
+  =>
+  3.141592653589793
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+(check-approx (log 1.0+0.0i) => 0.0 :rel-tol 1e-12 :abs-tol 1e-12)
+;; 两参数：真数为复数 / 负数 / 零（曾崩溃的用例）
+(check-approx (real-part (log 1.0+2.0i 10))
+  =>
+  0.3494850021680094
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+(check-approx (imag-part (log 1.0+2.0i 10))
+  =>
+  0.480828578784234
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+(check-approx (real-part (log -1 10)) => 0.0 :rel-tol 1e-12 :abs-tol 1e-12)
+(check-approx (imag-part (log -1 10))
+  =>
+  1.3643763538418412
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+;; (log 0 10) / (log 0.0 10)：真数为 0 时复数对数 log(0) 的虚部约定因平台/路径而异
+;; （POSIX 走 clog 除法会得到 -nan.0，Windows 走 s7i_divide_p_pp 得到 0.0），
+;; 且数学上本就未定义。这里只断言“不崩溃且实部为 -inf.0”，不锁定虚部。
+(check-approx (real-part (log 0 10)) => -inf.0 :rel-tol 1e-12 :abs-tol 1e-12)
+(check-approx (real-part (log 0.0 10)) => -inf.0 :rel-tol 1e-12 :abs-tol 1e-12)
+;; 两参数：底数为负 / 负浮点
+(check-approx (real-part (log 100 -2))
+  =>
+  0.3084099539185053
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+(check-approx (imag-part (log 100 -2))
+  =>
+  -1.3978249824829947
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+(check-approx (real-part (log 100 -2.0))
+  =>
+  0.3084099539185053
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+(check-approx (imag-part (log 100 -2.0))
+  =>
+  -1.3978249824829947
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+;; 两参数：底数为 2 且真数为复数（曾崩溃的底数-2 分支）
+(check-approx (real-part (log 1.0+2.0i 2))
+  =>
+  1.1609640474436813
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+(check-approx (imag-part (log 1.0+2.0i 2))
+  =>
+  1.5972779646881086
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+;; 底数为 2 且真数为零/负数（底数-2 分支的退化用例）。
+;; (log 0 2) 走标量乘法路径：clog(0)*LOG_2 = -inf+0i，实部 -inf.0、虚部 0.0 在所有
+;; 平台一致；
+;; (log -1 2) = clog(-1)*LOG_2 = 0+i*PI*LOG_2，数学上良定义且跨平台一致。
+(check-approx (real-part (log 0 2)) => -inf.0 :rel-tol 1e-12 :abs-tol 1e-12)
+(check-approx (imag-part (log 0 2)) => 0.0 :rel-tol 1e-12 :abs-tol 1e-12)
+(check-approx (real-part (log -1 2)) => 0.0 :rel-tol 1e-12 :abs-tol 1e-12)
+(check-approx (imag-part (log -1 2))
+  =>
+  4.532360141827193
+  :rel-tol 1e-12
+  :abs-tol 1e-12
+) ;check-approx
+
 (check-report)
