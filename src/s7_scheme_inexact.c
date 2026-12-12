@@ -1169,9 +1169,12 @@ s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
     {
       if (expt_is_zero(pw))
         {
-          if ((s7_is_integer(n)) && (s7_is_integer(pw)))       /* (expt 0 0) -> 1 */
+          /* R7RS 6.2.6: 0^0 is 1.  By exactness contagion the result is exact
+             only when both operands are exact, otherwise inexact 1.0.
+             https://github.com/MoganLab/goldfish/issues/1836 */
+          if (!(inexact_b_7p(sc, n)) && !(inexact_b_7p(sc, pw)))   /* (expt 0 0) -> 1 */
             return(s7_make_integer(sc, 1));
-          return(s7_make_real(sc, 0.0));                                   /* (expt 0.0 0) -> 0.0 */
+          return(s7_make_real(sc, 1.0));                                /* (expt 0.0 0) -> 1.0 */
         }
       if (s7_is_real(pw))
         {
