@@ -34117,11 +34117,9 @@ static s7_pointer g_apply(s7_scheme *sc, s7_pointer args)
   const s7_pointer func = car(args);
   if (!is_applicable(func))
     apply_error_nr(sc, func, cdr(args));
-  if (is_null(cdr(args)))
-    {
-      push_stack(sc, OP_APPLY, sc->nil, func);
-      return(sc->nil);
-    }
+  if (is_null(cdr(args)))            /* (apply proc) -- R7RS requires a trailing args list */
+    error_nr(sc, sc->wrong_number_of_args_symbol,
+             set_elist_3(sc, not_enough_arguments_string, func, set_ulist_1(sc, sc->apply_symbol, args)));
   if (is_safe_procedure(func))
     {
       s7_pointer arg, next_arg;
