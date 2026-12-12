@@ -530,6 +530,18 @@
       (if (inexact? q) (inexact (s7-denominator (exact q))) (s7-denominator q))
     ) ;define
 
+    (define s7-rationalize rationalize)
+
+    (define (rationalize x . rest)
+      (let ((r (apply s7-rationalize x rest)))
+        (if
+          (and (exact? x) (or (null? rest) (exact? (car rest))))
+          r
+          (inexact r)
+        ) ;if
+      ) ;let
+    ) ;define
+
     (define (rational? obj)
       (and (real? obj) (< obj +inf.0) (> obj -inf.0))
     ) ;define
