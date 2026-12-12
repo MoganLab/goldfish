@@ -446,6 +446,50 @@ static s7_pointer log_from_c_complex(s7_scheme *sc, s7_complex z)
   return make_complex_not_0i(sc, creal(z), cimag(z));
 }
 
+#if !HAVE_COMPLEX_NUMBERS
+/* Portable complex logarithm using only real libc functions, so that log can
+ * return complex results on builds without C99 complex support (e.g. MSVC,
+ * where HAVE_COMPLEX_NUMBERS is 0 and s7_complex degenerates to a plain
+ * double). log(z) = log|z| + i*arg(z) = log(hypot(re,im)) + i*atan2(im,re).
+ * This mirrors the existing expt complex-pow block below, which already uses
+ * hypot/atan2/log unconditionally. Without this, the clog() calls in g_log
+ * would resolve to the real-CRT clog() with a mismatched (double) argument on
+ * Windows and crash the process (access violation). https://github.com/MoganLab/goldfish/issues/1838 */
+static void log_complex_parts(s7_pointer x, s7_double *lr, s7_double *li)
+{
+  /* Compute log(z) = log|z| + i*arg(z) = log(hypot(re,im)) + i*atan2(im,re)
+   * using only real libc functions. This matches C99 clog(), including its
+   * argument convention for zero (arg(0) = +0), so that the Windows path
+   * produces the same values as the POSIX clog path; (log 0) as a
+   * single-argument call still uses the separate log(-x)+i*PI convention at
+   * the end of g_log, unchanged. */
+  s7_double re, im;
+  if (s7_is_complex(x))
+    {
+      re = s7_real_part(x);
+      im = s7_imag_part(x);
+    }
+  else
+    {
+      re = s7_real(x);
+      im = 0.0;
+    }
+  *lr = log(hypot(re, im));
+  *li = atan2(im, re);
+}
+
+/* log(x) as a full s7 value, using the C99 clog convention (log|z|+i*arg(z)),
+ * so that the two-argument (log x y) can delegate the complex division to
+ * s7i_divide_p_pp and reproduce the POSIX clog(x)/clog(y) path exactly,
+ * including its infinity handling. */
+static s7_pointer log_as_s7_value(s7_scheme *sc, s7_pointer x)
+{
+  s7_double lr, li;
+  log_complex_parts(x, &lr, &li);
+  return make_complex_not_0i(sc, lr, li);
+}
+#endif
+
 s7_pointer g_log(s7_scheme *sc, s7_pointer args)
 {
   #define H_log "(log z1 (z2 e)) returns log(z1) / log(z2) where z2 (the base) defaults to e: (log 8 2) = 3"
@@ -484,7 +528,15 @@ s7_pointer g_log(s7_scheme *sc, s7_pointer args)
             }
           if (log_is_positive_real(x))
             return s7_make_real(sc, log(s7_real(x)) * LOG_2);
+#if HAVE_COMPLEX_NUMBERS
           return log_from_c_complex(sc, clog(log_to_c_complex(x)) * LOG_2);
+#else
+          {
+            s7_double lr, li;
+            log_complex_parts(x, &lr, &li);
+            return make_complex_not_0i(sc, lr * LOG_2, li * LOG_2);
+          }
+#endif
         }
 
       /* R7RS 6.2.6: (log z1 z2) is an inexact library procedure, so even
@@ -519,11 +571,26 @@ s7_pointer g_log(s7_scheme *sc, s7_pointer args)
         return x;
       if ((s7_is_complex(y)) && ((is_NaN(s7_real_part(y))) || (is_NaN(s7_imag_part(y)))))
         return y;
+#if HAVE_COMPLEX_NUMBERS
       return log_from_c_complex(sc, clog(log_to_c_complex(x)) / clog(log_to_c_complex(y)));
+#else
+      /* Delegate the complex division to s7i_divide_p_pp so that the
+       * infinity/NaN handling matches (/ (log x) (log y)) exactly, including
+       * degenerate cases such as (log 0 10) where log(x) is -inf+PI*i. */
+      return s7i_divide_p_pp(sc, log_as_s7_value(sc, x), log_as_s7_value(sc, y));
+#endif
     }
 
   if (!s7_is_real(x))
+#if HAVE_COMPLEX_NUMBERS
     return log_from_c_complex(sc, clog(log_to_c_complex(x)));
+#else
+    {
+      s7_double lr, li;
+      log_complex_parts(x, &lr, &li);
+      return make_complex_not_0i(sc, lr, li);
+    }
+#endif
   if (log_is_positive_real(x))
     return s7_make_real(sc, log(s7_real(x)));
   return make_complex_not_0i(sc, log(-s7_real(x)), M_PI);
