@@ -35,4 +35,8 @@
 (check (apply string-append '("a" "b" "c")) => "abc")
 (check-catch 'syntax-error (apply 1 '(2 3)))
 
+;; 最后一个参数必须是列表，apply 自身至少需要 proc 与该列表两个参数。
+(check-catch 'wrong-number-of-args (apply +))
+(check-catch 'wrong-number-of-args (apply car))
+
 (check-report)
