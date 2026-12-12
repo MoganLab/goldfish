@@ -411,14 +411,6 @@ s7_double exp_d_d(s7_double x)
   #define LOG_2 1.4426950408889634073599246810018921L /* (/ (log 2.0)) */
 #endif
 
-#define LOG_RATIONALIZE_LIMIT 1.0e12
-#define LOG_RATIONALIZE_ERROR 1.0e-12
-
-static s7_double log_round(s7_double number)
-{
-  return ((number < 0.0) ? ceil(number - 0.5) : floor(number + 0.5));
-}
-
 static bool log_is_positive_real(s7_pointer x)
 {
   return (s7_is_real(x) && (s7_real(x) > 0.0));
@@ -483,7 +475,11 @@ s7_pointer g_log(s7_scheme *sc, s7_pointer args)
 #else
                   fx = log2((double)ix);
 #endif
-                  return(((ix & (ix - 1)) == 0) ? s7_make_integer(sc, (s7_int)log_round(fx)) : s7_make_real(sc, fx));
+                  /* R7RS 6.2.6: (log z1 z2) is an inexact library procedure, so the
+                     result must be inexact even when the argument is a power of 2.
+                     Previously this returned an exact integer via log_round.
+                     https://github.com/MoganLab/goldfish/issues/1837 */
+                  return s7_make_real(sc, fx);
                 }
             }
           if (log_is_positive_real(x))
@@ -491,8 +487,11 @@ s7_pointer g_log(s7_scheme *sc, s7_pointer args)
           return log_from_c_complex(sc, clog(log_to_c_complex(x)) * LOG_2);
         }
 
+      /* R7RS 6.2.6: (log z1 z2) is an inexact library procedure, so even
+         (log 1 1) must return an inexact 0.0 rather than an exact 0.
+         https://github.com/MoganLab/goldfish/issues/1837 */
       if ((s7_is_integer(x)) && (s7_integer(x) == 1) && (s7_is_integer(y)) && (s7_integer(y) == 1))
-        return s7_make_integer(sc, 0);
+        return s7_make_real(sc, 0.0);
 
       if (log_is_zero_number(y))
         {
@@ -508,20 +507,11 @@ s7_pointer g_log(s7_scheme *sc, s7_pointer args)
 
       if ((log_is_positive_real(x)) && (log_is_positive_real(y)))
         {
-          if ((s7_is_rational(x)) && (s7_is_rational(y)))
-            {
-              const s7_double result = log(s7_real(x)) / log(s7_real(y));
-              const s7_int ires = (s7_int)result;
-              if (result - ires == 0.0)
-                return s7_make_integer(sc, ires);
-              if (fabs(result) < LOG_RATIONALIZE_LIMIT)
-                {
-                  s7_pointer rat = s7_rationalize(sc, result, LOG_RATIONALIZE_ERROR);
-                  if (rat != s7_f(sc))
-                    return rat;
-                }
-              return s7_make_real(sc, result);
-            }
+          /* R7RS 6.2.6: (log z1 z2) is an inexact library procedure, so the
+             result must always be inexact. The previous integerize/rationalize
+             heuristics (s7_make_integer / s7_rationalize) turned exact-arg
+             results like (log 100 10) => 2 into exact values, which violates
+             the standard. https://github.com/MoganLab/goldfish/issues/1837 */
           return s7_make_real(sc, log(s7_real(x)) / log(s7_real(y)));
         }
 
@@ -1356,5 +1346,9 @@ s7_pointer g_int_log2(s7_scheme *sc, s7_pointer args)
 {
   s7_int ix = s7_integer(s7_car(args));
   s7_double fx = log2((double)ix);
-  return(((ix & (ix - 1)) == 0) ? s7_make_integer(sc, (s7_int)round(fx)) : s7_make_real(sc, fx));
+  /* R7RS 6.2.6: (log z1 z2) is an inexact library procedure, so the result
+     must be inexact even when ix is a power of 2. This chooser-selected
+     fast path (see log_chooser in s7.c) previously returned an exact integer.
+     https://github.com/MoganLab/goldfish/issues/1837 */
+  return s7_make_real(sc, fx);
 }
