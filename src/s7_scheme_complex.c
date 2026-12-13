@@ -7,6 +7,7 @@
  */
 
 #include "s7_scheme_complex.h"
+#include "s7_internal_helpers.h"
 #include <math.h>
 
 #ifndef M_PI
@@ -48,6 +49,9 @@ s7_pointer magnitude_p_p(s7_scheme *sc, s7_pointer x)
       return signbit(r) ? s7_make_real(sc, -r) : x;
     }
   
+  if (s7i_is_t_exact_complex(x))
+    return s7i_exact_complex_magnitude(sc, x);
+
   if (s7_is_complex(x))
     return s7_make_real(sc, my_hypot(s7_real_part(x), s7_imag_part(x)));
 
@@ -92,6 +96,12 @@ s7_pointer complex_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
   if ((s7_is_integer(y) && (s7_integer(y) == 0)) || (s7_is_real(y) && (s7_real(y) == 0.0)))
     return x;
 
+  /* R7RS 6.2.1: an exact complex needs exact parts, so keep the exactness when both are exact */
+  {
+    s7_pointer exact = s7i_make_exact_complex(sc, x, y);
+    if (exact) return exact;
+  }
+
   return make_complex_not_0i(sc, s7_number_to_real(sc, x), s7_number_to_real(sc, y));
 }
 
@@ -122,6 +132,12 @@ s7_pointer g_make_polar(s7_scheme *sc, s7_pointer args)
 
   s7_double m = s7_number_to_real(sc, mag);
   s7_double a = s7_number_to_real(sc, ang);
+
+  /* an exact magnitude with an exact zero angle stays exact: (make-polar 2 0) => 2 */
+  if ((s7_is_integer(ang) && (s7_integer(ang) == 0)) &&
+      ((s7_is_integer(mag)) || ((s7_is_rational(mag)) && (!s7_is_integer(mag)))))
+    return mag;
+
   return make_complex_not_0i(sc, m * cos(a), m * sin(a));
 }
 
@@ -151,6 +167,8 @@ s7_pointer real_part_p_p(s7_scheme *sc, s7_pointer x)
 {
   if (s7_is_integer(x) || s7_is_rational(x) || s7_is_real(x))
     return x;
+  if (s7i_is_t_exact_complex(x))
+    return s7i_exact_complex_real_part(sc, x);
   if (s7_is_complex(x))
     return s7_make_real(sc, s7_real_part(x));
   return s7_wrong_type_arg_error(sc, "real-part", 1, x, "a number");
@@ -162,6 +180,8 @@ s7_pointer imag_part_p_p(s7_scheme *sc, s7_pointer x)
     return s7_make_integer(sc, 0);
   if (s7_is_real(x))
     return s7_make_real(sc, 0.0);
+  if (s7i_is_t_exact_complex(x))
+    return s7i_exact_complex_imag_part(sc, x);
   if (s7_is_complex(x))
     return s7_make_real(sc, s7_imag_part(x));
   return s7_wrong_type_arg_error(sc, "imag-part", 1, x, "a number");

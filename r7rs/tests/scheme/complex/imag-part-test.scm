@@ -34,10 +34,11 @@
 (check-set-mode! 'report-failed)
 
 ;; Test imag-part with complex numbers
-(check (imag-part (make-rectangular 3 4)) => 4.0)
-(check (imag-part (make-rectangular -3 4)) => 4.0)
-(check (imag-part (make-rectangular 3 -4)) => -4.0)
-(check (imag-part (make-rectangular -3 -4)) => -4.0)
+;; R7RS 6.2.1: exact inputs yield an exact complex, so imag-part stays exact
+(check (imag-part (make-rectangular 3 4)) => 4)
+(check (imag-part (make-rectangular -3 4)) => 4)
+(check (imag-part (make-rectangular 3 -4)) => -4)
+(check (imag-part (make-rectangular -3 -4)) => -4)
 ;; Test imag-part with real numbers
 (check (imag-part 5) => 0)
 (check (imag-part -5) => 0)

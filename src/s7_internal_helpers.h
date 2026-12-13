@@ -551,4 +551,14 @@ int32_t s7i_T_STRING(void);
 
 void s7i_file_error_nr(s7_scheme *sc, const char *caller, const char *descr, const char *name);
 
+/* exact complex numbers (R7RS 6.2.1) -- bridges for the s7_scheme_*.c files */
+bool s7i_is_t_exact_complex(s7_pointer p);
+s7_pointer s7i_make_exact_complex(s7_scheme *sc, s7_pointer rl, s7_pointer im);
+s7_pointer s7i_exact_complex_real_part(s7_scheme *sc, s7_pointer z);
+s7_pointer s7i_exact_complex_imag_part(s7_scheme *sc, s7_pointer z);
+s7_pointer s7i_exact_complex_to_inexact(s7_scheme *sc, s7_pointer z);
+s7_pointer s7i_inexact_complex_to_exact(s7_scheme *sc, s7_pointer z);
+s7_pointer s7i_exact_complex_magnitude(s7_scheme *sc, s7_pointer z);
+s7_pointer s7i_expt_exact_complex(s7_scheme *sc, s7_pointer n, s7_pointer pw);
+
 #endif /* S7_INTERNAL_HELPERS_H */

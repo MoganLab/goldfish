@@ -33,8 +33,13 @@
 ;; Test make-rectangular
 (check (make-rectangular 3 0) => 3)
 (check (make-rectangular 2.5 0.0) => 2.5)
-(check (real-part (make-rectangular 3 4)) => 3.0)
-(check (imag-part (make-rectangular 3 4)) => 4.0)
+;; R7RS 6.2.1: exact parts produce an exact complex
+(check (real-part (make-rectangular 3 4)) => 3)
+(check (imag-part (make-rectangular 3 4)) => 4)
+(check (exact? (make-rectangular 3 4)) => #t)
+(check (exact? (make-rectangular 3.0 4)) => #f)
+(check (exact (make-rectangular 1.0 2.0)) => (make-rectangular 1 2))
+(check (inexact (make-rectangular 1 2)) => 1.0+2.0i)
 ;; Error handling
 (check-catch 'type-error (make-rectangular "x" 1))
 (check-catch 'type-error (make-rectangular 1 "x"))

@@ -579,6 +579,8 @@ bool exact_b_7p(s7_scheme *sc, s7_pointer x)
     return true;
   if (s7_is_rational(x) && !s7_is_integer(x))
     return true;
+  if (s7i_is_t_exact_complex(x))
+    return true;
   if (s7_is_real(x))
     return false;
   if (s7_is_complex(x))
@@ -606,6 +608,8 @@ bool inexact_b_7p(s7_scheme *sc, s7_pointer x)
   if (s7_is_integer(x))
     return false;
   if (s7_is_rational(x) && !s7_is_integer(x))
+    return false;
+  if (s7i_is_t_exact_complex(x))
     return false;
   if (s7_is_real(x))
     return true;
@@ -651,6 +655,9 @@ s7_pointer exact_to_inexact_p_p(s7_scheme *sc, s7_pointer x)
       return s7_make_real(sc, (s7_double)num / (s7_double)den);
     }
 
+  if (s7i_is_t_exact_complex(x))
+    return s7i_exact_complex_to_inexact(sc, x);
+
   if (s7_is_real(x) || s7_is_complex(x))
     return x; /* apparently (exact->inexact 1+i) is not an error */
 
@@ -673,6 +680,9 @@ s7_pointer inexact_to_exact_p_p(s7_scheme *sc, s7_pointer x)
   if (s7_is_integer(x) || (s7_is_rational(x) && !s7_is_integer(x)))
     return x;
 
+  if (s7i_is_t_exact_complex(x))
+    return x;
+
   if (s7_is_real(x))
     {
       s7_double val = s7_real(x);
@@ -693,7 +703,12 @@ s7_pointer inexact_to_exact_p_p(s7_scheme *sc, s7_pointer x)
     }
 
   if (s7_is_complex(x))
-    return s7_wrong_type_arg_error(sc, "inexact->exact", 1, x, "a real number");
+    {
+      /* an inexact complex becomes an exact complex (R7RS 6.2.1) */
+      s7_pointer exact = s7i_inexact_complex_to_exact(sc, x);
+      if (exact) return exact;
+      return s7_wrong_type_arg_error(sc, "inexact->exact", 1, x, "a complex number with finite parts");
+    }
 
   s7_wrong_type_arg_error(sc, "inexact->exact", 1, x, "a real number");
   return NULL;

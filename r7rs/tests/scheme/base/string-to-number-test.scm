@@ -85,12 +85,13 @@
 (check (string->number "1/10" 2) => 1/2)
 (check (string->number "11/100" 2) => 3/4)
 ;; 复数解析测试
-(check (string->number "1+2i") => 1.0+2.0i)
-(check (string->number "0+2i") => 0.0+2.0i)
-(check (string->number "-3+4i") => -3.0+4.0i)
+;; R7RS 6.2.1/7.1.1: exact complex literals keep their exactness
+(check (string->number "1+2i") => 1+2i)
+(check (string->number "0+2i") => 0+2i)
+(check (string->number "-3+4i") => -3+4i)
 (check (string->number "3.14-2.71i") => 3.14-2.71i)
-(check (string->number "0+1i") => 0.0+1.0i)
-(check (string->number "0+0i") => 0.0)
+(check (string->number "0+1i") => 0+1i)
+(check (string->number "0+0i") => 0)
 ;; R7RS：虚部为非精确零时结果是非实数复数，不再塔缩为实数
 (check (complex? (string->number "1.0+0.0i")) => #t)
 (check (real? (string->number "1.0+0.0i")) => #f)

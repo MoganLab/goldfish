@@ -47,6 +47,9 @@
 (check-catch 'wrong-number-of-args (exact 1 2))
 (check-catch 'type-error (exact 'a))
 (check-catch 'type-error (exact "hello"))
-(check-catch 'type-error (exact 1.0+2.0i))
+;; R7RS 6.2.1: an inexact complex with finite parts becomes an exact complex
+(check (exact 1.0+2.0i) => 1+2i)
+(check (exact 1.5+2.5i) => 3/2+5/2i)
+(check-catch 'type-error (exact +inf.0+2.0i))
 
 (check-report)
