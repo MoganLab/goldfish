@@ -1,20 +1,34 @@
 (define-library (liii check)
-  (export test check check-approx check-set-mode! check-catch check-report
-    check-failed? check-true check-false
+  (export test check check-nan check-approx check-set-mode! check-catch
+    check-report check-failed? check-true check-false
   ) ;export
   (import (scheme base)
+    (scheme inexact)
     (srfi srfi-78)
     (rename (srfi srfi-78) (check-report srfi-78-check-report))
   ) ;import
   (begin
 
-    (define-macro (check-true body)
-      `(check ,body => #t)
-    ) ;define-macro
+    (define (%nan? obj)
+      (and (number? obj) (nan? obj))
+    ) ;define
 
-    (define-macro (check-false body)
-      `(check ,body => #f)
-    ) ;define-macro
+    (define (%nan-equal? actual expected)
+      (cond ((and (%nan? actual) (%nan? expected)) #t)
+            ((or (%nan? actual) (%nan? expected)) #f)
+            (else (equal? actual expected))
+      ) ;cond
+    ) ;define
+
+    (define-syntax check-nan
+      (syntax-rules (=>)
+        ((check-nan expr => expected) (check expr (=> %nan-equal?) expected))
+      ) ;syntax-rules
+    ) ;define-syntax
+
+    (define-macro (check-true body) `(check ,body => #t))
+
+    (define-macro (check-false body) `(check ,body => #f))
 
     (define default-check-approx-rel-tol 1e-12)
     (define default-check-approx-abs-tol 1e-12)

@@ -17,6 +17,8 @@ gf doc liii/check "函数名"
 
 ### 一、基础断言
 - `test` - `check` 的简写别名，用于快速精确断言
+- `check` - 重导出 SRFI-78 的 `check`，用 `equal?` 断言；两边都是 NaN 时提示改用 `check-nan`
+- `check-nan` - 断言表达式求值结果，两边都是 NaN 时视为相等
 - `check-true` - 断言表达式求值结果为 `#t`
 - `check-false` - 断言表达式求值结果为 `#f`
 - `check-approx` - 断言两个数值在给定容差内近似相等
