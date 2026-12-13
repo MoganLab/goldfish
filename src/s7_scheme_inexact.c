@@ -117,14 +117,42 @@ s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer num)
 
   if (s7_is_complex(num))
     {
+      double a = s7_real_part(num);
+      double b = s7_imag_part(num);
 #if HAVE_COMPLEX_NUMBERS
-      double r = s7_real_part(num);
-      double i = s7_imag_part(num);
-      s7_complex z = r + i * _Complex_I;
+      s7_complex z = a + b * _Complex_I;
       s7_complex result = csqrt(z);
       return s7_make_complex(sc, creal(result), cimag(result));
 #else
-      return s7_out_of_range_error(sc, "sqrt", 1, num, "no complex numbers");
+      /* Portable complex square root using only real libc functions, so that
+       * sqrt can return complex results on builds without C99 complex support
+       * (e.g. MSVC, where HAVE_COMPLEX_NUMBERS is 0 and s7_complex degenerates
+       * to a plain double). This mirrors the existing expt complex-pow block
+       * which already uses hypot/atan2 unconditionally. The principal value
+       * sqrt(a+bi) = u + i*v is computed as:
+       *   |z| = hypot(a, b)
+       *   if a >= 0:  u = sqrt((|z|+a)/2),  v = b / (2*u)
+       *   if a <  0:  v = sgn(b)*sqrt((|z|-a)/2),  u = b / (2*v)
+       * The b/(2*u) (or b/(2*v)) form avoids catastrophic cancellation in
+       * (|z|-a) (or (|z|+a)) when |a| >> |b|. The real part u is always
+       * non-negative; when u is 0 (i.e. b == 0 and a <= 0) the imaginary part v
+       * is non-negative, matching R7RS 6.2.6 (sqrt -1) => +i and the POSIX
+       * csqrt() principal value.
+       * https://github.com/MoganLab/goldfish/issues/1843 */
+      double mag = hypot(a, b);
+      double u, v;
+      if (a >= 0.0)
+        {
+          u = sqrt((mag + a) * 0.5);
+          v = (u != 0.0) ? (b / (2.0 * u)) : 0.0;
+        }
+      else
+        {
+          v = sqrt((mag - a) * 0.5);
+          if (b < 0.0) v = -v;
+          u = (v != 0.0) ? (b / (2.0 * v)) : 0.0;
+        }
+      return make_complex_not_0i(sc, u, v);
 #endif
     }
 
