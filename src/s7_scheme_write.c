@@ -544,6 +544,7 @@ static void slashify_string_to_port(s7_scheme *sc, s7_pointer port, const char *
 	  case '\t':  port_write_character(port)(sc, 't', port);   break;
 	  case '\r':  port_write_character(port)(sc, 'r', port);   break;
           case '\n':  port_write_character(port)(sc, 'n', port);   break; /* added 17-Sep-25 for r7rs */
+	  case '\a':  port_write_character(port)(sc, 'a', port);   break; /* R7RS 7.1.1: alarm (U+0007) */
 	  case '\b':  port_write_character(port)(sc, 'b', port);   break;
 	  case '\f':  port_write_character(port)(sc, 'f', port);   break;
 	  case '\?':  port_write_character(port)(sc, '?', port);   break;

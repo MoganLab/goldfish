@@ -72866,6 +72866,7 @@ static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer port)
 	    case 't': sc->strbuf[i++] = '\t'; break;
 	    case 'r': sc->strbuf[i++] = '\r'; break;
 	    case '/': sc->strbuf[i++] = '/';  break;
+	    case 'a': sc->strbuf[i++] = (unsigned char)7;    break;  /* R7RS 7.1.1: \a -> alarm (U+0007) */
 	    case 'b': sc->strbuf[i++] = (unsigned char)8;    break;
 	    case 'f': sc->strbuf[i++] = (unsigned char)12;   break;
 
