@@ -237,4 +237,98 @@
 ) ;check
 (check (read (open-input-string "#\\alarm")) => (integer->char 7))
 
+;; R7RS 6.7 / 7.1.1 字符串转义 \x<hex 标量值>;：
+;; 反斜杠 x 后到分号为止的整串十六进制是一个 Unicode 标量值，
+;; 按字节字符串模型编码为 UTF-8 写入字符串（AGENTS.md 2.5）。
+;; 此前 reader 把十六进制按每两位切成字节，导致 \x03BB; 读成 (3 187)
+;; 而非 UTF-8 两字节 (206 187)。此处固化标量值语义与 UTF-8 编码。
+;; 源串在运行时按字符码拼接，避免源文件本身被 reader 误解析。
+
+(define (%src . codes)
+  (apply string (map integer->char codes))
+) ;define
+
+;; "\x41;" -> 1 个字节 65（ASCII 范围，UTF-8 单字节）
+(check
+  (map char->integer
+    (string->list (read (open-input-string (%src 34 92 120 52 49 59 34))))
+  ) ;map
+  =>
+  '(65)
+) ;check
+;; "\x41;bc" -> "Abc"（R7RS 6.7 示例）
+(check
+  (string->list (read (open-input-string (%src 34 92 120 52 49 59 98 99 34))))
+  =>
+  (string->list "Abc")
+) ;check
+;; "\x00000041;" -> "A"（前导零允许）
+(check
+  (map char->integer
+    (string->list (read (open-input-string (%src 34 92 120 48 48 48 48 48 48 52 49 59 34)))
+    ) ;string->list
+  ) ;map
+  =>
+  '(65)
+) ;check
+;; "\x03BB;"（U+03BB 希腊小写 λ）-> UTF-8 两字节 (206 187)
+(check
+  (map char->integer
+    (string->list (read (open-input-string (%src 34 92 120 48 51 66 66 59 34))))
+  ) ;map
+  =>
+  '(206 187)
+) ;check
+;; "\xFF;"（U+00FF）-> UTF-8 两字节 (195 191)，而非单字节 255
+(check
+  (map char->integer
+    (string->list (read (open-input-string (%src 34 92 120 70 70 59 34))))
+  ) ;map
+  =>
+  '(195 191)
+) ;check
+;; "\xA;"（U+000A）-> 单字节 10
+(check
+  (map char->integer
+    (string->list (read (open-input-string (%src 34 92 120 65 59 34))))
+  ) ;map
+  =>
+  '(10)
+) ;check
+;; "\x1F700;"（astral）-> UTF-8 四字节 (240 159 156 128)
+(check
+  (map char->integer
+    (string->list (read (open-input-string (%src 34 92 120 49 70 55 48 48 59 34))))
+  ) ;map
+  =>
+  '(240 159 156 128)
+) ;check
+;; "\x41bc;"（4 位十六进制）-> U+41BC 的 UTF-8 三字节 (228 134 188)
+(check
+  (map char->integer
+    (string->list (read (open-input-string (%src 34 92 120 52 49 98 99 59 34))))
+  ) ;map
+  =>
+  '(228 134 188)
+) ;check
+;; 与字符字面量 #\x03BB 语义一致：字符字面量按标量值得到码点 955，
+;; 字符串转义 \x03BB; 按同一标量值编码为 UTF-8 两字节 (206 187)。
+;; 两条路径此前不一致（字符字面量对、字符串转义错），此处固化一致性。
+(check (char->integer #\x03BB) => 955)
+
+;; 错误情形：\x; （空标量值）-> read-error
+(check-catch 'read-error (read (open-input-string (%src 34 92 120 59 34))))
+;; 错误情形：\x41bx; （标量值中混入非十六进制）-> read-error
+(check-catch 'read-error
+  (read (open-input-string (%src 34 92 120 52 49 98 120 59 34)))
+) ;check-catch
+;; 错误情形：\x110000; （超出 Unicode 上界）-> read-error
+(check-catch 'read-error
+  (read (open-input-string (%src 34 92 120 49 49 48 48 48 48 59 34)))
+) ;check-catch
+;; 错误情形：\xD800; （代理区码点）-> read-error
+(check-catch 'read-error
+  (read (open-input-string (%src 34 92 120 68 56 48 48 59 34)))
+) ;check-catch
+
 (check-report)
