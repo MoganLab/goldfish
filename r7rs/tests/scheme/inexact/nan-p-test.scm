@@ -32,9 +32,6 @@
 (check-set-mode! 'report-failed)
 
 (check (nan? +nan.0) => #t)
-(check (nan? +nan.0) => #t)
-(check (nan? +nan.0+5.0i) => #t)
-(check (nan? 5.0+nan.0i) => #t)
 (check (nan? +nan.0+5.0i) => #t)
 (check (nan? 5.0+nan.0i) => #t)
 (check (nan? +nan.0+0.4i) => #t)
@@ -50,7 +47,6 @@
 (check (nan? 1/2) => #f)
 (check (nan? 0.5+1.0i) => #f)
 (check (nan? 1.0+0.5i) => #f)
-(check (nan? 1.0+2.0i) => #f)
 ;; nan? 运算产生的 NaN 测试
 (check (nan? (* +nan.0 2.0)) => #t)
 (check (nan? (* 0.0 +nan.0)) => #t)

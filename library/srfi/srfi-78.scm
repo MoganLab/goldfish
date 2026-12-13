@@ -38,13 +38,46 @@
 ;; Follow the same License as the original one
 
 (define-library (srfi srfi-78)
-  (import (scheme base))
+  (import (scheme base) (scheme inexact))
   (export check check-set-mode! check-report check-reset! check-passed?
     check-failed?
   ) ;export
   (begin
 
     (define check:write display)
+
+    ;; NaN 判定：非数值一律视为非 NaN，不依赖 nan? 对非数值的宽容行为。
+    (define (check:nan? obj)
+      (and (number? obj) (nan? obj))
+    ) ;define
+
+    (define (check:display-nan-hint)
+      (display "; hint: actual 与 expected 都是 NaN，equal? 对 NaN 恒为 #f")
+      (newline)
+      (display ";       （R7RS 6.1 未指定 NaN 的相等行为，goldfish 按 IEEE 754 处理）"
+      ) ;display
+      (newline)
+      (display "; hint: 断言 NaN 值本身请改用 (liii check) 的 (check-nan expr => expected)，"
+      ) ;display
+      (newline)
+      (display ";       或断言谓词 (check (nan? expr) => #t)")
+      (newline)
+    ) ;define
+
+    ;; 比较语义不变：仍调用传入的比较器（默认 equal?）。
+    ;; 仅在默认 equal? 判不等、且两边都是 NaN 时输出提示，避免 actual 与 expected
+    ;; 打印出来一模一样却失败。
+    (define (check:compare equal actual expected)
+      (if (equal actual expected)
+        #t
+        (begin
+          (when (and (eq? equal equal?) (check:nan? actual) (check:nan? expected))
+            (check:display-nan-hint)
+          ) ;when
+          #f
+        ) ;begin
+      ) ;if
+    ) ;define
 
     (define check:mode #f)
 
@@ -161,7 +194,7 @@
          ((0) #f)
          ((1)
           (let ((actual-result (thunk)))
-            (if (equal actual-result expected-result)
+            (if (check:compare equal actual-result expected-result)
               (check:add-correct!)
               (let ((call-stack (check:get-stacktrace-safely)))
                 (check:add-failed! expression
@@ -177,7 +210,7 @@
          ) ;
          ((10)
           (let ((actual-result (thunk)))
-            (if (equal actual-result expected-result)
+            (if (check:compare equal actual-result expected-result)
               (check:add-correct!)
               (let ((call-stack (check:get-stacktrace-safely)))
                 (begin
@@ -201,7 +234,7 @@
           (check:report-expression expression)
           (let ((actual-result (thunk)))
             (check:report-actual-result actual-result)
-            (if (equal actual-result expected-result)
+            (if (check:compare equal actual-result expected-result)
               (begin
                 (check:report-correct 1)
                 (check:add-correct!)
