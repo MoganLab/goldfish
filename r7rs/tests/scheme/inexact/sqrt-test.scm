@@ -56,7 +56,7 @@
 ;;
 ;; sqrt 基本测试
 
-(import (liii check) (scheme inexact))
+(import (liii check) (scheme inexact) (scheme complex))
 (check-set-mode! 'report-failed)
 
 (check (sqrt 9) => 3)
@@ -73,6 +73,43 @@
 (check (sqrt -4.0) => 0.0+2.0i)
 (check (sqrt -4) => 0.0+2.0i)
 (check (sqrt -2.25) => 0.0+1.5i)
+;; sqrt 复数测试（R7RS 6.2.6：返回主值，实部非负，实部为 0 时虚部非负）
+;; https://github.com/MoganLab/goldfish/issues/1843
+(check (sqrt 3+4i) => 2.0+1.0i)
+(check (sqrt (make-rectangular 3 4)) => 2.0+1.0i)
+;; sqrt(i) = (1+i)/sqrt(2)，两个分量均为 1/sqrt(2)，用容差比较避免末位差异
+(check
+  (let ((w (sqrt 0.0+1.0i)) (s (/ 1.0 (sqrt 2.0))))
+    (and
+      (< (abs (- (real-part w) s)) 1e-14)
+      (< (abs (- (imag-part w) s)) 1e-14)
+    ) ;and
+  ) ;let
+  =>
+  #t
+) ;check
+;; 真复数路径与负实数路径结果应一致：都是 0.0+1.0i
+;; make-rectangular 虚部为精确 0 会堨缩成实数，故用非精确 0.0 构造零虚部复数
+(check (sqrt -1.0+0.0i) => 0.0+1.0i)
+(check (sqrt (make-rectangular -1.0 0.0)) => 0.0+1.0i)
+(check (sqrt (make-rectangular 0.0 0.0)) => 0.0)
+;; 主值平方应等于原复数（容差比较，避免浮点误差）
+(check
+  (let* ((z (make-rectangular 3.0 4.0))
+         (w (sqrt z))
+         (u (real-part w))
+         (v (imag-part w))
+         (re2 (- (* u u) (* v v)))
+         (im2 (* 2.0 u v))
+        ) ;
+    (and
+      (< (abs (- re2 (real-part z))) 1e-9)
+      (< (abs (- im2 (imag-part z))) 1e-9)
+    ) ;and
+  ) ;let*
+  =>
+  #t
+) ;check
 ;; sqrt 边界测试
 (check (sqrt 0) => 0)
 (check (sqrt 0.0) => 0.0)
