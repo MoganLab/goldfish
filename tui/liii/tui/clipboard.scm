@@ -34,7 +34,7 @@
   (begin
 
     (define (osc52-sequence text)
-      (string-append "\x1b;]52;c;" (string-base64-encode text) "\x07;")
+      (string-append "\x1b;]52;c;" (string-base64-encode text) "\a")
     ) ;define
 
     (define osc52-copy-sequence osc52-sequence)
