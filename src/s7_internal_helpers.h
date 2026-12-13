@@ -31,6 +31,14 @@
   #endif
 #endif
 
+/* Overflow-checked s7_int helpers for exact complex arithmetic (R7RS 6.2.1).
+ * Unlike add_overflow/multiply_overflow in s7.c (static fallbacks there), these are
+ * exported so s7i_exact_complex_magnitude etc. link on builds without builtin
+ * overflow checks (MSVC, HAVE_OVERFLOW_CHECKS=0).  Defined in s7.c.
+ */
+bool s7i_xc_add_checked(s7_int a, s7_int b, s7_int *c);
+bool s7i_xc_mul_checked(s7_int a, s7_int b, s7_int *c);
+
 /* forward declarations for internal types used in bridge functions */
 typedef struct block_t block_t;
 

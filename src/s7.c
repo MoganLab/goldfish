@@ -11313,6 +11313,13 @@ s7_pointer make_ratio_with_div_check(s7_scheme *sc, s7_pointer caller, s7_int a,
 typedef struct {s7_int num, den;} s7_rat;         /* den > 0, gcd(|num|, den) == 1 */
 typedef struct {s7_rat rl, im;} s7_exact_cx;
 
+/* Overflow-checked s7_int arithmetic, exported via s7_internal_helpers.h for the exact complex
+ * bridges in the s7_scheme_*.c files.  add_overflow/multiply_overflow above are macros on
+ * gcc/clang but static functions on MSVC, so they can't be referenced across translation units.
+ */
+bool s7i_xc_add_checked(s7_int a, s7_int b, s7_int *c) {return(add_overflow(a, b, c));}
+bool s7i_xc_mul_checked(s7_int a, s7_int b, s7_int *c) {return(multiply_overflow(a, b, c));}
+
 enum {XC_OP_ADD, XC_OP_SUB, XC_OP_MUL, XC_OP_DIV};
 
 static s7_uint xc_abs_u(s7_int x) {return((x < 0) ? (s7_uint)(0 - (s7_uint)x) : (s7_uint)x);}
@@ -81140,17 +81147,17 @@ static bool xc_perfect_sqrt(s7_int n, s7_int *out)      /* n >= 0 */
   if (n == 0) {*out = 0; return(true);}
   r = (s7_int)sqrt((s7_double)n);
   if (r < 0) return(false);
-  if (multiply_overflow(r, r, &sq)) return(false);
+  if (s7i_xc_mul_checked(r, r, &sq)) return(false);
   while (sq > n)
     {
       r--;
       if (r < 0) return(false);
-      if (multiply_overflow(r, r, &sq)) return(false);
+      if (s7i_xc_mul_checked(r, r, &sq)) return(false);
     }
   while (true)
     {
       r1 = r + 1;
-      if (multiply_overflow(r1, r1, &sq1)) break;
+      if (s7i_xc_mul_checked(r1, r1, &sq1)) break;
       if (sq1 > n) break;
       r = r1;
       sq = sq1;
