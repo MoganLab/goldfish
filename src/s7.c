@@ -11313,12 +11313,40 @@ s7_pointer make_ratio_with_div_check(s7_scheme *sc, s7_pointer caller, s7_int a,
 typedef struct {s7_int num, den;} s7_rat;         /* den > 0, gcd(|num|, den) == 1 */
 typedef struct {s7_rat rl, im;} s7_exact_cx;
 
-/* Overflow-checked s7_int arithmetic, exported via s7_internal_helpers.h for the exact complex
- * bridges in the s7_scheme_*.c files.  add_overflow/multiply_overflow above are macros on
- * gcc/clang but static functions on MSVC, so they can't be referenced across translation units.
+/* Portable overflow-checked s7_int arithmetic, exported via s7_internal_helpers.h for the exact
+ * complex bridges in the s7_scheme_*.c files.  These are intentionally self-contained: the
+ * add_overflow/multiply_overflow macros above are gcc/clang builtins, and on MSVC (where xmake
+ * defines HAVE_OVERFLOW_CHECKS=0) those names are not defined at all, so referencing them here
+ * would be an unresolved external (LNK2019).  The unsigned-arithmetic add check and the
+ * CERT INT32-C style multiply check below need no compiler builtins and work on every platform.
  */
-bool s7i_xc_add_checked(s7_int a, s7_int b, s7_int *c) {return(add_overflow(a, b, c));}
-bool s7i_xc_mul_checked(s7_int a, s7_int b, s7_int *c) {return(multiply_overflow(a, b, c));}
+bool s7i_xc_add_checked(s7_int a, s7_int b, s7_int *c)
+{
+  s7_uint ua = (s7_uint)a, ub = (s7_uint)b;
+  s7_uint us = ua + ub;
+  *c = (s7_int)us;
+  /* overflow iff both operands share a sign that the wrapped result does not */
+  return((((~(ua ^ ub)) & (ua ^ us)) >> 63) != 0);
+}
+
+bool s7i_xc_mul_checked(s7_int a, s7_int b, s7_int *c)
+{
+  s7_uint ua = (s7_uint)a, ub = (s7_uint)b;
+  s7_uint up = ua * ub;
+  *c = (s7_int)up;
+  if ((a == 0) || (b == 0)) return(false);
+  if (a > 0)
+    {
+      if (b > 0) {if (a > S7_INT64_MAX / b) return(true);}        /* a>0, b>0 */
+      else       {if (b < S7_INT64_MIN / a) return(true);}        /* a>0, b<=0 */
+    }
+  else
+    {
+      if (b > 0) {if (a < S7_INT64_MIN / b) return(true);}        /* a<=0, b>0 */
+      else       {if (b < S7_INT64_MAX / a) return(true);}        /* a<=0, b<=0 (a!=0 here) */
+    }
+  return(false);
+}
 
 enum {XC_OP_ADD, XC_OP_SUB, XC_OP_MUL, XC_OP_DIV};
 
@@ -11354,10 +11382,10 @@ static bool xc_rat_add(s7_rat a, s7_rat b, s7_rat *out)
   s7_uint g = xc_gcd((s7_uint)a.den, (s7_uint)b.den);
   s7_int d1 = a.den / (s7_int)g, d2 = b.den / (s7_int)g;
   s7_int n1, n2, num, den;
-  if (multiply_overflow(a.num, d2, &n1)) return(false);
-  if (multiply_overflow(b.num, d1, &n2)) return(false);
-  if (add_overflow(n1, n2, &num)) return(false);
-  if (multiply_overflow(d1, b.den, &den)) return(false);
+  if (s7i_xc_mul_checked(a.num, d2, &n1)) return(false);
+  if (s7i_xc_mul_checked(b.num, d1, &n2)) return(false);
+  if (s7i_xc_add_checked(n1, n2, &num)) return(false);
+  if (s7i_xc_mul_checked(d1, b.den, &den)) return(false);
   return(xc_rat_normalize(num, den, out));
 }
 
@@ -11387,8 +11415,8 @@ static bool xc_rat_mul(s7_rat a, s7_rat b, s7_rat *out)
   d1 = a.den / (s7_int)g2;
   n2 = b.num / (s7_int)g2;
   d2 = b.den / (s7_int)g1;
-  if (multiply_overflow(n1, n2, &num)) return(false);
-  if (multiply_overflow(d1, d2, &den)) return(false);
+  if (s7i_xc_mul_checked(n1, n2, &num)) return(false);
+  if (s7i_xc_mul_checked(d1, d2, &den)) return(false);
   return(xc_rat_normalize(num, den, out));
 }
 
