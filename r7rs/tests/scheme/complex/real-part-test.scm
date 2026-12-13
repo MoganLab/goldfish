@@ -34,10 +34,11 @@
 (check-set-mode! 'report-failed)
 
 ;; Test real-part with complex numbers
-(check (real-part (make-rectangular 3 4)) => 3.0)
-(check (real-part (make-rectangular -3 4)) => -3.0)
-(check (real-part (make-rectangular 3 -4)) => 3.0)
-(check (real-part (make-rectangular -3 -4)) => -3.0)
+;; R7RS 6.2.1: exact inputs yield an exact complex, so real-part stays exact
+(check (real-part (make-rectangular 3 4)) => 3)
+(check (real-part (make-rectangular -3 4)) => -3)
+(check (real-part (make-rectangular 3 -4)) => 3)
+(check (real-part (make-rectangular -3 -4)) => -3)
 ;; Test real-part with real numbers
 (check (real-part 5) => 5)
 (check (real-part -5) => -5)

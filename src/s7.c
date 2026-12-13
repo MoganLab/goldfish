@@ -506,7 +506,7 @@ typedef uint64_t s7_uint;
 /* types */
 enum {T_FREE = 0,
       T_PAIR, T_NIL, T_UNUSED, T_UNDEFINED, T_UNSPECIFIED, T_EOF, T_BOOLEAN, T_CHARACTER, T_SYNTAX, T_SYMBOL,
-      T_INTEGER, T_RATIO, T_REAL, T_COMPLEX, T_BIG_INTEGER, T_BIG_RATIO, T_BIG_REAL, T_BIG_COMPLEX,
+      T_INTEGER, T_RATIO, T_REAL, T_COMPLEX, T_EXACT_COMPLEX, T_BIG_INTEGER, T_BIG_RATIO, T_BIG_REAL, T_BIG_COMPLEX,
       T_STRING, T_C_OBJECT, T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR,
       T_CATCH, T_DYNAMIC_WIND, T_HASH_TABLE, T_LET, T_ITERATOR,
       T_STACK, T_COUNTER, T_SLOT, T_C_POINTER, T_OUTPUT_PORT, T_INPUT_PORT, T_RANDOM_STATE, T_CONTINUATION, T_GOTO,
@@ -517,7 +517,7 @@ enum {T_FREE = 0,
 
 static const char *s7_type_names[] =
   {"free", "pair", "nil", "unused", "undefined", "unspecified", "eof_object", "boolean", "character", "syntax", "symbol",
-   "integer", "ratio", "real", "complex", "big_integer", "big_ratio", "big_real", "big_complex",
+   "integer", "ratio", "real", "complex", "exact_complex", "big_integer", "big_ratio", "big_real", "big_complex",
    "string", "c_object", "vector", "int_vector", "float_vector", "byte_vector", "complex_vector",
    "catch", "dynamic_wind", "hash_table", "let", "iterator",
    "stack", "counter", "slot", "c_pointer", "output_port", "input_port", "random_state", "continuation", "goto",
@@ -849,6 +849,13 @@ typedef struct s7_cell {
 	  s7_double im;
 	} complex_value;
       } cz;
+
+      struct {                  /* exact complex numbers (R7RS 6.2.1): rl = rl_num/rl_den, im = im_num/im_den */
+	s7_int rl_num;
+	s7_int rl_den;
+	s7_int im_num;
+	s7_int im_den;
+      } exact_complex_value;
 
 
     } number;
@@ -1872,8 +1879,8 @@ void init_types(void)
 #endif
     }
   {
-    const int32_t nums[4] = {T_INTEGER, T_RATIO, T_REAL, T_COMPLEX};
-    for (int32_t i = 0; i < 4; i++) t_number_p[nums[i]] = true;
+    const int32_t nums[5] = {T_INTEGER, T_RATIO, T_REAL, T_COMPLEX, T_EXACT_COMPLEX};
+    for (int32_t i = 0; i < 5; i++) t_number_p[nums[i]] = true;
   }
 
   t_rational_p[T_INTEGER] = true;
@@ -2145,6 +2152,11 @@ void init_types(void)
 #define is_t_ratio(p)                  (type(p) == T_RATIO)
 #define is_t_real(p)                   (type(p) == T_REAL)
 #define is_t_complex(p)                (type(p) == T_COMPLEX)
+#define is_t_exact_complex(p)          (type(p) == T_EXACT_COMPLEX)
+#define exact_complex_rl_num(p)        (p)->object.number.exact_complex_value.rl_num
+#define exact_complex_rl_den(p)        (p)->object.number.exact_complex_value.rl_den
+#define exact_complex_im_num(p)        (p)->object.number.exact_complex_value.im_num
+#define exact_complex_im_den(p)        (p)->object.number.exact_complex_value.im_den
 
 #define is_boolean(p)                  (type(p) == T_BOOLEAN)
 
@@ -5082,7 +5094,7 @@ static s7_pointer check_ref_fnc(s7_pointer p, const char *func, int32_t line)
 static s7_pointer check_ref_num(s7_pointer p, const char *func, int32_t line)
 {
   uint8_t typ = type_unchecked(p);
-  if ((typ < T_INTEGER) || (typ > T_COMPLEX))
+  if ((typ < T_INTEGER) || (typ > T_EXACT_COMPLEX))
     complain(cur_sc, "%s%s[%d]: not a number, but %s (%s)%s\n", p, func, line, typ);
   return(p);
 }
@@ -5925,6 +5937,7 @@ static const char *type_name_from_type(int32_t typ, article_t article)
     case T_CLOSURE:         return((not_articled) ? "function"          : "a function");
     case T_CLOSURE_STAR:    return((not_articled) ? "function*"         : "a function*");
     case T_COMPLEX:         return((not_articled) ? "complex-number"    : "a complex number");
+    case T_EXACT_COMPLEX:   return((not_articled) ? "exact-complex-number" : "an exact complex number");
     case T_COMPLEX_VECTOR:  return((not_articled) ? "complex-vector"    : "a complex-vector");
     case T_CONTINUATION:    return((not_articled) ? "continuation"      : "a continuation");
     case T_COUNTER:         return((not_articled) ? "internal-counter"  : "an internal counter");
@@ -7383,6 +7396,7 @@ static void init_mark_functions(void)
   mark_function[T_CLOSURE]             = mark_closure;
   mark_function[T_CLOSURE_STAR]        = mark_closure;
   mark_function[T_COMPLEX]             = just_mark;
+  mark_function[T_EXACT_COMPLEX]       = just_mark;
   mark_function[T_COMPLEX_VECTOR]      = mark_int_or_float_vector;
   mark_function[T_CONTINUATION]        = mark_continuation;
   mark_function[T_COUNTER]             = mark_counter;
@@ -11284,6 +11298,310 @@ s7_pointer make_ratio_with_div_check(s7_scheme *sc, s7_pointer caller, s7_int a,
 }
 
 
+/* -------------------------------- exact complex numbers -------------------------------- */
+/* R7RS 6.2.1: an exact complex number has exact real and imaginary parts.  Both parts are stored
+ * inline as exact rationals (num/den with den > 0 and gcd(|num|, den) == 1), so an exact complex
+ * needs no gc-visible sub-objects.  An exact complex always has a non-zero imaginary part: when the
+ * imaginary part is an exact zero the result collapses to an exact real, exactly as make-rectangular
+ * already does for (make-rectangular 3 0).
+ *
+ * If an intermediate computation overflows s7_int we fall back to the inexact (double) result, which
+ * R7RS 6.2.1 explicitly allows ("silently represent it by an inexact number").  In bignum mode the
+ * Scheme-level (liii bignum) reader hook still takes precedence, so nothing changes there.
+ */
+
+typedef struct {s7_int num, den;} s7_rat;         /* den > 0, gcd(|num|, den) == 1 */
+typedef struct {s7_rat rl, im;} s7_exact_cx;
+
+/* Portable overflow-checked s7_int arithmetic, exported via s7_internal_helpers.h for the exact
+ * complex bridges in the s7_scheme_*.c files.  These are intentionally self-contained: the
+ * add_overflow/multiply_overflow macros above are gcc/clang builtins, and on MSVC (where xmake
+ * defines HAVE_OVERFLOW_CHECKS=0) those names are not defined at all, so referencing them here
+ * would be an unresolved external (LNK2019).  The unsigned-arithmetic add check and the
+ * CERT INT32-C style multiply check below need no compiler builtins and work on every platform.
+ */
+bool s7i_xc_add_checked(s7_int a, s7_int b, s7_int *c)
+{
+  s7_uint ua = (s7_uint)a, ub = (s7_uint)b;
+  s7_uint us = ua + ub;
+  *c = (s7_int)us;
+  /* overflow iff both operands share a sign that the wrapped result does not */
+  return((((~(ua ^ ub)) & (ua ^ us)) >> 63) != 0);
+}
+
+bool s7i_xc_mul_checked(s7_int a, s7_int b, s7_int *c)
+{
+  s7_uint ua = (s7_uint)a, ub = (s7_uint)b;
+  s7_uint up = ua * ub;
+  *c = (s7_int)up;
+  if ((a == 0) || (b == 0)) return(false);
+  if (a > 0)
+    {
+      if (b > 0) {if (a > S7_INT64_MAX / b) return(true);}        /* a>0, b>0 */
+      else       {if (b < S7_INT64_MIN / a) return(true);}        /* a>0, b<=0 */
+    }
+  else
+    {
+      if (b > 0) {if (a < S7_INT64_MIN / b) return(true);}        /* a<=0, b>0 */
+      else       {if (b < S7_INT64_MAX / a) return(true);}        /* a<=0, b<=0 (a!=0 here) */
+    }
+  return(false);
+}
+
+enum {XC_OP_ADD, XC_OP_SUB, XC_OP_MUL, XC_OP_DIV};
+
+static s7_uint xc_abs_u(s7_int x) {return((x < 0) ? (s7_uint)(0 - (s7_uint)x) : (s7_uint)x);}
+
+static s7_uint xc_gcd(s7_uint a, s7_uint b)
+{
+  while (b != 0)
+    {
+      s7_uint t = a % b;
+      a = b;
+      b = t;
+    }
+  return(a);
+}
+
+/* normalize num/den; false if den is 0 or a negation would overflow */
+static bool xc_rat_normalize(s7_int num, s7_int den, s7_rat *out)
+{
+  s7_uint g;
+  if (den == 0) return(false);
+  if ((num == S7_INT64_MIN) || (den == S7_INT64_MIN)) return(false);
+  if (den < 0) {num = -num; den = -den;}
+  if (num == 0) {out->num = 0; out->den = 1; return(true);}
+  g = xc_gcd(xc_abs_u(num), (s7_uint)den);
+  out->num = num / (s7_int)g;
+  out->den = den / (s7_int)g;
+  return(true);
+}
+
+static bool xc_rat_add(s7_rat a, s7_rat b, s7_rat *out)
+{
+  s7_uint g = xc_gcd((s7_uint)a.den, (s7_uint)b.den);
+  s7_int d1 = a.den / (s7_int)g, d2 = b.den / (s7_int)g;
+  s7_int n1, n2, num, den;
+  if (s7i_xc_mul_checked(a.num, d2, &n1)) return(false);
+  if (s7i_xc_mul_checked(b.num, d1, &n2)) return(false);
+  if (s7i_xc_add_checked(n1, n2, &num)) return(false);
+  if (s7i_xc_mul_checked(d1, b.den, &den)) return(false);
+  return(xc_rat_normalize(num, den, out));
+}
+
+static bool xc_rat_neg(s7_rat a, s7_rat *out)
+{
+  if (a.num == S7_INT64_MIN) return(false);
+  out->num = -a.num;
+  out->den = a.den;
+  return(true);
+}
+
+static bool xc_rat_sub(s7_rat a, s7_rat b, s7_rat *out)
+{
+  s7_rat nb;
+  if (!xc_rat_neg(b, &nb)) return(false);
+  return(xc_rat_add(a, nb, out));
+}
+
+static bool xc_rat_mul(s7_rat a, s7_rat b, s7_rat *out)
+{
+  s7_uint g1, g2;
+  s7_int n1, n2, d1, d2, num, den;
+  if ((a.num == 0) || (b.num == 0)) {out->num = 0; out->den = 1; return(true);}
+  g1 = xc_gcd(xc_abs_u(a.num), (s7_uint)b.den);
+  g2 = xc_gcd(xc_abs_u(b.num), (s7_uint)a.den);
+  n1 = a.num / (s7_int)g1;
+  d1 = a.den / (s7_int)g2;
+  n2 = b.num / (s7_int)g2;
+  d2 = b.den / (s7_int)g1;
+  if (s7i_xc_mul_checked(n1, n2, &num)) return(false);
+  if (s7i_xc_mul_checked(d1, d2, &den)) return(false);
+  return(xc_rat_normalize(num, den, out));
+}
+
+static bool xc_rat_div(s7_rat a, s7_rat b, s7_rat *out)      /* b must be non-zero */
+{
+  s7_rat inv;
+  if ((b.num == 0) || (b.num == S7_INT64_MIN)) return(false);
+  inv.num = b.den;
+  inv.den = (b.num < 0) ? -b.num : b.num;
+  return(xc_rat_mul(a, inv, out));
+}
+
+static bool xc_is_exact(s7_pointer x)
+{
+  return(is_t_integer(x) || is_t_ratio(x) || is_t_exact_complex(x));
+}
+
+static bool xc_involved(s7_pointer x, s7_pointer y)
+{
+  return(is_t_exact_complex(x) || is_t_exact_complex(y));
+}
+
+/* x must be exact (integer, ratio or exact complex) */
+static void xc_parts(s7_pointer x, s7_exact_cx *out)
+{
+  if (is_t_exact_complex(x))
+    {
+      out->rl.num = exact_complex_rl_num(x);
+      out->rl.den = exact_complex_rl_den(x);
+      out->im.num = exact_complex_im_num(x);
+      out->im.den = exact_complex_im_den(x);
+    }
+  else
+    {
+      out->rl.num = is_t_integer(x) ? integer(x) : numerator(x);
+      out->rl.den = is_t_integer(x) ? 1 : denominator(x);
+      out->im.num = 0;
+      out->im.den = 1;
+    }
+}
+
+/* r must be normalized */
+static s7_pointer xc_make_rat(s7_scheme *sc, s7_rat r)
+{
+  s7_pointer x;
+  if (r.den == 1) return(make_integer(sc, r.num));
+  new_cell(sc, x, T_RATIO);
+  set_numerator(x, r.num);
+  set_denominator(x, r.den);
+  return(x);
+}
+
+/* rl and im must be normalized; an exact zero imaginary part collapses to an exact real */
+static s7_pointer xc_make(s7_scheme *sc, s7_rat rl, s7_rat im)
+{
+  s7_pointer x;
+  if (im.num == 0) return(xc_make_rat(sc, rl));
+  new_cell(sc, x, T_EXACT_COMPLEX);
+  exact_complex_rl_num(x) = rl.num;
+  exact_complex_rl_den(x) = rl.den;
+  exact_complex_im_num(x) = im.num;
+  exact_complex_im_den(x) = im.den;
+  return(x);
+}
+
+/* rl and im are exact reals (integer or ratio); NULL if either is not exact, or on overflow */
+static s7_pointer xc_make_from_numbers(s7_scheme *sc, s7_pointer rl, s7_pointer im)
+{
+  s7_rat r, i;
+  if (((!is_t_integer(rl)) && (!is_t_ratio(rl))) ||
+      ((!is_t_integer(im)) && (!is_t_ratio(im)))) return(NULL);
+  if (!xc_rat_normalize(is_t_integer(rl) ? integer(rl) : numerator(rl),
+			is_t_integer(rl) ? 1 : denominator(rl), &r)) return(NULL);
+  if (!xc_rat_normalize(is_t_integer(im) ? integer(im) : numerator(im),
+			is_t_integer(im) ? 1 : denominator(im), &i)) return(NULL);
+  return(xc_make(sc, r, i));
+}
+
+/* x is an exact complex */
+static s7_pointer xc_to_inexact(s7_scheme *sc, s7_pointer x)
+{
+  s7_double rl = (s7_double)exact_complex_rl_num(x) / (s7_double)exact_complex_rl_den(x);
+  s7_double im = (s7_double)exact_complex_im_num(x) / (s7_double)exact_complex_im_den(x);
+  return(make_complex(sc, rl, im));
+}
+
+static s7_pointer xc_operand_to_inexact(s7_scheme *sc, s7_pointer x)
+{
+  return(is_t_exact_complex(x) ? xc_to_inexact(sc, x) : x);
+}
+
+static bool xc_parts_equal(s7_pointer x, s7_pointer y)   /* both exact complex */
+{
+  return((exact_complex_rl_num(x) == exact_complex_rl_num(y)) &&
+	 (exact_complex_rl_den(x) == exact_complex_rl_den(y)) &&
+	 (exact_complex_im_num(x) == exact_complex_im_num(y)) &&
+	 (exact_complex_im_den(x) == exact_complex_im_den(y)));
+}
+
+/* parse the two parts of an exact complex literal (see make_atom).
+ * rl_str/im_str are the (sign-less for im) magnitude strings, rl_slash/im_slash point just after
+ * a '/' if the part is a ratio.  NULL if anything overflows or is not an exact rational -- the
+ * caller then falls back to the inexact (double) reading. */
+static s7_pointer xc_read_parts(s7_scheme *sc, const char *rl_str, const char *rl_slash,
+				const char *im_str, const char *im_slash, int32_t radix, int32_t im_sign)
+{
+  s7_rat rl, im;
+  s7_int num, den;
+  bool overflow = false;
+
+  if (s7_string_to_integer_overflow(rl_str, radix)) return(NULL);
+  num = s7_string_to_integer(rl_str, radix, &overflow);
+  if (rl_slash)
+    {
+      if (s7_string_to_integer_overflow(rl_slash, radix)) return(NULL);
+      den = s7_string_to_integer(rl_slash, radix, &overflow);
+      if (den == 0) return(NULL);                       /* let the double path produce NaN as before */
+      if (!xc_rat_normalize(num, den, &rl)) return(NULL);
+    }
+  else {rl.num = num; rl.den = 1;}
+
+  if (s7_string_to_integer_overflow(im_str, radix)) return(NULL);
+  num = s7_string_to_integer(im_str, radix, &overflow);
+  if (im_slash)
+    {
+      if (s7_string_to_integer_overflow(im_slash, radix)) return(NULL);
+      den = s7_string_to_integer(im_slash, radix, &overflow);
+      if (den == 0) return(NULL);
+      if (!xc_rat_normalize(num, den, &im)) return(NULL);
+    }
+  else {im.num = num; im.den = 1;}
+
+  if ((im_sign < 0) && (im.num != 0))
+    {
+      if (im.num == S7_INT64_MIN) return(NULL);
+      im.num = -im.num;
+    }
+  return(xc_make(sc, rl, im));
+}
+
+/* exact result of an operation on two exact numbers (at least one an exact complex).
+ * NULL if the operands are not both exact, or if the exact computation overflows -- in both
+ * cases the caller falls back to the inexact (double) result. */
+static s7_pointer xc_arith(s7_scheme *sc, int op, s7_pointer x, s7_pointer y)
+{
+  s7_exact_cx a, b, r;
+  if ((!xc_is_exact(x)) || (!xc_is_exact(y))) return(NULL);
+  xc_parts(x, &a);
+  xc_parts(y, &b);
+  switch (op)
+    {
+    case XC_OP_ADD:
+      if ((!xc_rat_add(a.rl, b.rl, &r.rl)) || (!xc_rat_add(a.im, b.im, &r.im))) return(NULL);
+      break;
+
+    case XC_OP_SUB:
+      if ((!xc_rat_sub(a.rl, b.rl, &r.rl)) || (!xc_rat_sub(a.im, b.im, &r.im))) return(NULL);
+      break;
+
+    case XC_OP_MUL:
+      {
+	s7_rat ac, bd, ad, bc;
+	if ((!xc_rat_mul(a.rl, b.rl, &ac)) || (!xc_rat_mul(a.im, b.im, &bd)) ||
+	    (!xc_rat_mul(a.rl, b.im, &ad)) || (!xc_rat_mul(a.im, b.rl, &bc))) return(NULL);
+	if ((!xc_rat_sub(ac, bd, &r.rl)) || (!xc_rat_add(ad, bc, &r.im))) return(NULL);
+      }
+      break;
+
+    case XC_OP_DIV:
+      {
+	s7_rat rr, ii, den, t1, t2, nrl, nim;
+	if ((b.rl.num == 0) && (b.im.num == 0)) return(NULL);      /* division by zero: caller reports it */
+	if ((!xc_rat_mul(b.rl, b.rl, &rr)) || (!xc_rat_mul(b.im, b.im, &ii)) || (!xc_rat_add(rr, ii, &den))) return(NULL);
+	if ((!xc_rat_mul(a.rl, b.rl, &t1)) || (!xc_rat_mul(a.im, b.im, &t2)) || (!xc_rat_add(t1, t2, &nrl))) return(NULL);
+	if ((!xc_rat_mul(a.im, b.rl, &t1)) || (!xc_rat_mul(a.rl, b.im, &t2)) || (!xc_rat_sub(t1, t2, &nim))) return(NULL);
+	if ((!xc_rat_div(nrl, den, &r.rl)) || (!xc_rat_div(nim, den, &r.im))) return(NULL);
+      }
+      break;
+
+    default: return(NULL);
+    }
+  return(xc_make(sc, r.rl, r.im));
+}
+
+
 #define WITH_OVERFLOW_ERROR true
 #define WITHOUT_OVERFLOW_ERROR false
 
@@ -11648,6 +11966,34 @@ char *number_to_string_base_10(s7_scheme *sc, s7_pointer obj, s7_int width, s7_i
       return(sc->num_to_str);
     }
 
+  if (is_t_exact_complex(obj))
+    {
+      /* write the parts exactly: 1+2i, 1/2-3/4i -- both parts are copied since the part
+       * converters share sc->num_to_str / sc->int_to_str1 */
+      s7_rat rl_rat, im_rat;
+      char *rl_str, *im_str;
+      s7_int rl_len = 0, im_len = 0;
+      rl_rat.num = exact_complex_rl_num(obj); rl_rat.den = exact_complex_rl_den(obj);
+      im_rat.num = exact_complex_im_num(obj); im_rat.den = exact_complex_im_den(obj);
+
+      rl_str = copy_string(number_to_string_base_10(sc, xc_make_rat(sc, rl_rat), 0, precision, float_choice, &rl_len, choice));
+      im_str = copy_string(number_to_string_base_10(sc, xc_make_rat(sc, im_rat), 0, precision, float_choice, &im_len, choice));
+
+      sc->num_to_str[0] = '\0';
+      len = catstrs(sc->num_to_str, sc->num_to_str_size, rl_str,
+		    ((im_str[0] == '+') || (im_str[0] == '-')) ? "" : "+", im_str, "i", (char *)NULL);
+      free(rl_str);
+      free(im_str);
+
+      if (width > len)
+	{
+	  insert_spaces(sc, sc->num_to_str, width, len);
+	  (*nlen) = width;
+	}
+      else (*nlen) = len;
+      return(sc->num_to_str);
+    }
+
   /* ratio */
   len = catstrs_direct(sc->num_to_str, integer_to_string_no_length(sc, numerator(obj)), "/", pos_int_to_str_direct(sc, denominator(obj)), (const char *)NULL);
   if (width > len)
@@ -11781,9 +12127,22 @@ static block_t *number_to_string_with_radix(s7_scheme *sc, s7_pointer obj, int32
       {
 	char *pt;
 	s7_int real_len = 0, imag_len = 0;
-	block_t *n = number_to_string_with_radix(sc, wrap_real(sc, real_part(obj)), radix, 0, precision, float_choice, &real_len); /* include floatify */
-	block_t *d = number_to_string_with_radix(sc, wrap_real(sc, imag_part(obj)), radix, 0, precision, float_choice, &imag_len);
-	const char *dp = (const char *)block_data(d);
+	block_t *n, *d;
+	const char *dp;
+	if (is_t_exact_complex(obj))
+	  {
+	    s7_rat rl_rat, im_rat;
+	    rl_rat.num = exact_complex_rl_num(obj); rl_rat.den = exact_complex_rl_den(obj);
+	    im_rat.num = exact_complex_im_num(obj); im_rat.den = exact_complex_im_den(obj);
+	    n = number_to_string_with_radix(sc, xc_make_rat(sc, rl_rat), radix, 0, precision, float_choice, &real_len);
+	    d = number_to_string_with_radix(sc, xc_make_rat(sc, im_rat), radix, 0, precision, float_choice, &imag_len);
+	  }
+	else
+	  {
+	    n = number_to_string_with_radix(sc, wrap_real(sc, real_part(obj)), radix, 0, precision, float_choice, &real_len); /* include floatify */
+	    d = number_to_string_with_radix(sc, wrap_real(sc, imag_part(obj)), radix, 0, precision, float_choice, &imag_len);
+	  }
+	dp = (const char *)block_data(d);
 	b = inline_mallocate(sc, 512);
 	p = (char *)block_data(b);
 	pt = p;
@@ -12852,6 +13211,18 @@ s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_symbol, bo
 
 	(*((char *)(plus - 1))) = '\0';
 
+	/* R7RS 6.2.1/7.1.1: an exact complex literal keeps its exactness (1+2i, 1/2+3/4i, #x10+11i) */
+	if (!(has_dec_point1 || ex1 || has_dec_point2 || ex2))
+	  {
+	    s7_pointer exact = xc_read_parts(sc, q, slash1, plus, slash2, radix, has_plus_or_minus);
+	    if (exact)
+	      {
+		q[len - 1] = ql1;
+		(*((char *)(plus - 1))) = pl1;
+		return(exact);
+	      }
+	  }
+
 	if ((has_dec_point1) ||
 	    (ex1))  /* (string->number "1100.1+0.11i" 2) -- need to split into 2 honest reals before passing to non-base-10 str->dbl */
 	  rl = string_to_double_with_radix(q, radix);
@@ -13052,6 +13423,12 @@ static s7_pointer integer_ratio_add_if_overflow_to_real_or_rational(s7_scheme *s
 
 static s7_pointer add_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
+  if (xc_involved(x, y))
+    {
+      s7_pointer xc_res = xc_arith(sc, XC_OP_ADD, x, y);
+      if (xc_res) return(xc_res);
+      return(add_p_pp(sc, xc_operand_to_inexact(sc, x), xc_operand_to_inexact(sc, y)));
+    }
   /* an experiment: try to avoid the switch statement */
   /* this wins in most s7 cases, not so much elsewhere? parallel subtract/multiply code is slower */
   if (is_t_integer(x))
@@ -13191,6 +13568,7 @@ static inline s7_pointer add_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x
 
 static s7_pointer add_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
+  if (xc_involved(x, y)) return(add_p_pp(sc, x, y));
   /* an experiment -- wraps rather than boxes results */
 #if 1
   if (is_t_integer(x))
@@ -13334,6 +13712,7 @@ static s7_pointer g_add(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_add_x1_1(s7_scheme *sc, s7_pointer x, int32_t pos)
 {
+  if (is_t_exact_complex(x)) return(add_p_pp(sc, x, int_one));
   if (is_t_integer(x))
     return(add_if_overflow_to_real_or_big_integer(sc, integer(x), 1));
 
@@ -13353,6 +13732,7 @@ static s7_pointer g_add_x1_1(s7_scheme *sc, s7_pointer x, int32_t pos)
 static s7_pointer g_add_x1(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer x = car(args);
+  if (is_t_exact_complex(x)) return(add_p_pp(sc, x, int_one));
   if (is_t_integer(x)) return(add_if_overflow_to_real_or_big_integer(sc, integer(x), 1)); /* return(make_integer(sc, integer(x) + 1)); */
   if (is_t_real(x)) return(make_real(sc, real(x) + 1.0));
   if (is_t_complex(x)) return(make_complex_not_0i(sc, real_part(x) + 1.0, imag_part(x)));
@@ -13362,6 +13742,7 @@ static s7_pointer g_add_1x(s7_scheme *sc, s7_pointer args) {return(g_add_x1_1(sc
 
 static s7_pointer g_add_xi(s7_scheme *sc, s7_pointer x, s7_int y, int32_t loc)
 {
+  if (is_t_exact_complex(x)) return(add_p_pp(sc, x, make_integer(sc, y)));
   if (is_t_integer(x))
     return(add_if_overflow_to_real_or_big_integer(sc, integer(x), y));
 
@@ -13377,6 +13758,7 @@ static s7_pointer g_add_xi(s7_scheme *sc, s7_pointer x, s7_int y, int32_t loc)
 
 static s7_pointer g_add_xf(s7_scheme *sc, s7_pointer x, s7_double y, int32_t loc)
 {
+  if (is_t_exact_complex(x)) return(add_p_pp(sc, x, make_real(sc, y)));
   if (is_t_real(x)) return(make_real(sc, real(x) + y));
   switch (type(x))
     {
@@ -13463,6 +13845,15 @@ static s7_pointer negate_p_p(s7_scheme *sc, s7_pointer x)     /* can't use "nega
     case T_RATIO:   return(make_simpler_ratio(sc, -numerator(x), denominator(x)));
     case T_REAL:    return(make_real(sc, -real(x)));
     case T_COMPLEX: return(make_complex_not_0i(sc, -real_part(x), -imag_part(x)));
+    case T_EXACT_COMPLEX:
+      {
+	s7_pointer xc_res = xc_arith(sc, XC_OP_SUB, int_zero, x);
+	if (xc_res) return(xc_res);
+	{
+	  s7_pointer xi = xc_to_inexact(sc, x);
+	  return(make_complex_not_0i(sc, -s7_real_part(xi), -s7_imag_part(xi)));
+	}
+      }
 
     default:
       return(method_or_bust_p(sc, x, sc->subtract_symbol, a_number_string));
@@ -13488,6 +13879,12 @@ static inline s7_pointer subtract_if_overflow_to_real_or_big_integer(s7_scheme *
 
 static s7_pointer subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
+  if (xc_involved(x, y))
+    {
+      s7_pointer xc_res = xc_arith(sc, XC_OP_SUB, x, y);
+      if (xc_res) return(xc_res);
+      return(subtract_p_pp(sc, xc_operand_to_inexact(sc, x), xc_operand_to_inexact(sc, y)));
+    }
   switch (type(x))
     {
     case T_INTEGER:
@@ -13632,6 +14029,8 @@ static s7_pointer negate_p_p_wrapped(s7_scheme *sc, s7_pointer x)     /* can't u
       return(wrap_real(sc, -real(x)));
     case T_COMPLEX:
       return(wrap_complex(sc, -real_part(x), -imag_part(x)));
+    case T_EXACT_COMPLEX:
+      return(negate_p_p(sc, x));
     }
   return(negate_p_p(sc, x));
 }
@@ -13655,6 +14054,7 @@ static s7_pointer subtract_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x, 
 
 static s7_pointer subtract_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
+  if (xc_involved(x, y)) return(subtract_p_pp(sc, x, y));
   switch (type(x))
     {
     case T_INTEGER:
@@ -13707,6 +14107,7 @@ static s7_pointer minus_c1(s7_scheme *sc, s7_pointer x)
     case T_RATIO:   return(subtract_p_pp(sc, x, int_one));
     case T_REAL:    return(make_real(sc, real(x) - 1.0));
     case T_COMPLEX: return(make_complex_not_0i(sc, real_part(x) - 1.0, imag_part(x)));
+    case T_EXACT_COMPLEX: return(subtract_p_pp(sc, x, int_one));
     default:
       return(method_or_bust_pp(sc, x, sc->subtract_symbol, x, int_one, a_number_string, 1));
     }
@@ -13724,6 +14125,7 @@ static s7_pointer g_subtract_2f(s7_scheme *sc, s7_pointer args) /* (- x f) */
 {
   const s7_pointer x = car(args);
   const s7_double n = real(cadr(args)); /* checked below is_t_real */
+  if (is_t_exact_complex(x)) return(subtract_p_pp(sc, x, cadr(args)));
   if (is_t_real(x)) return(make_real(sc, real(x) - n));
   switch (type(x))
     {
@@ -13740,6 +14142,7 @@ static s7_pointer g_subtract_f2(s7_scheme *sc, s7_pointer args) /* (- f x) */
 {
   const s7_pointer x = cadr(args);
   const s7_double n = real(car(args)); /* checked below is_t_real */
+  if (is_t_exact_complex(x)) return(subtract_p_pp(sc, car(args), x));
 
   if (is_t_real(x)) return(make_real(sc, n - real(x)));
   switch (type(x))
@@ -13766,6 +14169,7 @@ static s7_pointer subtract_p_ii(s7_scheme *sc, s7_int i1, s7_int i2) {return(mak
 
 static s7_pointer g_sub_xi(s7_scheme *sc, s7_pointer x, s7_int y)
 {
+  if (is_t_exact_complex(x)) return(subtract_p_pp(sc, x, make_integer(sc, y)));
   if (is_t_integer(x))
     return(subtract_if_overflow_to_real_or_big_integer(sc, integer(x), y));
 
@@ -13837,6 +14241,12 @@ static s7_pointer integer_ratio_multiply_if_overflow_to_real_or_ratio(s7_scheme 
 
 static s7_pointer multiply_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
+  if (xc_involved(x, y))
+    {
+      s7_pointer xc_res = xc_arith(sc, XC_OP_MUL, x, y);
+      if (xc_res) return(xc_res);
+      return(multiply_p_pp(sc, xc_operand_to_inexact(sc, x), xc_operand_to_inexact(sc, y)));
+    }
   switch (type(x))
     {
     case T_INTEGER:
@@ -13940,6 +14350,7 @@ static inline s7_pointer multiply_if_overflow_to_real_wrapped(s7_scheme *sc, s7_
 
 static s7_pointer multiply_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
+  if (xc_involved(x, y)) return(multiply_p_pp(sc, x, y));
   switch (type(x))
     {
     case T_INTEGER:
@@ -14032,6 +14443,7 @@ static s7_pointer g_multiply(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_mul_xi(s7_scheme *sc, s7_pointer x, s7_int n, int32_t loc)
 {
+  if (is_t_exact_complex(x)) return(multiply_p_pp(sc, x, make_integer(sc, n)));
   switch (type(x))
     {
     case T_INTEGER: return(multiply_if_overflow_to_real_or_big_integer(sc, integer(x), n));
@@ -14049,6 +14461,8 @@ static s7_pointer multiply_p_pi(s7_scheme *sc, s7_pointer p1, s7_int i1) {return
 
 static s7_pointer g_mul_xf(s7_scheme *sc, s7_pointer x, s7_double y, int32_t num)
 {
+  if (is_t_exact_complex(x)) return(multiply_p_pp(sc, x, make_real(sc, y)));
+
   /* it's possible to return different argument NaNs depending on the expression or how it is wrapped:
    *   (* (bignum +nan.0) +nan.123) -> nan.123
    *   (let () (define (func) (* (bignum +nan.0) +nan.123)) (func) (func)) -> nan.0
@@ -14159,6 +14573,12 @@ static s7_pointer invert_p_p(s7_scheme *sc, s7_pointer num)
       return(make_real(sc, 1.0 / real(num)));
     case T_COMPLEX:
       return(complex_invert(sc, num));
+    case T_EXACT_COMPLEX:
+      {
+	s7_pointer xc_res = xc_arith(sc, XC_OP_DIV, int_one, num);
+	if (xc_res) return(xc_res);
+	return(invert_p_p(sc, xc_to_inexact(sc, num)));
+      }
 
     default:
       if_method_exists_return_value(sc, num, sc->divide_symbol, set_plist_1(sc, num));
@@ -14172,6 +14592,12 @@ s7_pointer s7i_invert_p_p(s7_scheme *sc, s7_pointer x) {return(invert_p_p(sc, x)
 static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
   /* splitting out real/real here saves very little */
+  if (xc_involved(x, y))
+    {
+      s7_pointer xc_res = xc_arith(sc, XC_OP_DIV, x, y);
+      if (xc_res) return(xc_res);
+      return(divide_p_pp(sc, xc_operand_to_inexact(sc, x), xc_operand_to_inexact(sc, y)));
+    }
   switch (type(x))
     {
     case T_INTEGER:
@@ -14425,6 +14851,7 @@ static s7_pointer g_divide_by_2(s7_scheme *sc, s7_pointer args)
 #endif
     case T_REAL:    return(make_real(sc, real(num) * 0.5));
     case T_COMPLEX: return(make_complex_not_0i(sc, real_part(num) * 0.5, imag_part(num) * 0.5));
+    case T_EXACT_COMPLEX: return(divide_p_pp(sc, num, int_two));
 
     default:
       return(method_or_bust_pp(sc, num, sc->divide_symbol, num, int_two, a_number_string, 1));
@@ -15201,6 +15628,13 @@ static bool num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
   /* (= float int) here can be confusing if the float is the result of (say) (* 4478554083/3166815962 4478554083/3166815962) -- sometimes
    *   the extra low order bits are lost somewhere, so it looks like (= 2.0 2) returning #t.  Maybe the caller should have used eqv?
    */
+  if (xc_involved(x, y))
+    {
+      /* both exact complex: compare the (normalized) parts exactly, otherwise compare as doubles */
+      if ((is_t_exact_complex(x)) && (is_t_exact_complex(y)))
+	return(xc_parts_equal(x, y));
+      return(num_eq_b_7pp(sc, xc_operand_to_inexact(sc, x), xc_operand_to_inexact(sc, y)));
+    }
   if (type(x) == type(y))
     {
       if (is_t_integer(x))
@@ -16005,6 +16439,7 @@ s7_double s7_real_part(s7_pointer x)
     case T_RATIO:       return((s7_double)fraction(x));
     case T_REAL:        return(real(x));
     case T_COMPLEX:     return(real_part(x));
+    case T_EXACT_COMPLEX: return((s7_double)exact_complex_rl_num(x) / (s7_double)exact_complex_rl_den(x));
     }
   return(0.0);
 }
@@ -16014,6 +16449,8 @@ s7_double s7_imag_part(s7_pointer x)
 {
   if (is_t_complex(x))
     return(imag_part(x));
+  if (is_t_exact_complex(x))
+    return((s7_double)exact_complex_im_num(x) / (s7_double)exact_complex_im_den(x));
   return(0.0);
 }
 
@@ -21753,6 +22190,7 @@ static bool numbers_are_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y)
   if (is_t_integer(x)) return(integer(x) == integer(y));
   if (is_t_real(x)) return((real(x) == real(y)) && (!signbit(real(x)) == !signbit(real(y))));  /* NaNs are not equal to anything including themselves */
   if (is_t_ratio(x)) return((numerator(x) == numerator(y)) && (denominator(x) == denominator(y)));
+  if (is_t_exact_complex(x)) return((is_t_exact_complex(y)) && (xc_parts_equal(x, y)));
   if (!is_t_complex(x)) return(false);
   return((real_part(x) == real_part(y)) && (!signbit(real_part(x)) == !signbit(real_part(y))) &&
          (imag_part(x) == imag_part(y)) && (!signbit(imag_part(x)) == !signbit(imag_part(y))));
@@ -25818,6 +26256,14 @@ static s7_uint hash_map_complex(s7_scheme *sc, s7_pointer table, s7_pointer key)
   return(hash_complex_location(real_part(key)));
 }
 
+static s7_uint hash_map_exact_complex(s7_scheme *sc, s7_pointer table, s7_pointer key)
+{
+  /* the parts are normalized, so eqv?/equal? keys always hash the same way */
+  s7_int rl = exact_complex_rl_num(key) / exact_complex_rl_den(key);
+  s7_int im = exact_complex_im_num(key) / exact_complex_im_den(key);
+  return((s7_uint)(xc_abs_u(rl) + (31 * xc_abs_u(im))));
+}
+
 
 static hash_entry_t *find_number_in_bin(s7_scheme *sc, hash_entry_t *bin, s7_pointer key)
 {
@@ -25838,7 +26284,7 @@ static hash_entry_t *find_number_in_bin(s7_scheme *sc, hash_entry_t *bin, s7_poi
 static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   /* for equivalent? and =, kind of complicated because two bins can be involved if the key is close to an integer */
-  const s7_double keyval = (is_real(key)) ? s7_real(key) : real_part(key);
+  const s7_double keyval = (is_real(key)) ? s7_real(key) : s7_real_part(key);
   const s7_double fprobe = fabs(keyval);
   const s7_uint iprobe = (s7_uint)floor(fprobe);
   const s7_double bin_dist = fprobe - iprobe;
@@ -25908,7 +26354,7 @@ static hash_entry_t *hash_real_num_eq(s7_scheme *sc, s7_pointer table, s7_pointe
 
 static hash_entry_t *hash_complex_num_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  return(((is_NaN(real_part(key))) || (is_NaN(imag_part(key)))) ? sc->unentry : hash_num_eq(sc, table, key));
+  return(((is_NaN(s7_real_part(key))) || (is_NaN(s7_imag_part(key)))) ? sc->unentry : hash_num_eq(sc, table, key));
 }
 
 static hash_entry_t *hash_number_num_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
@@ -26240,6 +26686,18 @@ static hash_entry_t *hash_equal_complex(s7_scheme *sc, s7_pointer table, s7_poin
       if ((is_t_complex(hash_entry_key(entry))) &&
 	  (keyrl == real_part(hash_entry_key(entry))) &&
 	  (keyim == imag_part(hash_entry_key(entry))))
+	return(entry);
+    }
+  return(sc->unentry);
+}
+
+static hash_entry_t *hash_equal_exact_complex(s7_scheme *sc, s7_pointer table, s7_pointer key)
+{
+  const s7_uint loc = hash_map_exact_complex(sc, table, key) % hash_table_mask(table);
+  for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
+    {
+      if ((is_t_exact_complex(hash_entry_key(entry))) &&
+	  (xc_parts_equal(key, hash_entry_key(entry))))
 	return(entry);
     }
   return(sc->unentry);
@@ -26747,6 +27205,7 @@ static void init_hash_maps(void)
   default_hash_map[T_RATIO] =         hash_map_ratio;
   default_hash_map[T_REAL] =          hash_map_real;
   default_hash_map[T_COMPLEX] =       hash_map_complex;
+  default_hash_map[T_EXACT_COMPLEX] = hash_map_exact_complex;
   string_eq_hash_map[T_STRING] =      hash_map_string;
   string_eq_hash_map[T_BYTE_VECTOR] = hash_map_byte_vector;
   char_eq_hash_map[T_CHARACTER] =     hash_map_char;
@@ -26761,6 +27220,7 @@ static void init_hash_maps(void)
   equal_hash_checks[T_RATIO] =        hash_equal_ratio;
   equal_hash_checks[T_REAL] =         hash_equal_real;
   equal_hash_checks[T_COMPLEX] =      hash_equal_complex;
+  equal_hash_checks[T_EXACT_COMPLEX] = hash_equal_exact_complex;
   default_hash_checks[T_STRING] =     hash_string;
   default_hash_checks[T_INTEGER] =    hash_int;
   default_hash_checks[T_REAL] =       hash_float;
@@ -29967,6 +30427,14 @@ static bool complex_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info
   return(false);
 }
 
+static bool exact_complex_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci)
+{
+  /* equal?/eqv? on numbers require the same exactness, so an exact complex is never equal? to an inexact one */
+  if (is_t_exact_complex(y))
+    return(xc_parts_equal(x, y));
+  return(false);
+}
+
 
 static bool integer_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci)
 {
@@ -30039,6 +30507,13 @@ static bool complex_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared
   return(false);
 }
 
+static bool exact_complex_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci)
+{
+  /* equivalent? is epsilon-based, so compare in doubles */
+  if (is_t_exact_complex(y)) y = xc_to_inexact(sc, y);
+  return(complex_equivalent(sc, xc_to_inexact(sc, x), y, ci));
+}
+
 bool c_function_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) {return((is_c_function(y)) && (c_function_data(x) == c_function_data(y)));}
 static bool c_macro_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) {return((is_c_macro(y)) && (c_macro_data(x) == c_macro_data(y)));}
 
@@ -30051,6 +30526,7 @@ static void init_equals(void)
   equals[T_CLOSURE] =           closure_equal;
   equals[T_CLOSURE_STAR] =      closure_equal;
   equals[T_COMPLEX] =           complex_equal;
+  equals[T_EXACT_COMPLEX] =     exact_complex_equal;
   equals[T_C_MACRO] =           c_macro_equal;
   equals[T_C_FUNCTION] =        c_function_equal;
   equals[T_C_RST_NO_REQ_FUNCTION] = c_function_equal;
@@ -30084,6 +30560,7 @@ static void init_equals(void)
   equivalents[T_CLOSURE] =      closure_equivalent;
   equivalents[T_CLOSURE_STAR] = closure_equivalent;
   equivalents[T_COMPLEX] =      complex_equivalent;
+  equivalents[T_EXACT_COMPLEX] = exact_complex_equivalent;
   equivalents[T_C_MACRO] =      c_macro_equal;
   equivalents[T_C_FUNCTION] =   c_function_equal;
   equivalents[T_C_RST_NO_REQ_FUNCTION] = c_function_equal;
@@ -32469,7 +32946,8 @@ static s7_pointer object_to_let_p_p(s7_scheme *sc, s7_pointer obj)
     case T_INTEGER: return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_integer_symbol));
     case T_RATIO:   return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_rational_symbol));
     case T_REAL:    return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_real_symbol));
-    case T_COMPLEX: return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_complex_symbol));
+    case T_COMPLEX:
+    case T_EXACT_COMPLEX: return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_complex_symbol));
 
     case T_STRING:
       return(internal_inlet(sc, 8, sc->value_symbol, obj,
@@ -35056,7 +35534,8 @@ static s7_pointer fx_num_eq_xi_1(s7_scheme *sc, s7_pointer args, s7_pointer val,
     {
     case T_REAL:    return(make_boolean(sc, real(val) == y));
     case T_RATIO:
-    case T_COMPLEX: return(sc->F);
+    case T_COMPLEX:
+    case T_EXACT_COMPLEX: return(sc->F);
     default: return(method_or_bust_pp(sc, val, sc->num_eq_symbol, val, cadr(args), a_number_string, 1));
     }
   return(sc->T);
@@ -35249,6 +35728,7 @@ static s7_pointer fx_subtract_fs(s7_scheme *sc, s7_pointer arg)
     case T_RATIO:   return(make_real(sc, n - (s7_double)fraction(x)));
     case T_REAL:    return(make_real(sc, n - real(x)));
     case T_COMPLEX: return(make_complex_not_0i(sc, n - real_part(x), -imag_part(x)));
+    case T_EXACT_COMPLEX: return(subtract_p_pp(sc, cadr(arg), x));
     default:
       return(method_or_bust_pp(sc, x, sc->subtract_symbol, cadr(arg), x, a_number_string, 2));
     }
@@ -35713,6 +36193,7 @@ static inline s7_pointer fx_sqr_1(s7_scheme *sc, s7_pointer x)
 #endif
     case T_REAL:    return(make_real(sc, real(x) * real(x)));
     case T_COMPLEX: return(make_complex(sc, real_part(x) * real_part(x) - imag_part(x) * imag_part(x), 2.0 * real_part(x) * imag_part(x)));
+    case T_EXACT_COMPLEX: return(multiply_p_pp(sc, x, x));
     default:        return(method_or_bust_pp(sc, x, sc->multiply_symbol, x, x, a_number_string, 1));
     }
   return(x);
@@ -80641,6 +81122,137 @@ void s7i_set_num_fdats(s7_scheme *sc, int32_t val) { sc->num_fdats = val; }
 
 format_data_t **s7i_fdats(s7_scheme *sc) { return sc->fdats; }
 void s7i_set_fdats(s7_scheme *sc, format_data_t **val) { sc->fdats = val; }
+
+/* -------- exact complex bridges (used by the s7_scheme_*.c files) -------- */
+
+bool s7i_is_t_exact_complex(s7_pointer p) {return(is_t_exact_complex(p));}
+
+/* rl and im must be exact reals (integer or ratio); NULL if not, or on overflow */
+s7_pointer s7i_make_exact_complex(s7_scheme *sc, s7_pointer rl, s7_pointer im)
+{
+  return(xc_make_from_numbers(sc, rl, im));
+}
+
+s7_pointer s7i_exact_complex_real_part(s7_scheme *sc, s7_pointer z)
+{
+  s7_rat r;
+  r.num = exact_complex_rl_num(z);
+  r.den = exact_complex_rl_den(z);
+  return(xc_make_rat(sc, r));
+}
+
+s7_pointer s7i_exact_complex_imag_part(s7_scheme *sc, s7_pointer z)
+{
+  s7_rat r;
+  r.num = exact_complex_im_num(z);
+  r.den = exact_complex_im_den(z);
+  return(xc_make_rat(sc, r));
+}
+
+s7_pointer s7i_exact_complex_to_inexact(s7_scheme *sc, s7_pointer z)
+{
+  return(xc_to_inexact(sc, z));
+}
+
+/* T_COMPLEX -> exact complex; NULL if a part is NaN/infinite or cannot be made exact */
+s7_pointer s7i_inexact_complex_to_exact(s7_scheme *sc, s7_pointer z)
+{
+  s7_double rl, im;
+  s7_pointer erl, eim;
+  if (!is_t_complex(z)) return(NULL);
+  rl = real_part(z);
+  im = imag_part(z);
+  if ((is_NaN(rl)) || (is_inf(rl)) || (is_NaN(im)) || (is_inf(im))) return(NULL);
+  erl = s7_rationalize(sc, rl, 1.0e-12);
+  eim = s7_rationalize(sc, im, 1.0e-12);
+  return(xc_make_from_numbers(sc, erl, eim));
+}
+
+static bool xc_perfect_sqrt(s7_int n, s7_int *out)      /* n >= 0 */
+{
+  s7_int r, sq, r1, sq1;
+  if (n < 0) return(false);
+  if (n == 0) {*out = 0; return(true);}
+  r = (s7_int)sqrt((s7_double)n);
+  if (r < 0) return(false);
+  if (s7i_xc_mul_checked(r, r, &sq)) return(false);
+  while (sq > n)
+    {
+      r--;
+      if (r < 0) return(false);
+      if (s7i_xc_mul_checked(r, r, &sq)) return(false);
+    }
+  while (true)
+    {
+      r1 = r + 1;
+      if (s7i_xc_mul_checked(r1, r1, &sq1)) break;
+      if (sq1 > n) break;
+      r = r1;
+      sq = sq1;
+    }
+  if (sq == n) {*out = r; return(true);}
+  return(false);
+}
+
+/* (magnitude z) for an exact complex: exact when the norm is a perfect square of a rational */
+s7_pointer s7i_exact_complex_magnitude(s7_scheme *sc, s7_pointer z)
+{
+  s7_exact_cx a;
+  s7_rat rr, ii, sum;
+  s7_int rn, rd;
+  xc_parts(z, &a);
+  if ((xc_rat_mul(a.rl, a.rl, &rr)) && (xc_rat_mul(a.im, a.im, &ii)) && (xc_rat_add(rr, ii, &sum)))
+    {
+      if ((sum.num >= 0) && (xc_perfect_sqrt(sum.num, &rn)) && (xc_perfect_sqrt(sum.den, &rd)))
+	{
+	  s7_rat res;
+	  res.num = rn;
+	  res.den = rd;
+	  return(xc_make_rat(sc, res));
+	}
+    }
+  return(s7_make_real(sc, hypot(s7_real_part(z), s7_imag_part(z))));
+}
+
+/* exact (expt n pw) when an exact complex is involved and pw is an exact integer;
+ * NULL if not applicable or if the exact computation overflows */
+s7_pointer s7i_expt_exact_complex(s7_scheme *sc, s7_pointer n, s7_pointer pw)
+{
+  s7_int y;
+  s7_pointer result, base;
+  bool negative;
+  if ((!xc_is_exact(n)) || (!is_t_integer(pw))) return(NULL);
+  y = integer(pw);
+  if (y == 0) return(make_integer(sc, 1));
+  if (y == S7_INT64_MIN) return(NULL);
+  negative = (y < 0);
+  if (negative) y = -y;
+  result = int_one;
+  base = n;
+  while (y > 0)
+    {
+      if (y & 1)
+	{
+	  s7_pointer t = xc_arith(sc, XC_OP_MUL, result, base);
+	  if (!t) return(NULL);
+	  result = t;
+	}
+      y >>= 1;
+      if (y > 0)
+	{
+	  s7_pointer t = xc_arith(sc, XC_OP_MUL, base, base);
+	  if (!t) return(NULL);
+	  base = t;
+	}
+    }
+  if (negative)
+    {
+      s7_pointer t = xc_arith(sc, XC_OP_DIV, int_one, result);
+      if (!t) return(NULL);
+      result = t;
+    }
+  return(result);
+}
 
 bool s7i_has_openlets(s7_scheme *sc) { return sc->has_openlets; }
 void s7i_set_has_openlets(s7_scheme *sc, bool val) { sc->has_openlets = val; }

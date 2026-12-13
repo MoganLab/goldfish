@@ -1222,6 +1222,13 @@ s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
   if (!s7_is_number(pw))
     return(s7i_method_or_bust_pp(sc, pw, "expt", n, pw, "a number", 2));
 
+  /* R7RS 6.2.1: an exact complex raised to an exact integer power stays exact */
+  if ((s7i_is_t_exact_complex(n)) || (s7i_is_t_exact_complex(pw)))
+    {
+      s7_pointer exact = s7i_expt_exact_complex(sc, n, pw);
+      if (exact) return(exact);
+    }
+
   if (expt_is_zero(n))
     {
       if (expt_is_zero(pw))

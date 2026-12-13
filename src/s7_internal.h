@@ -524,7 +524,7 @@ typedef uint64_t s7_uint;
 /* types */
 enum {T_FREE = 0,
       T_PAIR, T_NIL, T_UNUSED, T_UNDEFINED, T_UNSPECIFIED, T_EOF, T_BOOLEAN, T_CHARACTER, T_SYNTAX, T_SYMBOL,
-      T_INTEGER, T_RATIO, T_REAL, T_COMPLEX, T_BIG_INTEGER, T_BIG_RATIO, T_BIG_REAL, T_BIG_COMPLEX,
+      T_INTEGER, T_RATIO, T_REAL, T_COMPLEX, T_EXACT_COMPLEX, T_BIG_INTEGER, T_BIG_RATIO, T_BIG_REAL, T_BIG_COMPLEX,
       T_STRING, T_C_OBJECT, T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR,
       T_CATCH, T_DYNAMIC_WIND, T_HASH_TABLE, T_LET, T_ITERATOR,
       T_STACK, T_COUNTER, T_SLOT, T_C_POINTER, T_OUTPUT_PORT, T_INPUT_PORT, T_RANDOM_STATE, T_CONTINUATION, T_GOTO,
@@ -535,7 +535,7 @@ enum {T_FREE = 0,
 
 static const char *s7_type_names[] =
   {"free", "pair", "nil", "unused", "undefined", "unspecified", "eof_object", "boolean", "character", "syntax", "symbol",
-   "integer", "ratio", "real", "complex", "big_integer", "big_ratio", "big_real", "big_complex",
+   "integer", "ratio", "real", "complex", "exact_complex", "big_integer", "big_ratio", "big_real", "big_complex",
    "string", "c_object", "vector", "int_vector", "float_vector", "byte_vector", "complex_vector",
    "catch", "dynamic_wind", "hash_table", "let", "iterator",
    "stack", "counter", "slot", "c_pointer", "output_port", "input_port", "random_state", "continuation", "goto",
@@ -868,6 +868,13 @@ typedef struct s7_cell {
 	  s7_double im;
 	} complex_value;
       } cz;
+
+      struct {                  /* exact complex numbers (R7RS 6.2.1): rl = rl_num/rl_den, im = im_num/im_den */
+	s7_int rl_num;
+	s7_int rl_den;
+	s7_int im_num;
+	s7_int im_den;
+      } exact_complex_value;
 
 
     } number;
@@ -2422,6 +2429,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
 #define is_syntax_or_qq(p)	       ((is_syntax(p)) || ((p) == sc->quasiquote_function)) /* qq is from s7_define_macro -> T_C_MACRO */
 #define is_t_integer(p)                (type(p) == T_INTEGER)
 #define is_t_real(p)                   (type(p) == T_REAL)
+#define is_t_exact_complex(p)          (type(p) == T_EXACT_COMPLEX)
 #define is_unlet(p)                    has_high_type_bit(T_Let(p), T_UNLET)
 #define iterator_carrier(p)            (T_Itr(p))->object.iter.cur
 #define iterator_is_at_end(p)          (!iter_ok(p))                /* ((full_type(T_Itr(p)) & T_ITER_OK) == 0) */

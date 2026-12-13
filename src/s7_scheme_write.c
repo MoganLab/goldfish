@@ -3251,6 +3251,7 @@ void init_display_functions(void)
   display_functions[T_CLOSURE] =         closure_to_port;
   display_functions[T_CLOSURE_STAR] =    closure_to_port;
   display_functions[T_COMPLEX] =         number_to_port;
+  display_functions[T_EXACT_COMPLEX] =   number_to_port;
   display_functions[T_COMPLEX_VECTOR] =  complex_vector_to_port;
   display_functions[T_CONTINUATION] =    continuation_to_port;
   display_functions[T_COUNTER] =         counter_to_port;

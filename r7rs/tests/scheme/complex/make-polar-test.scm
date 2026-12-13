@@ -34,8 +34,10 @@
 (check-set-mode! 'report-failed)
 
 ;; Test make-polar
-(check (real-part (make-polar 2 0)) => 2.0)
-(check (imag-part (make-polar 2 0)) => 0.0)
+;; R7RS 6.2.1: exact magnitude with exact zero angle stays exact: (make-polar 2 0) => 2
+(check (make-polar 2 0) => 2)
+(check (real-part (make-polar 2 0)) => 2)
+(check (imag-part (make-polar 2 0)) => 0)
 (check (> (real-part (make-polar 1 1.5707963267948966)) -0.001) => #t)
 (check (< (real-part (make-polar 1 1.5707963267948966)) 0.001) => #t)
 (check (> (imag-part (make-polar 1 1.5707963267948966)) 0.999) => #t)

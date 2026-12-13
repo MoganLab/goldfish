@@ -22,7 +22,8 @@
     (define s7-sqrt sqrt)
 
     (define (sqrt x)
-      (if (and (exact? x) (negative? x)) (s7-sqrt (inexact x)) (s7-sqrt x))
+      ;; 只对精确的负实数改走非精确路径；精确复数没有 negative? 语义，直接交给 s7-sqrt
+      (if (and (real? x) (exact? x) (negative? x)) (s7-sqrt (inexact x)) (s7-sqrt x))
     ) ;define
 
     (define (finite? x)
