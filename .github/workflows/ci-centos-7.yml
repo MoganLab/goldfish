@@ -82,7 +82,7 @@ jobs:
               devtoolset-9-gcc devtoolset-9-gcc-c++ \
               unzip curl perl ninja-build python3 \
               rh-git227-git \
-              perl-IPC-Cmd perl-File-Compare perl-FindBin
+              perl-IPC-Cmd perl-Time-Piece
 
           # 启用 devtoolset-9（GCC 9.x，支持 C++17）与 rh-git227（git 2.27）
           source /opt/rh/devtoolset-9/enable
