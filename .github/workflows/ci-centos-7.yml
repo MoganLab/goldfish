@@ -87,6 +87,10 @@ jobs:
           # 启用 devtoolset-9（GCC 9.x，支持 C++17）与 rh-git227（git 2.27）
           source /opt/rh/devtoolset-9/enable
           source /opt/rh/rh-git227/enable
+          # 显式指定编译器，确保 xmake/cmake 构建依赖包时使用 devtoolset 的 gcc 而非系统 gcc 4.8.5
+          export CC=$(command -v gcc)
+          export CXX=$(command -v g++)
+          gcc --version
 
           # 安装 xmake 预编译版（用 Zig 工具链构建，支持 glibc >= 2.17，可在 CentOS 7 运行）
           curl -fsSL https://xmake.io/shget.text | bash -s v3.0.8
