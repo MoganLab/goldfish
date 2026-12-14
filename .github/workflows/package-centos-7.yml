@@ -1,0 +1,189 @@
+name: Package CentOS 7 (rpm)
+
+# CentOS 7 专用 rpm 打包 CD。
+#
+# 为什么单独成文件：
+#   - deb/windows/macos 打包在 package.yml 用各自原生 runner（debian trixie、
+#     windows、macos），而 CentOS 7（已 EOL，glibc 2.17）必须在 centos:7 容器内
+#     构建才能产出链接 glibc 2.17 的二进制 rpm。GitHub Actions 的 JS action
+#     依赖 Node 24，Node 24 需要 glibc >= 2.28，无法用 container: centos:7，
+#     因此沿用 ci-centos-7.yml 的“宿主机跑 JS action + docker run centos:7 跑
+#     构建”的 de-containerize 模式。
+#   - 与 package.yml 解耦，独立维护触发与版本逻辑，便于按 CentOS 7 的特殊
+#     构建链（devtoolset-9 / rh-git227 / 脚本装 xmake）单独排障。
+#
+# 触发：
+#   1) 手动（gh workflow_dispatch）：用于 PR 验证打包链、产出测试 rpm，
+#      上传 artifact 供下载（不发布到 Release）。
+#   2) push tag：正式发布时 bump version 后打 tag，自动产出 rpm 并发布到
+#      GitHub Release（prerelease）。
+#
+# rpm 体积要点：CentOS 7 容器内走 xmake xpack 的 srpm→rpm 路线（rpmbuild -bs
+# 生成 src.rpm，再 rpmbuild --rebuild 在容器内从源码重建），二进制以 release
+# 模式构建并 strip 符号，得到正常体积的 rpm（与 deb 量级一致）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      manual_version:
+        description: 'Set version manually (e.g. 1.2.3)'
+        required: false
+        default: ''
+  push:
+    tags:
+      - '*'
+
+env:
+  XMAKE_ROOT: y
+
+jobs:
+  package-centos-7-rpm:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: git add safe directory
+        run: git config --global --add safe.directory '*'
+
+      - name: set XMAKE_GLOBALDIR
+        run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> $GITHUB_ENV
+
+      - name: Determine Version
+        id: get_version
+        run: |
+          REF_NAME="${{ github.ref }}"
+          MANUAL_VER="${{ inputs.manual_version }}"
+          if [ -n "$MANUAL_VER" ]; then
+            RAW_VERSION="$MANUAL_VER"
+          elif [[ "$REF_NAME" == refs/tags/* ]]; then
+            RAW_VERSION=${REF_NAME#refs/tags/}
+            RAW_VERSION=${RAW_VERSION//\//}
+          else
+            RAW_VERSION=$(date +%Y.%m.%d)
+          fi
+          if [[ "$RAW_VERSION" == v* ]]; then
+            CLEAN_VERSION=${RAW_VERSION#v}
+          else
+            CLEAN_VERSION="$RAW_VERSION"
+          fi
+          echo "VERSION_TAG=$RAW_VERSION" >> $GITHUB_ENV
+          echo "VERSION_NUM=$CLEAN_VERSION" >> $GITHUB_ENV
+          echo "Version tag: $RAW_VERSION"
+          echo "Version num: $CLEAN_VERSION"
+
+      # GitHub Actions 的 JS action（checkout/cache/upload-artifact 等）依赖
+      # Node.js 24，Node 24 需要 glibc >= 2.28，CentOS 7 只有 glibc 2.17，
+      # 因此无法使用 `container: centos:7`。改为在 ubuntu 宿主机上运行 JS
+      # action，构建与打包通过 `docker run centos:7` 在容器内执行（同
+      # ci-centos-7.yml）。
+      - name: build and pack rpm in centos:7 container
+        run: |
+          set -e
+          mkdir -p "$XMAKE_GLOBALDIR"
+          # 把脚本写到工作区文件，再挂进容器执行，避免 bash -c '...' 单引号
+          # 嵌套与 heredoc 缩进识别问题（同 ci-centos-7.yml 的做法）。
+          cat > .github/centos7-pack.sh <<'CENTOS7_SCRIPT'
+          #!/bin/bash
+          set -e
+          cd /work
+
+          # 修复 CentOS 7（已 EOL）的 yum 仓库，指向 vault.centos.org
+          sed -i \
+            -e 's|^mirrorlist=|#mirrorlist=|g' \
+            -e 's|^# *baseurl=http://mirror.centos.org/centos/$releasever|baseurl=http://vault.centos.org/7.9.2009|g' \
+            /etc/yum.repos.d/CentOS-*.repo
+          yum install -y epel-release centos-release-scl
+          sed -i \
+            -e 's|^mirrorlist=|#mirrorlist=|g' \
+            -e 's|^# *baseurl=http://mirror.centos.org/centos/7/sclo|baseurl=http://vault.centos.org/7.9.2009/sclo|g' \
+            /etc/yum.repos.d/CentOS-SCLo-*.repo
+          yum makecache
+          yum install -y \
+              devtoolset-9-gcc devtoolset-9-gcc-c++ \
+              unzip curl perl ninja-build python3 \
+              rh-git227-git \
+              perl-IPC-Cmd perl-Time-Piece \
+              rpm-build
+
+          # 启用 devtoolset-9（GCC 9.x，支持 C++17）与 rh-git227（git 2.27）
+          source /opt/rh/devtoolset-9/enable
+          source /opt/rh/rh-git227/enable
+          # 显式指定编译器，确保 xmake/cmake 构建依赖包时使用 devtoolset 的 gcc 而非系统 gcc 4.8.5
+          export CC=$(command -v gcc)
+          export CXX=$(command -v g++)
+          gcc --version
+          rpmbuild --version
+
+          # 安装 xmake 预编译版（用 Zig 工具链构建，支持 glibc >= 2.17，可在 CentOS 7 运行）
+          curl -fsSL https://xmake.io/shget.text | bash -s v3.0.8
+          source ~/.xmake/profile
+
+          xmake repo --update
+          # releasedbg 体积偏大（带调试符号），release 才是正常体积的发布构建；
+          # 这里先做一次完整 config/build 确保依赖包就绪并产出可跑的 gf，
+          # 供 doc --build-json 与 rpm 构建复用同一份 xrepo 包缓存。
+          xmake config -vD --policies=build.ccache -o tmp/build -m release --yes
+          xmake build --yes -vD goldfish
+
+          # 重建函数文档索引（随 tests/** 一并安装进 rpm）
+          bin/gf doc --build-json
+
+          # 只打 rpm：在 CentOS 7 容器内走 srpm->rpm 路线，产出链接 glibc 2.17
+          # 的二进制 rpm。xmake.lua 的 on_buildcmd 已对 rpm/srpm 显式 source
+          # devtoolset-9 后再 xmake config/build，确保 %build 阶段也用 GCC 9。
+          xmake pack -f rpm -vyD goldfish
+          CENTOS7_SCRIPT
+          docker run --rm \
+            -v "$PWD:/work" -w /work \
+            -v "$XMAKE_GLOBALDIR:/work/.xmake-global" \
+            -e XMAKE_ROOT=y \
+            -e XMAKE_GLOBALDIR=/work/.xmake-global \
+            centos:7 bash /work/.github/centos7-pack.sh
+
+      - name: Locate rpm artifacts
+        id: locate
+        run: |
+          set -e
+          DIR="tmp/build/xpack/goldfish"
+          echo "DIR=$DIR" >> $GITHUB_ENV
+          # rpmbuild --rebuild 把二进制 rpm 写到 _rpmdir/<arch>/ 子目录
+          find "$DIR" -name '*.rpm' -exec ls -lh {} \;
+          RPM=$(find "$DIR" -name '*.x86_64.rpm' | head -1)
+          SRPM=$(find "$DIR" -name '*.src.rpm' | head -1 || true)
+          echo "RPM=$RPM" >> $GITHUB_ENV
+          echo "SRPM=$SRPM" >> $GITHUB_ENV
+          echo "Found rpm: $RPM"
+          echo "Found srpm: $SRPM"
+
+      - name: Create summary table
+        run: |
+          echo "## CentOS 7 rpm 包" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| 类型 | 文件名 | 大小 |" >> $GITHUB_STEP_SUMMARY
+          echo "|------|--------|------|" >> $GITHUB_STEP_SUMMARY
+          DIR="tmp/build/xpack/goldfish"
+          find "$DIR" -name '*.rpm' | while read -r f; do
+            size=$(ls -lh "$f" | awk '{print $5}')
+            kind=$(case "$f" in *.src.rpm) echo "SRPM";; *) echo "RPM";; esac)
+            echo "| $kind | \`$(basename "$f")\` | $size |" >> $GITHUB_STEP_SUMMARY
+          done
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "*目录: \`$DIR\`*" >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload rpm artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldfish-centos7-rpm
+          path: tmp/build/xpack/goldfish/**/*.rpm
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Release
+        uses: softprops/action-gh-release@v1
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          prerelease: true
+          files: |
+            tmp/build/xpack/goldfish/**/*.rpm
