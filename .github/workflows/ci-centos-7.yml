@@ -43,11 +43,23 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
-          sed -i 's|^mirrorlist=|#mirrorlist=|g; s|^#baseurl=http://mirror.centos.org/centos/$releasever|baseurl=http://vault.centos.org/7.9.2009|g' /etc/yum.repos.d/CentOS-*.repo
-          yum update -y
-          yum install -y epel-release
-          yum install -y centos-release-scl
-          sed -i 's|^mirrorlist=|#mirrorlist=|g; s|^#baseurl=http://mirror.centos.org/centos/$releasever|baseurl=http://vault.centos.org/7.9.2009|g' /etc/yum.repos.d/CentOS-SCLo-*.repo
+          set -e
+          # CentOS 7 已 EOL，官方镜像下线，统一指向 vault.centos.org
+          # 1) 修复 base/updates/extras 仓库
+          sed -i \
+            -e 's|^mirrorlist=|#mirrorlist=|g' \
+            -e 's|^# *baseurl=http://mirror.centos.org/centos/\$releasever|baseurl=http://vault.centos.org/7.9.2009|g' \
+            /etc/yum.repos.d/CentOS-*.repo
+
+          yum install -y epel-release centos-release-scl
+
+          # 2) 修复 SCLo 仓库（baseurl 路径为 /centos/7/sclo/...，与 base 不同）
+          sed -i \
+            -e 's|^mirrorlist=|#mirrorlist=|g' \
+            -e 's|^# *baseurl=http://mirror.centos.org/centos/7/sclo|baseurl=http://vault.centos.org/7.9.2009/sclo|g' \
+            /etc/yum.repos.d/CentOS-SCLo-*.repo
+
+          yum makecache
           yum install -y \
               devtoolset-9-gcc devtoolset-9-gcc-c++ \
               unzip curl perl ninja-build python3 \
