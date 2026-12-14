@@ -58,13 +58,10 @@ jobs:
         run: |
           set -e
           mkdir -p "$XMAKE_GLOBALDIR"
-          # 用 heredoc 把脚本喂给容器，避免 bash -c '...' 单引号嵌套问题
-          docker run --rm \
-            -v "$PWD:/work" -w /work \
-            -v "$XMAKE_GLOBALDIR:/work/.xmake-global" \
-            -e XMAKE_ROOT=y \
-            -e XMAKE_GLOBALDIR=/work/.xmake-global \
-            centos:7 bash -s <<'CENTOS7_SCRIPT'
+          # 把脚本写到工作区文件，再挂进容器执行，避免 bash -c '...' 单引号
+          # 嵌套与 heredoc 缩进识别问题。
+          cat > .github/centos7-build.sh <<'CENTOS7_SCRIPT'
+          #!/bin/bash
           set -e
           cd /work
 
@@ -122,3 +119,9 @@ jobs:
           run_test tools/pi/tests
           run_test tools/repl/tests
           CENTOS7_SCRIPT
+          docker run --rm \
+            -v "$PWD:/work" -w /work \
+            -v "$XMAKE_GLOBALDIR:/work/.xmake-global" \
+            -e XMAKE_ROOT=y \
+            -e XMAKE_GLOBALDIR=/work/.xmake-global \
+            centos:7 bash /work/.github/centos7-build.sh
