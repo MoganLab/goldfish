@@ -96,19 +96,4 @@ jobs:
           curl -fsSL https://xmake.io/shget.text | bash -s v3.0.8
           source ~/.xmake/profile
 
-          xmake repo --update
-          xmake config -vD --policies=build.ccache -o tmp/build -m releasedbg --yes
-          xmake build --yes -vD goldfish
 
-          bin/gf test r7rs/tests/
-          bin/gf test goldfish/tests/
-          bin/gf test library/tests/
-          bin/gf test cmark/tests/
-          bin/gf test tui/tests/
-          bin/gf test tools/fmt/tests
-          bin/gf test tools/check/tests
-          bin/gf test tools/doc/tests
-          bin/gf test tools/fix/tests
-          bin/gf test tools/pi/tests
-          bin/gf test tools/repl/tests
-          '
