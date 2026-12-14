@@ -87,14 +87,9 @@ jobs:
           source /opt/rh/devtoolset-9/enable
           source /opt/rh/rh-git227/enable
 
-          # 从源码编译安装 xmake（预编译二进制对 glibc 2.17 兼容性不确定）
-          git clone --depth 1 https://github.com/xmake-io/xmake.git /tmp/xmake
-          cd /tmp/xmake
-          ./configure
-          make -j"$(nproc)"
-          ./scripts/get.sh __local__ __install_only__
+          # 安装 xmake 预编译版（v2.9.8+ 用 Zig 工具链构建，支持 glibc >= 2.17，可在 CentOS 7 运行）
+          curl -fsSL https://xmake.io/shget.text | bash -s v2.9.8
           source ~/.xmake/profile
-          cd /work
 
           xmake repo --update
           xmake config -vD --policies=build.ccache -o tmp/build -m releasedbg --yes
