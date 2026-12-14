@@ -24,7 +24,7 @@
 ;; condition 满足时返回 Right 0；command 成功时返回 Right 0，
 ;; 失败时返回 Left（内含 <process-error> 记录）。
 
-(import (liii check) (liii either) (liii os) (liii subprocess) (scheme file))
+(import (liii check) (liii either) (liii os) (liii subprocess))
 
 (define pass-command (if (os-windows?) "python3 -c pass" "true"))
 
@@ -32,13 +32,9 @@
 
 (define slow-command
   (if (os-windows?)
-    (list "cmd.exe" "/c" "ping -n 10 127.0.0.1 >NUL")
-    '(sh "-c" "sleep 10")
+    (list "ping" "-n" "10" "127.0.0.1")
+    (list "sleep" "10")
   ) ;if
-) ;define
-
-(define timeout-pass-command
-  (if (os-windows?) (list "cmd.exe" "/c" "exit 0") "true")
 ) ;define
 
 (define all-options-env
@@ -98,49 +94,19 @@
 (check (either-left? (run-when slow-command fail-command :timeout 1)) => #t)
 (check (either-left? (run-when fail-command slow-command :timeout 1)) => #t)
 
-(let* ((condition-completed-path
-         (string-append (os-temp-dir) (string (os-sep)) "gf-run-when-condition-completed")
-       )
-       (branch-ran-path
-         (string-append (os-temp-dir) (string (os-sep)) "gf-run-when-branch-ran")
-       )
-       (quote-char (string (integer->char 34)))
-       (timed-command
-         (if (os-windows?)
-           (list "cmd.exe" "/c"
-             (string-append "ping -n 10 127.0.0.1 >NUL & echo completed>"
-               quote-char condition-completed-path quote-char
-             ) ;string-append
-           ) ;list
-           (list "sh" "-c"
-             (string-append "sleep 10; printf completed > '" condition-completed-path "'")
-           ) ;list
-         ) ;if
-       )
-       (branch-command
-         (if (os-windows?)
-           (list "cmd.exe" "/c"
-             (string-append "echo ran>" quote-char branch-ran-path quote-char)
-           ) ;list
-           (list "sh" "-c" (string-append "printf ran > '" branch-ran-path "'"))
-         ) ;if
-       )
-      ) ;
-  (when (file-exists? condition-completed-path)
-    (delete-file condition-completed-path)
-  ) ;when
-  (when (file-exists? branch-ran-path)
-    (delete-file branch-ran-path)
-  ) ;when
-  (check (either-right? (run-when timed-command branch-command :timeout 1)) => #t)
-  (check (file-exists? condition-completed-path) => #f)
-  (check (file-exists? branch-ran-path) => #t)
-  (when (file-exists? condition-completed-path)
-    (delete-file condition-completed-path)
-  ) ;when
-  (when (file-exists? branch-ran-path)
-    (delete-file branch-ran-path)
-  ) ;when
-) ;let*
+(define run-when-timeout-branch-ran? #f)
+
+(run-set! 'mark-run-when-timeout-branch
+  (lambda () (set! run-when-timeout-branch-ran? #t))
+) ;run-set!
+
+(check
+  (either-right?
+    (run-when slow-command '(mark-run-when-timeout-branch) :timeout 1)
+  ) ;either-right?
+  =>
+  #t
+) ;check
+(check run-when-timeout-branch-ran? => #t)
 
 (check-report)

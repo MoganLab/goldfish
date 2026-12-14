@@ -194,19 +194,33 @@
   =>
   #t
 ) ;check
-(run-set! 'assert-combinator-cwd
-  (lambda (expected)
-    (unless (string=? (getcwd) expected)
-      (error "run-and did not apply :cwd")
-    ) ;unless
-  ) ;lambda
-) ;run-set!
-(check
-  (either-right? (run-and (list 'assert-combinator-cwd (os-temp-dir)) :cwd (os-temp-dir))
-  ) ;either-right?
-  =>
-  #t
-) ;check
+(let* ((expected-cwd (os-temp-dir))
+       (resolved-cwd (path->string (path-realpath expected-cwd)))
+       (cwd-output-path
+         (string-append (os-temp-dir) (string (os-sep)) "gf-run-and-cwd-output")
+       )
+       (cwd-command (if (os-windows?) (list "cmd.exe" "/c" "cd") (list "pwd" "-P"))
+       )
+      ) ;
+  (when (file-exists? cwd-output-path)
+    (delete-file cwd-output-path)
+  ) ;when
+  (let ((result (run-and cwd-command :cwd expected-cwd :stdout cwd-output-path)))
+    (check (either-right? result) => #t)
+    (check (file-exists? cwd-output-path) => #t)
+    (when (file-exists? cwd-output-path)
+      (check
+        (string=?
+          (path->string (path-realpath (string-trim-both (path-read-text cwd-output-path))))
+          resolved-cwd
+        ) ;string=?
+        =>
+        #t
+      ) ;check
+      (delete-file cwd-output-path)
+    ) ;when
+  ) ;let
+) ;let*
 (check
   (either-right? (run-and (if (os-windows?)
                             (list "cmd.exe" "/c" "findstr /c:payload")
@@ -244,21 +258,23 @@
        (stderr-path (string-append (os-temp-dir) (string (os-sep)) "gf-run-and-stream-last-stderr")
        ) ;stderr-path
        (quote-char (string (integer->char 34)))
-       (early-output
-         (if (os-windows?)
-           (list "cmd.exe" "/c"
-             (string-append "if exist " quote-char stdout-path quote-char
-               " exit /b 1 & if exist " quote-char stderr-path quote-char
-               " exit /b 1 & echo early-stdout & echo early-stderr 1>&2"
-             ) ;string-append
-           ) ;list
-           (list "sh" "-c"
-             (string-append "test ! -e '" stdout-path
-               "' && test ! -e '" stderr-path
-               "' && printf 'early-stdout\\n' && printf 'early-stderr\\n' >&2"
-             ) ;string-append
-           ) ;list
-         ) ;if
+       (early-output (if (os-windows?)
+                       (list "cmd.exe"
+                         "/c"
+                         (string-append "if exist " quote-char stdout-path
+                           quote-char " exit /b 1 & if exist " quote-char
+                           stderr-path quote-char
+                           " exit /b 1 & echo early-stdout & echo early-stderr 1>&2"
+                         ) ;string-append
+                       ) ;list
+                       (list "sh"
+                         "-c"
+                         (string-append "test ! -e '" stdout-path
+                           "' && test ! -e '" stderr-path
+                           "' && printf 'early-stdout\\n' && printf 'early-stderr\\n' >&2"
+                         ) ;string-append
+                       ) ;list
+                     ) ;if
        ) ;early-output
        (write-last (if (os-windows?)
                      (list "cmd.exe" "/c" "echo last-stdout & echo last-stderr 1>&2")
@@ -273,11 +289,7 @@
   (when (file-exists? stderr-path)
     (delete-file stderr-path)
   ) ;when
-  (check (either-right? (run-and early-output
-                          write-last
-                          :stdout stdout-path
-                          :stderr stderr-path
-                        ) ;run-and
+  (check (either-right? (run-and early-output write-last :stdout stdout-path :stderr stderr-path)
          ) ;either-right?
     =>
     #t
