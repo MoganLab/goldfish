@@ -305,6 +305,11 @@ xpack ("goldfish")
         elseif is_plat("macosx") then
             package:set("basename", "goldfish-scheme-$(arch)-v$(version)-darwin")
         else
-            package:set("basename", "goldfish-scheme-$(arch)-v$(version)")
+            local distro = os.getenv("GOLDFISH_PACK_DISTRO")
+            if distro and distro ~= "" then
+                package:set("basename", "goldfish-scheme-$(arch)-v$(version)-" .. distro)
+            else
+                package:set("basename", "goldfish-scheme-$(arch)-v$(version)")
+            end
         end
     end)
