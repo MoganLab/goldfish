@@ -40,9 +40,9 @@
 #include <sys/random.h>
 #elif defined(__EMSCRIPTEN__)
 #include <limits.h>
-#else
+#elif defined(TB_CONFIG_OS_LINUX)
 #include <linux/limits.h>
-#if defined(TB_CONFIG_OS_LINUX)
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25))
 #include <sys/random.h>
 #endif
 #endif
