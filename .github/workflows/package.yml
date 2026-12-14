@@ -11,7 +11,9 @@ on:
     tags:
       - '*'
 jobs:
-  build:
+  package-debian:
+    # cd-ubuntu2204-* 临时测试 tag 只跑 Ubuntu job，跳过无关打包
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') }}
     runs-on: ubuntu-22.04
     container: debian:trixie
     env:
@@ -140,7 +142,177 @@ jobs:
       uses: actions/upload-artifact@v4
       if: github.event_name == 'workflow_dispatch'
       with:
-        name: goldfish-packages
+        name: goldfish-debian-package
+        path: tmp/build/xpack/goldfish/*.deb
+        retention-days: 30
+        if-no-files-found: error
+
+    - name: Release
+      uses: softprops/action-gh-release@v1
+      if: startsWith(github.ref, 'refs/tags/')
+      with:
+        prerelease: true
+        files: |
+          tmp/build/xpack/goldfish/*.deb
+
+  package-ubuntu-2204:
+    runs-on: ubuntu-22.04
+    env:
+      XMAKE_ROOT: y
+      DEBIAN_FRONTEND: noninteractive
+      GOLDFISH_PACK_DISTRO: ubuntu22.04
+
+    steps:
+    - name: Install Dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          git \
+          curl \
+          7zip \
+          unzip \
+          ca-certificates \
+          build-essential \
+          pkg-config \
+          devscripts \
+          debhelper \
+          ninja-build \
+          python3
+
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+
+    - name: git add safe directory
+      run: git config --global --add safe.directory '*'
+
+    - name: Determine Version
+      id: get_version
+      run: |
+        REF_NAME="${{ github.ref }}"
+        MANUAL_VER="${{ inputs.manual_version }}"
+        if [ -n "$MANUAL_VER" ]; then
+          RAW_VERSION="$MANUAL_VER"
+        elif [[ "$REF_NAME" == refs/tags/* ]]; then
+          RAW_VERSION=${REF_NAME#refs/tags/}
+          RAW_VERSION=${RAW_VERSION//\//}
+        else
+          RAW_VERSION=$(date +%Y.%m.%d)
+        fi
+        if [[ "$RAW_VERSION" == v* ]]; then
+          CLEAN_VERSION=${RAW_VERSION#v}
+        else
+          CLEAN_VERSION="$RAW_VERSION"
+        fi
+        echo "VERSION_TAG=$RAW_VERSION" >> $GITHUB_ENV
+        echo "VERSION_NUM=$CLEAN_VERSION" >> $GITHUB_ENV
+        echo "Version tag: $RAW_VERSION"
+        echo "Version num: $CLEAN_VERSION"
+
+    - name: Setup xmake
+      uses: xmake-io/github-action-setup-xmake@v1
+      with:
+        xmake-version: v3.0.8
+        actions-cache-folder: '.xmake-cache'
+
+    - name: Expose xmake to dpkg build environment
+      run: |
+        # debuild/dpkg-buildpackage 会重置 PATH，setup-xmake 的安装目录不在其中；
+        # 在 /usr/bin 放 wrapper，保证 debian/rules 里的 `xmake build` 能找到 xmake
+        XMAKE_BIN=$(command -v xmake)
+        printf '#!/bin/sh\nexec "%s" "$@"\n' "$XMAKE_BIN" | sudo tee /usr/bin/xmake >/dev/null
+        sudo chmod +x /usr/bin/xmake
+        /usr/bin/xmake --version
+
+    - name: set XMAKE_GLOBALDIR
+      run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> $GITHUB_ENV
+
+    - name: xmake repo --update
+      run: xmake repo --update
+
+    - name: cache packages from xrepo
+      uses: actions/cache@v3
+      with:
+        path: |
+          ${{ env.XMAKE_GLOBALDIR }}/.xmake/packages
+        key: ubuntu-22.04-xrepo-${{ hashFiles('**/xmake.lua') }}
+
+    - name: Fetch xmake deb template
+      run: |
+        TEMPLATE_ROOT=.tmp/xpack-deb-template/debian
+        BASE_URL=https://raw.githubusercontent.com/xmake-io/xmake/v3.0.8/xmake/scripts/xpack/deb/debian
+
+        mkdir -p "$TEMPLATE_ROOT/source"
+        curl -fsSL "$BASE_URL/README.Debian" -o "$TEMPLATE_ROOT/README.Debian"
+        curl -fsSL "$BASE_URL/changelog" -o "$TEMPLATE_ROOT/changelog"
+        curl -fsSL "$BASE_URL/control" -o "$TEMPLATE_ROOT/control"
+        curl -fsSL "$BASE_URL/copyright" -o "$TEMPLATE_ROOT/copyright"
+        curl -fsSL "$BASE_URL/rules" -o "$TEMPLATE_ROOT/rules"
+        curl -fsSL "$BASE_URL/source/format" -o "$TEMPLATE_ROOT/source/format"
+        sed -i '2a export XMAKE_ROOT=y' "$TEMPLATE_ROOT/rules"
+        # debuild/dpkg-buildpackage 会清洗环境变量，在 rules 里显式固定包缓存目录，
+        # 复用 xrepo 缓存并保证 rules 内重建时能找到已装依赖
+        sed -i "2a export XMAKE_GLOBALDIR=${XMAKE_GLOBALDIR}" "$TEMPLATE_ROOT/rules"
+        chmod +x "$TEMPLATE_ROOT/rules"
+        # Ubuntu 22.04 仓库无 xmake apt 包，xmake 由 setup action 装到 .xmake-cache
+        # （非 dpkg 可识别的包），而 xmake deb packer 会把 xmake 写进
+        # Build-Depends-Arch，导致 dpkg-checkbuilddeps 报 Unmet build dependencies: xmake。
+        # 删掉该行跳过校验；rules 里的 `xmake build` 通过 /usr/bin/xmake wrapper 执行。
+        sed -i '/^Build-Depends-Arch:/d' "$TEMPLATE_ROOT/control"
+
+    - name: Config and Build
+      run: |
+        sed -i 's|"deb", "rpm", "srpm"|"deb"|g' xmake.lua
+        sed -i '/set_formats("deb")/a\        set_specfile(".tmp/xpack-deb-template/debian")' xmake.lua
+        xmake config -vyD -o tmp/build
+        xmake build goldfish
+
+    - name: Build function doc index
+      run: ./bin/gf doc --build-json
+
+    - name: Package
+      run: xmake pack -f deb -vyD goldfish
+
+    - name: Verify package name
+      run: |
+        DIR="tmp/build/xpack/goldfish"
+        echo "Expected distro suffix: ubuntu22.04"
+        ls -lh "$DIR"/*.deb
+        if ! ls "$DIR"/*-ubuntu22.04.deb >/dev/null 2>&1; then
+          echo "::error::产物文件名里没找到 ubuntu22.04 标识，检查 GOLDFISH_PACK_DISTRO 是否生效"
+          exit 1
+        fi
+
+    - name: Create summary table
+      run: |
+        echo "## 生成的包文件 (Ubuntu 22.04)" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "| 类型 | 文件名 | 大小 | 版本 | 架构 |" >> $GITHUB_STEP_SUMMARY
+        echo "|------|--------|------|------|------|" >> $GITHUB_STEP_SUMMARY
+
+        DIR="tmp/build/xpack/goldfish"
+
+        for deb in "$DIR"/*.deb; do
+            if [ -f "$deb" ]; then
+                size=$(ls -lh "$deb" | awk '{print $5}')
+                info=$(dpkg-deb -f "$deb" 2>/dev/null)
+                pkg=$(echo "$info" | grep "^Package" | cut -d' ' -f2- || echo "")
+                ver=$(echo "$info" | grep "^Version" | cut -d' ' -f2- || echo "")
+                arch=$(echo "$info" | grep "^Architecture" | cut -d' ' -f2- || echo "")
+
+                echo "| Ubuntu 22.04 | \`$(basename "$deb")\` | $size | $ver | $arch |" >> $GITHUB_STEP_SUMMARY
+            fi
+        done
+
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "*目录: \`$DIR\`*" >> $GITHUB_STEP_SUMMARY
+
+    - name: Upload Ubuntu 22.04 package artifact
+      uses: actions/upload-artifact@v4
+      if: github.event_name == 'workflow_dispatch'
+      with:
+        name: goldfish-ubuntu-2204-package
         path: tmp/build/xpack/goldfish/*.deb
         retention-days: 30
         if-no-files-found: error
@@ -154,6 +326,7 @@ jobs:
           tmp/build/xpack/goldfish/*.deb
 
   package-windows-zip:
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') }}
     runs-on: windows-2025
     env:
       XMAKE_GLOBALDIR: ${{ github.workspace }}/.xmake-global
@@ -250,6 +423,7 @@ jobs:
           tmp/build/xpack/goldfish/*.zip
 
   package-macos:
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') }}
     # GitHub 已退役 Intel macOS runner（macos-13 于 2025-12 下线），
     # 当前所有 macOS runner 均为 Apple Silicon (arm64)，故只产出 arm64 包。
     # Intel Mac 用户走源码编译（Homebrew formula 回退到 build）。
