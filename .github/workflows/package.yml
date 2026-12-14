@@ -12,6 +12,8 @@ on:
       - '*'
 jobs:
   package-debian:
+    # cd-ubuntu2204-* 临时测试 tag 只跑 Ubuntu job，跳过无关打包
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') }}
     runs-on: ubuntu-22.04
     container: debian:trixie
     env:
@@ -214,6 +216,15 @@ jobs:
         xmake-version: v3.0.8
         actions-cache-folder: '.xmake-cache'
 
+    - name: Expose xmake to dpkg build environment
+      run: |
+        # debuild/dpkg-buildpackage 会重置 PATH，setup-xmake 的安装目录不在其中；
+        # 在 /usr/bin 放 wrapper，保证 debian/rules 里的 `xmake build` 能找到 xmake
+        XMAKE_BIN=$(command -v xmake)
+        printf '#!/bin/sh\nexec "%s" "$@"\n' "$XMAKE_BIN" | sudo tee /usr/bin/xmake >/dev/null
+        sudo chmod +x /usr/bin/xmake
+        /usr/bin/xmake --version
+
     - name: set XMAKE_GLOBALDIR
       run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> $GITHUB_ENV
 
@@ -240,13 +251,15 @@ jobs:
         curl -fsSL "$BASE_URL/rules" -o "$TEMPLATE_ROOT/rules"
         curl -fsSL "$BASE_URL/source/format" -o "$TEMPLATE_ROOT/source/format"
         sed -i '2a export XMAKE_ROOT=y' "$TEMPLATE_ROOT/rules"
+        # debuild/dpkg-buildpackage 会清洗环境变量，在 rules 里显式固定包缓存目录，
+        # 复用 xrepo 缓存并保证 rules 内重建时能找到已装依赖
+        sed -i "2a export XMAKE_GLOBALDIR=${XMAKE_GLOBALDIR}" "$TEMPLATE_ROOT/rules"
         chmod +x "$TEMPLATE_ROOT/rules"
         # Ubuntu 22.04 仓库无 xmake apt 包，xmake 由 setup action 装到 .xmake-cache
         # （非 dpkg 可识别的包），而 xmake deb packer 会把 xmake 写进
         # Build-Depends-Arch，导致 dpkg-checkbuilddeps 报 Unmet build dependencies: xmake。
-        # 删掉该行后 debuild 不再校验 xmake 是否为已装 apt 包；rules 仍用 PATH 里的
-        # xmake 完成构建（XMAKE_ROOT=y 已在 rules 中 export）。
-        sed -i '/Build-Depends-Arch:/d' "$TEMPLATE_ROOT/control"
+        # 删掉该行跳过校验；rules 里的 `xmake build` 通过 /usr/bin/xmake wrapper 执行。
+        sed -i '/^Build-Depends-Arch:/d' "$TEMPLATE_ROOT/control"
 
     - name: Config and Build
       run: |
@@ -313,6 +326,7 @@ jobs:
           tmp/build/xpack/goldfish/*.deb
 
   package-windows-zip:
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') }}
     runs-on: windows-2025
     env:
       XMAKE_GLOBALDIR: ${{ github.workspace }}/.xmake-global
@@ -409,6 +423,7 @@ jobs:
           tmp/build/xpack/goldfish/*.zip
 
   package-macos:
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') }}
     # GitHub 已退役 Intel macOS runner（macos-13 于 2025-12 下线），
     # 当前所有 macOS runner 均为 Apple Silicon (arm64)，故只产出 arm64 包。
     # Intel Mac 用户走源码编译（Homebrew formula 回退到 build）。
