@@ -72701,66 +72701,78 @@ static token_t token(s7_scheme *sc) /* inline here is slower */
 
 static int32_t read_x_char(s7_scheme *sc, int32_t i, s7_pointer port)
 {
-  /* possible "\xn...;" char (write creates these things, so we have to read them)
-   *   but we could have crazy input like "\x -- with no trailing double quote
+  /* R7RS 6.7 / 7.1.1: "\x<hex scalar value>;" names the character whose Unicode
+   *   scalar value is the given hex number (variable length, 0..#x10FFFF, no
+   *   surrogates #xD800..#xDFFF).  The semicolon is the terminator.
+   * Goldfish strings are byte sequences: we encode the scalar value as UTF-8
+   *   (see AGENTS.md 2.5), consistent with the char literal "#\x<hex>" path.
+   * As a lenient extension we also accept the run of hex digits without the
+   *   trailing semicolon when it is bounded by the closing quote ("\xNN"),
+   *   matching prior behavior; a non-hex char before ';' is a read error.
    */
-  for (int32_t c_ctr = 0; ; c_ctr++)
+  int32_t c_ctr = 0;
+  uint32_t cp = 0;
+  while (true)
     {
-      int32_t d1, d2, c = inchar(port);
-      if (c == '"')                  /* "\x" -> error, "\x44" or "\x44;" -> #\D */
+      int32_t c = inchar(port);
+      if (c == '"')                  /* end of string before ';' (lenient) */
 	{
 	  if (c_ctr == 0)            /* "\x" */
- 	    read_error_nr(sc, "unknown backslash usage -- perhaps you meant two backslashes?");
-	  backchar(c, port);         /* "\x44" I think -- not sure about this -- Guile is happy but I think it contradicts r7rs.pdf */
-	  return(i);
+	    read_error_nr(sc, "unknown backslash usage -- perhaps you meant two backslashes?");
+	  backchar(c, port);          /* let the caller see the closing quote */
+	  break;
 	}
-      if (c == ';')
+      if (c == ';')                 /* R7RS terminator */
 	{
 	  if (c_ctr == 0)            /* "\x;" */
- 	    read_error_nr(sc, "unknown backslash usage -- perhaps you meant two backslashes?");
-	  return(i);                 /* "\x44;" */
+	    read_error_nr(sc, "unknown backslash usage -- perhaps you meant two backslashes?");
+	  break;
 	}
-      if (c == EOF)                  /* "\x<eof> */
+      if (c == EOF)                 /* "\x<eof> */
 	{
 	  read_error_nr(sc, "#<eof> in midst of hex-char");
 	  return(i);
 	}
-      d1 = digits[c];
-      if (d1 >= 16)                  /* "\x4H", also "\x44H" which Guile thinks is ok -- it apparently reads 2 digits and quits? */
-	{
-	  if (c_ctr == 0)
-	    read_error_nr(sc, "unknown backslash usage -- perhaps you meant two backslashes?");
-	  backchar(c, port);
-	  return(i);
-	}
-      /* perhaps if c_ctr==0 error else backchar + return(i??) */
+      int32_t d = digits[c];
+      if (d >= 16)                   /* non-hex before ';': syntax error */
+	read_error_nr(sc, "bad hex digit in \\x escape");
+      if (c_ctr >= 8)                /* at most 8 hex digits per R7RS */
+	read_error_nr(sc, "hex scalar value too long in \\x escape");
+      cp = (cp << 4) | (uint32_t)d;
+      c_ctr++;
+    }
 
-      c = inchar(port);
-      if (c == '"')                  /* "\x4" */
-	{
-	  sc->strbuf[i++] = (unsigned char)d1;
-	  backchar((char)c, port);
-	  return(i);
-	}
-      if (c == ';')                  /* "\x4;" */
-	{
-	  sc->strbuf[i++] = (unsigned char)d1;
-	  return(i);
-	}
-      if (c == EOF)                  /* "\x4<eof> */
-	{
-	  read_error_nr(sc, "#<eof> in midst of hex-char");
-	  return(i);
-	}
-      d2 = digits[c];
-      if (d2 >= 16)
-	{
-	  if (c_ctr == 0)
-	    read_error_nr(sc, "unknown backslash usage -- perhaps you meant two backslashes?");
-	  backchar(c, port);
-	  return(i);
-	}
-      sc->strbuf[i++] = (unsigned char)(16 * d1 + d2);
+  if (cp > 0x10FFFF)
+    read_error_nr(sc, "hex scalar value out of range in \\x escape");
+  if (cp >= 0xD800 && cp <= 0xDFFF)
+    read_error_nr(sc, "surrogate code point in \\x escape");
+
+  /* encode cp as UTF-8 into strbuf */
+  if (cp < 0x80)
+    {
+      if (i >= sc->strbuf_size) resize_strbuf(sc, i);
+      sc->strbuf[i++] = (unsigned char)cp;
+    }
+  else if (cp < 0x800)
+    {
+      if (i + 2 >= sc->strbuf_size) resize_strbuf(sc, i + 2);
+      sc->strbuf[i++] = (unsigned char)(0xC0 | (cp >> 6));
+      sc->strbuf[i++] = (unsigned char)(0x80 | (cp & 0x3F));
+    }
+  else if (cp < 0x10000)
+    {
+      if (i + 3 >= sc->strbuf_size) resize_strbuf(sc, i + 3);
+      sc->strbuf[i++] = (unsigned char)(0xE0 | (cp >> 12));
+      sc->strbuf[i++] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F));
+      sc->strbuf[i++] = (unsigned char)(0x80 | (cp & 0x3F));
+    }
+  else
+    {
+      if (i + 4 >= sc->strbuf_size) resize_strbuf(sc, i + 4);
+      sc->strbuf[i++] = (unsigned char)(0xF0 | (cp >> 18));
+      sc->strbuf[i++] = (unsigned char)(0x80 | ((cp >> 12) & 0x3F));
+      sc->strbuf[i++] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F));
+      sc->strbuf[i++] = (unsigned char)(0x80 | (cp & 0x3F));
     }
   return(i);
 }
