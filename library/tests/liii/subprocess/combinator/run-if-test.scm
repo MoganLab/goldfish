@@ -31,9 +31,17 @@
 
 (define slow-command
   (if (os-windows?)
-    "python3 -c \"import time; time.sleep(2)\""
-    '(sh "-c" "sleep 2")
+    (list "cmd.exe" "/c" "ping -n 10 127.0.0.1 >NUL")
+    '(sh "-c" "sleep 10")
   ) ;if
+) ;define
+
+(define timeout-pass-command
+  (if (os-windows?) (list "cmd.exe" "/c" "exit 0") "true")
+) ;define
+
+(define timeout-fail-command
+  (if (os-windows?) (list "cmd.exe" "/c" "exit 1") "false")
 ) ;define
 
 (define all-options-env
@@ -117,6 +125,13 @@
   #t
 ) ;check
 (check (either-left? (run-if pass-command slow-command fail-command :timeout 1))
+  =>
+  #t
+) ;check
+(check
+  (either-right?
+    (run-if slow-command timeout-fail-command timeout-pass-command :timeout 1)
+  ) ;either-right?
   =>
   #t
 ) ;check

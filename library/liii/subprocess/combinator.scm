@@ -78,20 +78,33 @@
       ) ;if
     ) ;define
 
-    (define (%combinator-command-options opts first? timeout)
+    (define (%combinator-command-options opts first? apply-stream-options? timeout)
       (list
         :cwd     (%keyword-value :cwd opts #f)
         :env     (%keyword-value :env opts #f)
         :timeout timeout
         :input   (if first? (%keyword-value :input opts #f) #f)
         :stdin   (if first? (%keyword-value :stdin opts #f) #f)
-        :stdout  (or (%keyword-value :stdout opts #f) 'inherit)
-        :stderr  (or (%keyword-value :stderr opts #f) 'inherit)
+        :stdout
+        (if apply-stream-options?
+          (or (%keyword-value :stdout opts #f) 'inherit)
+          'inherit
+        ) ;if
+        :stderr
+        (if apply-stream-options?
+          (or (%keyword-value :stderr opts #f) 'inherit)
+          'inherit
+        ) ;if
       ) ;list
     ) ;define
 
-    (define (%run-combinator-command runner command opts first? timeout)
-      (apply runner command (%combinator-command-options opts first? timeout))
+    (define (%run-combinator-command runner command opts first?
+              apply-stream-options? timeout
+            ) ;%run-combinator-command
+      (apply runner
+        command
+        (%combinator-command-options opts first? apply-stream-options? timeout)
+      ) ;apply
     ) ;define
 
     (define (run-and . args)
@@ -102,7 +115,15 @@
             ((cmds commands) (first? #t))
             (cond ((null? cmds) (from-right 0))
                   (else
-                    (let ((res (%run-combinator-command run-either (car cmds) opts first? timeout)))
+                    (let ((res (%run-combinator-command run-either
+                                 (car cmds)
+                                 opts
+                                 first?
+                                 (null? (cdr cmds))
+                                 timeout
+                               ) ;%run-combinator-command
+                          ) ;res
+                         ) ;
                       (if (either-right? res)
                         (if (null? (cdr cmds)) (either-map (lambda (_) 0) res) (loop (cdr cmds) #f))
                         res
@@ -123,7 +144,7 @@
             ((cmds commands) (first? #t))
             (cond ((null? cmds) (from-right 0))
                   (else
-                    (let ((res (%run-combinator-command run-either (car cmds) opts first? timeout)))
+                    (let ((res (%run-combinator-command run-either (car cmds) opts first? #t timeout)))
                       (cond ((either-right? res) (from-right 0))
                             ((null? (cdr cmds)) res)
                             (else (loop (cdr cmds) #f))
@@ -144,7 +165,7 @@
             ((cmds commands) (last-res (from-right 0)) (first? #t))
             (if (null? cmds)
               last-res
-              (let ((res (%run-combinator-command run-either (car cmds) opts first? timeout)))
+              (let ((res (%run-combinator-command run-either (car cmds) opts first? #t timeout)))
                 (loop (cdr cmds) (either-map (lambda (_) 0) res) #f)
               ) ;let
             ) ;if
@@ -204,13 +225,14 @@
               (branch-timeout (%combinator-timeout opts #f))
              ) ;
           (%check-timeout "run-if" condition-timeout)
-          (let ((chosen-cmd (if (zero? (%run-combinator-command run condition opts #t condition-timeout))
+          (let ((chosen-cmd (if (zero? (%run-combinator-command run condition opts #t #t condition-timeout))
                               then-cmd
                               else-cmd
                             ) ;if
                 ) ;chosen-cmd
                ) ;
-            (let ((res (%run-combinator-command run-either chosen-cmd opts #f branch-timeout)))
+            (let ((res (%run-combinator-command run-either chosen-cmd opts #f #t branch-timeout))
+                 ) ;
               (either-map (lambda (_) 0) res)
             ) ;let
           ) ;let
@@ -227,9 +249,9 @@
               (branch-timeout (%combinator-timeout opts #f))
              ) ;
           (%check-timeout "run-when" condition-timeout)
-          (if (zero? (%run-combinator-command run condition opts #t condition-timeout))
+          (if (zero? (%run-combinator-command run condition opts #t #t condition-timeout))
             (from-right 0)
-            (let ((res (%run-combinator-command run-either command opts #f branch-timeout)))
+            (let ((res (%run-combinator-command run-either command opts #f #t branch-timeout)))
               (either-map (lambda (_) 0) res)
             ) ;let
           ) ;if

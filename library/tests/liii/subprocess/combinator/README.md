@@ -31,8 +31,12 @@ gf doc liii/subprocess/combinator "run-and"
 `run-and`、`run-or`、`run-sequence`、`run-if` 和 `run-when` 均支持
 `:cwd`、`:env`、`:timeout`、`:input`、`:stdin`、`:stdout`、`:stderr`。
 
-- `:cwd`、`:env`、`:timeout`、`:stdout`、`:stderr` 应用于每个执行的命令。
+- `:cwd`、`:env`、`:timeout` 应用于每个执行的命令；`:stdout`、`:stderr` 应用于每个命令，
+  `run-and` 仅最后一个。
 - `:input`、`:stdin` 只应用于第一个执行的命令；条件组合中即条件命令。
+- `run-and` 的 `:stdout`、`:stderr` 只应用于最后一个命令。
 - `run-if` 和 `run-when` 的条件命令默认超时为 30 秒；显式 `:timeout` 应用于条件和分支命令。
+- `run-if` 和 `run-when` 的条件命令超时按非零退出处理：`run-if` 执行 `else` 分支，
+  `run-when` 执行指定命令。
 - 超时时间按单个命令计算。
 - 未知关键字或缺少值的关键字会抛出 `value-error`。

@@ -11,7 +11,8 @@
 ;; command ... : 多个命令（字符串或列表）。
 ;;
 ;; keyword value ... : 可选
-;; :cwd、:env、:timeout、:stdout、:stderr — 作用到每个命令。
+;; :cwd、:env、:timeout — 作用到每个命令。
+;; :stdout、:stderr — 只对最后一个命令生效。
 ;; :input、:stdin — 只对第一个命令生效。
 ;;
 ;; 返回值
@@ -24,14 +25,20 @@
   (liii either)
   (liii os)
   (liii path)
+  (liii string)
   (liii subprocess)
   (scheme file)
 ) ;import
 
-(define pass-command (if (os-windows?) "python3 -c pass" "true"))
+(define pass-command (if (os-windows?) (list "cmd.exe" "/c" "exit 0") "true"))
+
+(define fail-command (if (os-windows?) (list "cmd.exe" "/c" "exit 1") "false"))
 
 (define all-options-env
-  `(("PATH" . ,(getenv "PATH")) ("GF_COMBINATOR_TEST" . "yes"))
+  (append `(("PATH" . ,(getenv "PATH")))
+    (if (os-windows?) `(("SystemRoot" . ,(getenv "SystemRoot"))) '())
+    '(("GF_COMBINATOR_TEST" . "yes"))
+  ) ;append
 ) ;define
 
 (when (or (os-linux?) (os-macos?))
@@ -97,43 +104,40 @@
 ) ;when
 
 (when (os-windows?)
-  (check (either-right? (run-and "python3 -c pass" "python3 -c pass")) => #t)
-  (check (to-right (run-and "python3 -c pass" "python3 -c pass")) => 0)
-  (let ((res (run-and "python3 -c 1/0" "python3 -c pass")))
+  (check (either-right? (run-and pass-command pass-command)) => #t)
+  (check (to-right (run-and pass-command pass-command)) => 0)
+  (let ((res (run-and fail-command pass-command)))
     (check (either-left? res) => #t)
     (let ((err (to-left res)))
       (check (process-error? err) => #t)
       (check (process-error-code err) => 1)
-      (check (process-error-command err) => "python3 -c 1/0")
+      (check (process-error-command err) => fail-command)
     ) ;let
   ) ;let
-  (let ((res (run-and "python3 -c pass" "python3 -c 1/0")))
+  (let ((res (run-and pass-command fail-command)))
     (check (either-left? res) => #t)
     (let ((err (to-left res)))
       (check (process-error? err) => #t)
       (check (process-error-code err) => 1)
-      (check (process-error-command err) => "python3 -c 1/0")
+      (check (process-error-command err) => fail-command)
     ) ;let
   ) ;let
-  (check (either-right? (run-and "python3 -c pass" "python3 -c pass" :cwd (os-temp-dir)))
+  (check (either-right? (run-and pass-command pass-command :cwd (os-temp-dir)))
     =>
     #t
   ) ;check
-  (check (to-right (run-and "python3 -c pass" "python3 -c pass" :cwd (os-temp-dir)))
-    =>
-    0
-  ) ;check
+  (check (to-right (run-and pass-command pass-command :cwd (os-temp-dir))) => 0)
   (let ((path-env (getenv "PATH")))
     (check
       (either-right?
-        (run-and "python3 -c pass" :env `(("FOO" . "bar") ("PATH" . ,path-env)))
+        (run-and pass-command :env `(("FOO" . "bar") ("PATH" . ,path-env)))
       ) ;either-right?
       =>
       #t
     ) ;check
     (check
       (to-right
-        (run-and "python3 -c pass" :env `(("FOO" . "bar") ("PATH" . ,path-env)))
+        (run-and pass-command :env `(("FOO" . "bar") ("PATH" . ,path-env)))
       ) ;to-right
       =>
       0
@@ -145,34 +149,25 @@
     (when (file-exists? tmpfile)
       (delete-file tmpfile)
     ) ;when
-    (check (either-right? (run-and "python3 -c pass" "python3 -c pass" :stdout tmpfile))
+    (check (either-right? (run-and pass-command pass-command :stdout tmpfile))
       =>
       #t
     ) ;check
-    (check (to-right (run-and "python3 -c pass" "python3 -c pass" :stdout tmpfile))
-      =>
-      0
-    ) ;check
+    (check (to-right (run-and pass-command pass-command :stdout tmpfile)) => 0)
     (when (file-exists? tmpfile)
       (delete-file tmpfile)
     ) ;when
   ) ;let
 
   ;; Multiple commands
-  (check (either-right? (run-and "python3 -c pass" "python3 -c pass" "python3 -c pass"))
-    =>
-    #t
-  ) ;check
-  (check (to-right (run-and "python3 -c pass" "python3 -c pass" "python3 -c pass"))
-    =>
-    0
-  ) ;check
-  (let ((res (run-and "python3 -c pass" "python3 -c 1/0" "python3 -c pass")))
+  (check (either-right? (run-and pass-command pass-command pass-command)) => #t)
+  (check (to-right (run-and pass-command pass-command pass-command)) => 0)
+  (let ((res (run-and pass-command fail-command pass-command)))
     (check (either-left? res) => #t)
     (let ((err (to-left res)))
       (check (process-error? err) => #t)
       (check (process-error-code err) => 1)
-      (check (process-error-command err) => "python3 -c 1/0")
+      (check (process-error-command err) => fail-command)
     ) ;let
   ) ;let
 ) ;when
@@ -185,19 +180,112 @@
 (check-catch 'value-error (run-and "true" :unknown 'value))
 (check-catch 'value-error (run-and "true" :unknown))
 (check-catch 'value-error (run-and "true" :cwd))
-(check (either-right? (run-and pass-command
-                        pass-command
-                        :cwd     (os-temp-dir)
-                        :env     all-options-env
-                        :timeout 5
-                        :input   "input"
-                        :stdout  'discard
-                        :stderr  'discard
-                      ) ;run-and
-       ) ;either-right?
+(check
+  (either-right? (run-and (if (os-windows?)
+                            (list "cmd.exe"
+                              "/c"
+                              "if %GF_COMBINATOR_TEST%==yes (exit /b 0) else (exit /b 1)"
+                            ) ;list
+                            '(sh "-c" "test $GF_COMBINATOR_TEST = yes")
+                          ) ;if
+                   :env all-options-env
+                 ) ;run-and
+  ) ;either-right?
   =>
   #t
 ) ;check
-(check (either-right? (run-and pass-command :stdin 'null)) => #t)
+(run-set! 'assert-combinator-cwd
+  (lambda (expected)
+    (unless (string=? (getcwd) expected)
+      (error "run-and did not apply :cwd")
+    ) ;unless
+  ) ;lambda
+) ;run-set!
+(check
+  (either-right? (run-and (list 'assert-combinator-cwd (os-temp-dir)) :cwd (os-temp-dir))
+  ) ;either-right?
+  =>
+  #t
+) ;check
+(check
+  (either-right? (run-and (if (os-windows?)
+                            (list "cmd.exe" "/c" "findstr /c:payload")
+                            '(sh "-c" "grep -qx payload")
+                          ) ;if
+                   :input "payload"
+                 ) ;run-and
+  ) ;either-right?
+  =>
+  #t
+) ;check
+(check
+  (either-left? (run-and (if (os-windows?) (list "cmd.exe" "/c" "findstr /r .") '(sh "-c"
+                                                                                   "grep -q ."))
+                  :stdin 'null
+                ) ;run-and
+  ) ;either-left?
+  =>
+  #t
+) ;check
+(check
+  (either-left? (run-and (if (os-windows?)
+                           (list "cmd.exe" "/c" "ping -n 10 127.0.0.1 >NUL")
+                           '(sh "-c" "sleep 10")
+                         ) ;if
+                  :timeout 0.2
+                ) ;run-and
+  ) ;either-left?
+  =>
+  #t
+) ;check
+
+(let* ((stdout-path (string-append (os-temp-dir) (string (os-sep)) "gf-run-and-stream-last-stdout")
+       ) ;stdout-path
+       (stderr-path (string-append (os-temp-dir) (string (os-sep)) "gf-run-and-stream-last-stderr")
+       ) ;stderr-path
+       (quote-char (string (integer->char 34)))
+       (early-output
+         (if (os-windows?)
+           (list "cmd.exe" "/c"
+             (string-append "if exist " quote-char stdout-path quote-char
+               " exit /b 1 & if exist " quote-char stderr-path quote-char
+               " exit /b 1 & echo early-stdout & echo early-stderr 1>&2"
+             ) ;string-append
+           ) ;list
+           (list "sh" "-c"
+             (string-append "test ! -e '" stdout-path
+               "' && test ! -e '" stderr-path
+               "' && printf 'early-stdout\\n' && printf 'early-stderr\\n' >&2"
+             ) ;string-append
+           ) ;list
+         ) ;if
+       ) ;early-output
+       (write-last (if (os-windows?)
+                     (list "cmd.exe" "/c" "echo last-stdout & echo last-stderr 1>&2")
+                     '(sh "-c"
+                        "printf 'last-stdout\\n'; printf 'last-stderr\\n' >&2")
+                   ) ;if
+       ) ;write-last
+      ) ;
+  (when (file-exists? stdout-path)
+    (delete-file stdout-path)
+  ) ;when
+  (when (file-exists? stderr-path)
+    (delete-file stderr-path)
+  ) ;when
+  (check (either-right? (run-and early-output
+                          write-last
+                          :stdout stdout-path
+                          :stderr stderr-path
+                        ) ;run-and
+         ) ;either-right?
+    =>
+    #t
+  ) ;check
+  (check (string-trim-both (path-read-text stdout-path)) => "last-stdout")
+  (check (string-trim-both (path-read-text stderr-path)) => "last-stderr")
+  (delete-file stdout-path)
+  (delete-file stderr-path)
+) ;let*
 
 (check-report)
