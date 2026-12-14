@@ -241,6 +241,12 @@ jobs:
         curl -fsSL "$BASE_URL/source/format" -o "$TEMPLATE_ROOT/source/format"
         sed -i '2a export XMAKE_ROOT=y' "$TEMPLATE_ROOT/rules"
         chmod +x "$TEMPLATE_ROOT/rules"
+        # Ubuntu 22.04 仓库无 xmake apt 包，xmake 由 setup action 装到 .xmake-cache
+        # （非 dpkg 可识别的包），而 xmake deb packer 会把 xmake 写进
+        # Build-Depends-Arch，导致 dpkg-checkbuilddeps 报 Unmet build dependencies: xmake。
+        # 删掉该行后 debuild 不再校验 xmake 是否为已装 apt 包；rules 仍用 PATH 里的
+        # xmake 完成构建（XMAKE_ROOT=y 已在 rules 中 export）。
+        sed -i '/Build-Depends-Arch:/d' "$TEMPLATE_ROOT/control"
 
     - name: Config and Build
       run: |
