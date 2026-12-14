@@ -1,0 +1,172 @@
+name: CI on CentOS 7
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'goldfish/**'
+      - 'json/**'
+      - 'library/**'
+      - 'cmark/**'
+      - 'r7rs/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'tui/**'
+      - 'tools/**'
+      - 'xmake/**'
+      - 'xmake.lua'
+      - '.github/workflows/ci-centos-7.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'goldfish/**'
+      - 'json/**'
+      - 'library/**'
+      - 'cmark/**'
+      - 'r7rs/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'tui/**'
+      - 'tools/**'
+      - 'xmake/**'
+      - 'xmake.lua'
+      - '.github/workflows/ci-centos-7.yml'
+
+env:
+  XMAKE_ROOT: y
+
+jobs:
+  build:
+    container: centos:7
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: true
+    steps:
+      - name: Install dependencies
+        run: |
+          sed -i 's|^mirrorlist=|#mirrorlist=|g; s|^#baseurl=http://mirror.centos.org/centos/$releasever|baseurl=http://vault.centos.org/7.9.2009|g' /etc/yum.repos.d/CentOS-*.repo
+          yum update -y
+          yum install -y epel-release
+          yum install -y centos-release-scl
+          sed -i 's|^mirrorlist=|#mirrorlist=|g; s|^#baseurl=http://mirror.centos.org/centos/$releasever|baseurl=http://vault.centos.org/7.9.2009|g' /etc/yum.repos.d/CentOS-SCLo-*.repo
+          yum install -y \
+              devtoolset-9-gcc devtoolset-9-gcc-c++ \
+              unzip curl perl ninja-build python3 \
+              rh-git227-git
+          yum clean all
+
+      - name: enable devtoolset-9 and rh-git227
+        run: |
+          echo "/opt/rh/devtoolset-9/root/usr/bin" >> "$GITHUB_PATH"
+          echo "/opt/rh/rh-git227/root/usr/bin" >> "$GITHUB_PATH"
+          source /opt/rh/devtoolset-9/enable
+          source /opt/rh/rh-git227/enable
+          gcc --version
+          git --version
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: git add safe directory
+        run: git config --global --add safe.directory '*'
+
+      - name: set XMAKE_GLOBALDIR
+        run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> $GITHUB_ENV
+
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: latest
+          actions-cache-folder: '.xmake-cache'
+
+      - name: xmake repo --update
+        run: xmake repo --update
+
+      - name: cache packages from xrepo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.XMAKE_GLOBALDIR }}/.xmake/packages
+          key: ${{ runner.os }}-centos7-xrepo-${{ hashFiles('**/xmake.lua') }}
+
+      - name: cache test results
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/goldfish/test
+          key: centos-7-test-cache-${{ github.sha }}
+          restore-keys: |
+            centos-7-test-cache-
+
+      - name: Detect changes
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            core:
+              - 'src/**'
+              - 'json/**'
+              - 'xmake/**'
+              - 'xmake.lua'
+              - '.github/workflows/ci-centos-7.yml'
+            r7rs:
+              - 'r7rs/**'
+            goldfish:
+              - 'goldfish/**'
+            library:
+              - 'library/**'
+            cmark:
+              - 'cmark/**'
+            tui:
+              - 'tui/**'
+            tools_shared:
+              - 'tools/test/**'
+              - 'tools/*.py'
+            tools_fmt:
+              - 'tools/fmt/**'
+            tools_check:
+              - 'tools/check/**'
+            tools_doc:
+              - 'tools/doc/**'
+            tools_fix:
+              - 'tools/fix/**'
+            tools_pi:
+              - 'tools/pi/**'
+            tools_repl:
+              - 'tools/repl/**'
+
+      - name: config
+        run: xmake config -vD --policies=build.ccache -o tmp/build -m releasedbg --yes
+      - name: build
+        run: xmake build --yes -vD goldfish
+      - name: run r7rs tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
+        run: bin/gf test r7rs/tests/
+      - name: run goldfish tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
+        run: bin/gf test goldfish/tests/
+      - name: run library tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true'
+        run: bin/gf test library/tests/
+      - name: run cmark tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.cmark == 'true'
+        run: bin/gf test cmark/tests/
+      - name: run tui tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tui == 'true'
+        run: bin/gf test tui/tests/
+      - name: run tools/fmt tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_fmt == 'true'
+        run: bin/gf test tools/fmt/tests
+      - name: run tools/check tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_check == 'true'
+        run: bin/gf test tools/check/tests
+      - name: run tools/doc tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_doc == 'true'
+        run: bin/gf test tools/doc/tests
+      - name: run tools/fix tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_fix == 'true'
+        run: bin/gf test tools/fix/tests
+      - name: run tools/pi tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_pi == 'true'
+        run: bin/gf test tools/pi/tests
+      - name: run tools/repl tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tui == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_repl == 'true'
+        run: bin/gf test tools/repl/tests
