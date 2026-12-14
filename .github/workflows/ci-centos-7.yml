@@ -88,8 +88,8 @@ jobs:
           source /opt/rh/devtoolset-9/enable
           source /opt/rh/rh-git227/enable
 
-          # 安装 xmake 预编译版（v2.9.8+ 用 Zig 工具链构建，支持 glibc >= 2.17，可在 CentOS 7 运行）
-          curl -fsSL https://xmake.io/shget.text | bash -s v2.9.8
+          # 安装 xmake 预编译版（用 Zig 工具链构建，支持 glibc >= 2.17，可在 CentOS 7 运行）
+          curl -fsSL https://xmake.io/shget.text | bash -s v3.0.8
           source ~/.xmake/profile
 
           xmake repo --update
