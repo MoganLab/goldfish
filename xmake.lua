@@ -325,9 +325,12 @@ xpack ("goldfish")
             end
         end
     end)
-    -- rpm/srpm 的 %build：CentOS 7 系统 gcc 4.8.5 不支持 C++17，必须先启用
-    -- devtoolset-9 再 xmake config/build。其余环境（deb 等）不覆写，走 xpack
-    -- 默认的 `xmake build -y goldfish`。
+    -- rpm/srpm（CentOS 7）的 %build：系统 gcc 4.8.5 不支持 C++17，必须先
+    -- 启用 devtoolset-9 再 xmake config/build。
+    -- 注意：xpack 的 on_buildcmd/on_installcmd 一旦定义就完全接管命令生成，
+    -- xmake 不会回退到默认实现（plugins/pack/batchcmds.lua 的 get_*cmds）。
+    -- 因此非 rpm 格式必须在 else 分支里显式生成等价于 xpack 默认的命令，
+    -- 否则 debian/rules 的 build/install 目标会变成空操作，产出空 deb。
     on_buildcmd(function (package, batchcmds)
         local format = package:format()
         if format == "rpm" or format == "srpm" then
@@ -338,10 +341,12 @@ xpack ("goldfish")
             batchcmds:runv("bash", {"-c",
                 "source /opt/rh/devtoolset-9/enable 2>/dev/null || true; " ..
                 "xmake config -y -m release && xmake build -y goldfish"})
+        else
+            -- deb 等其余格式：等价于 xpack 默认的 `xmake build -P . -y goldfish`
+            batchcmds:runv("xmake", {"build", "-P", ".", "-y", "goldfish"})
         end
     end)
-    -- rpm/srpm 的 %install：xmake install 后删除包内所有 .py 辅助脚本。
-    -- 其余环境（deb 等）不覆写，走 xpack 默认的 install 命令。
+    -- rpm/srpm（CentOS 7）的 %install：xmake install 后删除包内所有 .py。
     -- CentOS 7 rpm 4.11 的 brp-python-bytecompile 用系统 python2.7 对 .py
     -- 字节码编译，而这些 .py 用了 f-string(py3.6+) 会 SyntaxError 导致
     -- %install Bad exit。这些 .py（parse_char_tables.py、stub_*.py 等）
@@ -352,5 +357,11 @@ xpack ("goldfish")
             batchcmds:runv("xmake", {"install", "-P", ".", "-y", "-o", "%{buildroot}/%{_exec_prefix}", "goldfish"})
             batchcmds:runv("bash", {"-c", "find %{buildroot} -name '*.py' -delete"})
             batchcmds:runv("bash", {"-c", "find %{buildroot} -name '__pycache__' -type d -exec rm -rf {} +"})
+        else
+            -- deb 等其余格式：安装到 xpack 的沙箱目录 install_rootdir()。
+            -- deb packer 会把该绝对路径替换成 rules 模板的 $(PREFIX)
+            -- （即 debian/<pkg>/usr，见 plugins/pack/deb/main.lua 的
+            -- _translate_filepath），不能用 rpm 的 %{buildroot} 字面路径。
+            batchcmds:runv("xmake", {"install", "-P", ".", "-y", "-o", path(package:install_rootdir()), "goldfish"})
         end
     end)
