@@ -196,11 +196,9 @@
 ) ;check
 (let* ((expected-cwd (os-temp-dir))
        (resolved-cwd (path->string (path-realpath expected-cwd)))
-       (cwd-output-path
-         (string-append (os-temp-dir) (string (os-sep)) "gf-run-and-cwd-output")
-       )
-       (cwd-command (if (os-windows?) (list "cmd.exe" "/c" "cd") (list "pwd" "-P"))
-       )
+       (cwd-output-path (string-append (os-temp-dir) (string (os-sep)) "gf-run-and-cwd-output")
+       ) ;cwd-output-path
+       (cwd-command (if (os-windows?) (list "cmd.exe" "/c" "cd") (list "pwd" "-P")))
       ) ;
   (when (file-exists? cwd-output-path)
     (delete-file cwd-output-path)
@@ -211,7 +209,8 @@
     (when (file-exists? cwd-output-path)
       (check
         (string=?
-          (path->string (path-realpath (string-trim-both (path-read-text cwd-output-path))))
+          (path->string (path-realpath (string-trim-both (path-read-text cwd-output-path)))
+          ) ;path->string
           resolved-cwd
         ) ;string=?
         =>
@@ -241,12 +240,14 @@
   =>
   #t
 ) ;check
+;; 超时必须远小于命令时长：Windows CI runner 负载高时进程启动开销可达秒级，
+;; 0.2s 会在命令真正开始执行前到期，导致误判（main 上偶发同源 flake）。
 (check
   (either-left? (run-and (if (os-windows?)
-                           (list "cmd.exe" "/c" "ping -n 10 127.0.0.1 >NUL")
-                           '(sh "-c" "sleep 10")
+                           (list "cmd.exe" "/c" "ping -n 30 127.0.0.1 >NUL")
+                           '(sh "-c" "sleep 30")
                          ) ;if
-                  :timeout 0.2
+                  :timeout 5
                 ) ;run-and
   ) ;either-left?
   =>
