@@ -299,13 +299,7 @@ xpack ("goldfish")
     add_sourcefiles("node-rules.json")
     on_load(function (package)
         local format = package:format()
-        -- rpm/srpm 走 srpm 路线：xmake 默认 spec 会从构建命令自动推导出
-        -- BuildRequires: xmake / gcc / gcc-c++，而 rpmbuild --rebuild 会强校验。
-        -- xmake 与 devtoolset 在 CentOS 7 上都是脚本/SCL 安装（非系统 rpm 包），
-        -- 强校验会因 "No Package matching xmake" 失败。这里显式清空 buildrequires，
-        -- 构建工具链由打包环境自行保证（CI 容器内已 source devtoolset-9 + xmake）。
         if format == "rpm" or format == "srpm" then
-            package:set("buildrequires", {})
             -- 自定义 spec：%files 用目录通配而非 -f 精确列表，避免含 % 的
             -- 文件名（如 fs-watch-start%-test.scm）被 rpm 当宏展开导致 File not found
             package:set("specfile", path.join(os.projectdir(), "packaging", "rpm", "goldfish.srpm.spec"))
@@ -323,45 +317,5 @@ xpack ("goldfish")
             else
                 package:set("basename", "goldfish-scheme-$(arch)-v$(version)")
             end
-        end
-    end)
-    -- rpm/srpm（CentOS 7）的 %build：系统 gcc 4.8.5 不支持 C++17，必须先
-    -- 启用 devtoolset-9 再 xmake config/build。
-    -- 注意：xpack 的 on_buildcmd/on_installcmd 一旦定义就完全接管命令生成，
-    -- xmake 不会回退到默认实现（plugins/pack/batchcmds.lua 的 get_*cmds）。
-    -- 因此非 rpm 格式必须在 else 分支里显式生成等价于 xpack 默认的命令，
-    -- 否则 debian/rules 的 build/install 目标会变成空操作，产出空 deb。
-    on_buildcmd(function (package, batchcmds)
-        local format = package:format()
-        if format == "rpm" or format == "srpm" then
-            -- xmake config（即 xmake f）不接受 target 参数，只接选项；target
-            -- 在 xmake build 时指定。source devtoolset-9 后 gcc/g++ 已在
-            -- PATH 中，无需 export CC/CXX（且 batchcmds 序列化进 spec 时
-            -- $(command -v gcc) 会被求值成空字符串）。
-            batchcmds:runv("bash", {"-c",
-                "source /opt/rh/devtoolset-9/enable 2>/dev/null || true; " ..
-                "xmake config -y -m release && xmake build -y goldfish"})
-        else
-            -- deb 等其余格式：等价于 xpack 默认的 `xmake build -P . -y goldfish`
-            batchcmds:runv("xmake", {"build", "-P", ".", "-y", "goldfish"})
-        end
-    end)
-    -- rpm/srpm（CentOS 7）的 %install：xmake install 后删除包内所有 .py。
-    -- CentOS 7 rpm 4.11 的 brp-python-bytecompile 用系统 python2.7 对 .py
-    -- 字节码编译，而这些 .py 用了 f-string(py3.6+) 会 SyntaxError 导致
-    -- %install Bad exit。这些 .py（parse_char_tables.py、stub_*.py 等）
-    -- 只是开发辅助脚本，gf 运行时不需要，删除后 brp 无 .py 可编译即通过。
-    on_installcmd(function (package, batchcmds)
-        local format = package:format()
-        if format == "rpm" or format == "srpm" then
-            batchcmds:runv("xmake", {"install", "-P", ".", "-y", "-o", "%{buildroot}/%{_exec_prefix}", "goldfish"})
-            batchcmds:runv("bash", {"-c", "find %{buildroot} -name '*.py' -delete"})
-            batchcmds:runv("bash", {"-c", "find %{buildroot} -name '__pycache__' -type d -exec rm -rf {} +"})
-        else
-            -- deb 等其余格式：安装到 xpack 的沙箱目录 install_rootdir()。
-            -- deb packer 会把该绝对路径替换成 rules 模板的 $(PREFIX)
-            -- （即 debian/<pkg>/usr，见 plugins/pack/deb/main.lua 的
-            -- _translate_filepath），不能用 rpm 的 %{buildroot} 字面路径。
-            batchcmds:runv("xmake", {"install", "-P", ".", "-y", "-o", path(package:install_rootdir()), "goldfish"})
         end
     end)

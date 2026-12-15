@@ -8,8 +8,8 @@
 #    fs-watch-start%-test.scm) get mangled by rpm macro expansion in -f lists
 #    (File not found). Directory globs do not expand file names.
 # 2. brp-python-bytecompile uses system python2.7 and fails with SyntaxError on
-#    f-string .py files (py3.6+); handled in xmake.lua on_installcmd by deleting
-#    .py after install (they are dev helper scripts, not needed at runtime).
+#    Python 3 f-strings. Remove development scripts from the staging directory
+#    after installation, before rpm runs the bytecode compiler.
 #    NOTE: redefining the os_install_post macro on rpm 4.11 breaks preamble
 #    parsing (Name field must be present), so we don't touch it here.
 #    Also avoid rpm macro syntax (percent-brace) in comments: rpm 4.11 expands
@@ -26,7 +26,8 @@ License:    ${PACKAGE_LICENSE}
 URL:        ${PACKAGE_HOMEPAGE}
 Source0:    ${PACKAGE_ARCHIVEFILE}
 
-${PACKAGE_BUILDREQUIRES}
+# The CentOS 7 container provides Xmake via a script and GCC via devtoolset-9.
+# Omit Xpack's inferred BuildRequires because Xmake has no RPM registration.
 
 %description
 ${PACKAGE_DESCRIPTION}
@@ -35,10 +36,15 @@ ${PACKAGE_DESCRIPTION}
 %autosetup -n ${PACKAGE_PREFIXDIR} -p1
 
 %build
+# CentOS 7 ships GCC 4.8.5. Enable GCC 9 for C++17 in the SRPM rebuild.
+. /opt/rh/devtoolset-9/enable
+xmake config -y -m release
 ${PACKAGE_BUILDCMDS}
 
 %install
 ${PACKAGE_INSTALLCMDS}
+find "%{buildroot}" -name '*.py' -delete
+find "%{buildroot}" -type d -name '__pycache__' -prune -exec rm -rf {} +
 
 %check
 
