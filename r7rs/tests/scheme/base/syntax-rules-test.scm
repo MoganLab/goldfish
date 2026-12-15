@@ -187,4 +187,24 @@
 ) ;define-syntax
 (check (sr-let-collide-fn (sr-collide-fn 21)) => 42)
 
+;; 普通 let / let-values 的初始化表达式属于外层作用域。
+;; 不得把后续绑定名建立的 gensym 映射反向应用到初始化表达式。
+(define-syntax sr-let-init-scope
+  (syntax-rules ()
+    ((sr-let-init-scope) (let ((sr-init-a 1) (sr-init-b sr-init-a)) sr-init-b))
+  ) ;syntax-rules
+) ;define-syntax
+(check (let ((sr-init-a 42)) (sr-let-init-scope)) => 42)
+
+(define-syntax sr-let-values-init-scope
+  (syntax-rules ()
+    ((sr-let-values-init-scope)
+     (let-values (((sr-init-a) (values 1)) ((sr-init-b) (values sr-init-a)))
+       sr-init-b
+     ) ;let-values
+    ) ;
+  ) ;syntax-rules
+) ;define-syntax
+(check (let ((sr-init-a 42)) (sr-let-values-init-scope)) => 42)
+
 (check-report)
