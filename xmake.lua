@@ -299,13 +299,7 @@ xpack ("goldfish")
     add_sourcefiles("node-rules.json")
     on_load(function (package)
         local format = package:format()
-        -- rpm/srpm 走 srpm 路线：xmake 默认 spec 会从构建命令自动推导出
-        -- BuildRequires: xmake / gcc / gcc-c++，而 rpmbuild --rebuild 会强校验。
-        -- xmake 与 devtoolset 在 CentOS 7 上都是脚本/SCL 安装（非系统 rpm 包），
-        -- 强校验会因 "No Package matching xmake" 失败。这里显式清空 buildrequires，
-        -- 构建工具链由打包环境自行保证（CI 容器内已 source devtoolset-9 + xmake）。
         if format == "rpm" or format == "srpm" then
-            package:set("buildrequires", {})
             -- 自定义 spec：%files 用目录通配而非 -f 精确列表，避免含 % 的
             -- 文件名（如 fs-watch-start%-test.scm）被 rpm 当宏展开导致 File not found
             package:set("specfile", path.join(os.projectdir(), "packaging", "rpm", "goldfish.srpm.spec"))

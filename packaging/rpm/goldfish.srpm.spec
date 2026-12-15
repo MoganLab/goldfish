@@ -26,7 +26,8 @@ License:    ${PACKAGE_LICENSE}
 URL:        ${PACKAGE_HOMEPAGE}
 Source0:    ${PACKAGE_ARCHIVEFILE}
 
-${PACKAGE_BUILDREQUIRES}
+# The CentOS 7 container provides Xmake via a script and GCC via devtoolset-9.
+# Omit Xpack's inferred BuildRequires because Xmake has no RPM registration.
 
 %description
 ${PACKAGE_DESCRIPTION}
