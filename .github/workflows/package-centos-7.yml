@@ -130,10 +130,19 @@ jobs:
           # 重建函数文档索引（随 tests/** 一并安装进 rpm）
           bin/gf doc --build-json
 
-          # 只打 rpm：在 CentOS 7 容器内走 srpm->rpm 路线，产出链接 glibc 2.17
-          # 的二进制 rpm。xmake.lua 的 on_buildcmd 已对 rpm/srpm 显式 source
-          # devtoolset-9 后再 xmake config/build，确保 %build 阶段也用 GCC 9。
+          # SRPM 重建时由 goldfish.srpm.spec 启用 GCC 9 并清理 Python 辅助脚本。
           xmake pack -f rpm -vyD goldfish
+
+          # 检查最终二进制包，防止只有源码包或缺少运行文件时仍发布成功。
+          rpm_file=$(find tmp/build/xpack/goldfish -name '*.x86_64.rpm' -print -quit)
+          test -n "$rpm_file"
+          rpm -qlp "$rpm_file" > /tmp/goldfish-rpm-files
+          grep -Fx '/usr/bin/gf' /tmp/goldfish-rpm-files
+          grep -Fx '/usr/share/goldfish/gfproject.json' /tmp/goldfish-rpm-files
+          if grep -E '\.py$|/__pycache__(/|$)' /tmp/goldfish-rpm-files; then
+            echo '::error::RPM 中仍有 Python 辅助脚本或缓存'
+            exit 1
+          fi
           CENTOS7_SCRIPT
           docker run --rm \
             -v "$PWD:/work" -w /work \
