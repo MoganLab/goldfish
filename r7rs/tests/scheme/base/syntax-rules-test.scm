@@ -23,7 +23,7 @@
 ;; transformer
 ;; 生成宏转换器过程。
 
-(import (scheme base) (srfi 78))
+(import (scheme base) (scheme inexact) (srfi 78))
 
 (check-set-mode! 'report-failed)
 
@@ -168,5 +168,43 @@
   =>
   3
 ) ;check
+
+;; [1861] 宏模板引入的 let 绑定名不得捕获使用点的同名全局过程/表达式：
+;; 模板里的 exp 即使与宏定义环境中的 (scheme inexact) exp 同名，
+;; 也必须作为新的局部绑定处理；使用点表达式中的 exp 仍解析为全局过程。
+(define-syntax sr-let-exp
+  (syntax-rules ()
+    ((sr-let-exp expr) (let ((exp 1.0)) expr))
+  ) ;syntax-rules
+) ;define-syntax
+(check (sr-let-exp (inexact (exp 0))) => 1.0)
+
+(define (sr-collide-fn x) (* x 2))
+(define-syntax sr-let-collide-fn
+  (syntax-rules ()
+    ((sr-let-collide-fn expr) (let ((sr-collide-fn 1.0)) expr))
+  ) ;syntax-rules
+) ;define-syntax
+(check (sr-let-collide-fn (sr-collide-fn 21)) => 42)
+
+;; 普通 let / let-values 的初始化表达式属于外层作用域。
+;; 不得把后续绑定名建立的 gensym 映射反向应用到初始化表达式。
+(define-syntax sr-let-init-scope
+  (syntax-rules ()
+    ((sr-let-init-scope) (let ((sr-init-a 1) (sr-init-b sr-init-a)) sr-init-b))
+  ) ;syntax-rules
+) ;define-syntax
+(check (let ((sr-init-a 42)) (sr-let-init-scope)) => 42)
+
+(define-syntax sr-let-values-init-scope
+  (syntax-rules ()
+    ((sr-let-values-init-scope)
+     (let-values (((sr-init-a) (values 1)) ((sr-init-b) (values sr-init-a)))
+       sr-init-b
+     ) ;let-values
+    ) ;
+  ) ;syntax-rules
+) ;define-syntax
+(check (let ((sr-init-a 42)) (sr-let-values-init-scope)) => 42)
 
 (check-report)
