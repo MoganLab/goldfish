@@ -19,7 +19,7 @@
 ;; ----
 ;; unspecified
 
-(import (scheme base) (srfi srfi-64))
+(import (scheme base) (scheme inexact) (srfi srfi-64))
 
 (define (%run-tests thunk)
   (let ((r (test-runner-null)))
@@ -40,6 +40,11 @@
               (test-begin "equal")
               (test-equal '(1 2 3) (list 1 2 3))
               (test-equal "named" "abc" (string-append "a" "bc"))
+              ;; [1861] %test-comp2body 的模板绑定 exp 不得捕获被测表达式中的 exp
+              (test-equal 1.0 (inexact (exp 0)))
+              (test-equal 20.085536923187668 (exp 3))
+              (test-equal 1.0 (log (exp 1)))
+              (test-equal 42.0 (log (exp 42)))
               (test-end "equal")
             ) ;lambda
 ) ;%run-tests

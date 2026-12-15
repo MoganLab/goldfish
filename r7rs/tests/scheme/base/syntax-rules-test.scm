@@ -23,7 +23,7 @@
 ;; transformer
 ;; 生成宏转换器过程。
 
-(import (scheme base) (srfi 78))
+(import (scheme base) (scheme inexact) (srfi 78))
 
 (check-set-mode! 'report-failed)
 
@@ -168,5 +168,23 @@
   =>
   3
 ) ;check
+
+;; [1861] 宏模板引入的 let 绑定名不得捕获使用点的同名全局过程/表达式：
+;; 模板里的 exp 即使与宏定义环境中的 (scheme inexact) exp 同名，
+;; 也必须作为新的局部绑定处理；使用点表达式中的 exp 仍解析为全局过程。
+(define-syntax sr-let-exp
+  (syntax-rules ()
+    ((sr-let-exp expr) (let ((exp 1.0)) expr))
+  ) ;syntax-rules
+) ;define-syntax
+(check (sr-let-exp (inexact (exp 0))) => 1.0)
+
+(define (sr-collide-fn x) (* x 2))
+(define-syntax sr-let-collide-fn
+  (syntax-rules ()
+    ((sr-let-collide-fn expr) (let ((sr-collide-fn 1.0)) expr))
+  ) ;syntax-rules
+) ;define-syntax
+(check (sr-let-collide-fn (sr-collide-fn 21)) => 42)
 
 (check-report)

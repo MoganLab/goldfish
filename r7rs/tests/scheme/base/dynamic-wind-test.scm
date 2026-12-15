@@ -29,7 +29,7 @@
 ;;    会再次执行同一个 before 过程，离开该范围时再次执行同一个 after 过程。
 
 (import (liii check))
-(import (scheme base))
+(import (scheme base) (scheme inexact))
 
 (check-set-mode! 'report-failed)
 
@@ -111,6 +111,21 @@
   (with-state 'outer (lambda () (with-state 'inner (lambda () state))))
   (check (reverse log) => '(init outer init))
   (check state => 'init)
+) ;let
+
+;; [1861] dynamic-wind body thunk 在求值位置直接传字面 lambda 时，
+;; 宏模板引入的绑定不得捕获 thunk 内的全局过程引用。
+(let ()
+  (define-syntax dw-with-exp
+    (syntax-rules ()
+      ((dw-with-exp expr)
+       (let ((exp 1.0))
+         (dynamic-wind (lambda () #f) (lambda () expr) (lambda () #f))
+       ) ;let
+      ) ;
+    ) ;syntax-rules
+  ) ;define-syntax
+  (check (dw-with-exp (inexact (exp 0))) => 1.0)
 ) ;let
 
 (check-report)

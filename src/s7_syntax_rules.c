@@ -361,6 +361,177 @@ is_auxiliary_syntax (const char* name) {
           strcmp (name, "...") == 0);
 }
 
+static bool
+form_name_is (s7_scheme* sc, s7_pointer p, const char* name) {
+  p= synclo_expr (sc, p);
+  if (s7_is_symbol (p)) return strcmp (s7_symbol_name (p), name) == 0;
+  if (s7_is_syntax (p)) {
+    char* str= s7_object_to_c_string (sc, p);
+    bool  ok = false;
+    if (str) {
+      const char* n= str;
+      if (n[0] == '#' && n[1] == '_') n+= 2;
+      ok= (strcmp (n, name) == 0);
+      free (str);
+    }
+    return ok;
+  }
+  return false;
+}
+
+static s7_pointer
+memo_exact_gensym (synclo_rename_entry* head, s7_pointer key) {
+  for (synclo_rename_entry* e= head; e; e= e->next) {
+    if (e->key == key) return e->gensym;
+  }
+  return NULL;
+}
+
+/* [1861] 宏模板引入的绑定标识符（let/lambda/define 的绑定位置）必须
+ * 统一改名为 gensym，即使同名标识符在宏定义环境里有全局/过程绑定。
+ * 此前这里把绑定位置也交给自由标识符解析：模板里的 `(let ((exp ...))
+ * ...)` 中的 exp 与所有模板 exp 引用同键，若定义环境里 exp 是过程，
+ * 解析器直接返回裸符号 exp；展开点若有同名局部绑定就会污染模板
+ * 绑定（如 SRFI-64 的 `(let ((exp expected)) ...)` 捕获被测表达式里的
+ * `(exp 3)`）。绑定位置与引用位置共用同一 gensym，保持模板内部一致。 */
+static s7_pointer
+resolve_binder_form (s7_scheme* sc, s7_pointer x, synclo_rename_entry** memo_head);
+
+static s7_pointer
+resolve_ast (s7_scheme* sc, s7_pointer x, s7_pointer def_env, synclo_rename_entry** memo_head, synclo_lexical_inject** inject_head);
+
+static s7_pointer
+resolve_binder_form (s7_scheme* sc, s7_pointer x, synclo_rename_entry** memo_head) {
+  if (is_synclo (sc, x)) {
+    syntactic_closure_t* s   = (syntactic_closure_t*) s7_c_object_value (x);
+    s7_pointer           expr= s->expr;
+    if (s7_is_pair (expr) || s7_is_vector (expr)) {
+      return resolve_binder_form (sc, expr, memo_head);
+    }
+    if (s7_is_symbol (expr)) {
+      if (s->rename == s7_t (sc)) return expr;
+      if (is_auxiliary_syntax (s7_symbol_name (expr))) return expr;
+      s7_pointer existing= memo_exact_gensym (*memo_head, x);
+      if (existing) return existing;
+      s7_pointer g= s7_gensym (sc, s7_symbol_name (expr));
+      s7_gc_protect_via_stack (sc, g);
+      synclo_rename_entry* e= (synclo_rename_entry*) malloc (sizeof (synclo_rename_entry));
+      if (e) {
+        e->key   = x;
+        e->env   = s->env;
+        e->expr  = expr;
+        e->gensym= g;
+        e->next  = *memo_head;
+        *memo_head= e;
+      }
+      s7_gc_unprotect_via_stack (sc, g);
+      return g;
+    }
+    return expr;
+  }
+  if (s7_is_pair (x)) {
+    s7_pointer kar= resolve_binder_form (sc, s7_car (x), memo_head);
+    s7_gc_protect_via_stack (sc, kar);
+    s7_pointer kdr= resolve_binder_form (sc, s7_cdr (x), memo_head);
+    s7_gc_protect_via_stack (sc, kdr);
+    s7_pointer res= (kar == s7_car (x) && kdr == s7_cdr (x)) ? x : s7_cons (sc, kar, kdr);
+    s7_gc_unprotect_via_stack (sc, kdr);
+    s7_gc_unprotect_via_stack (sc, kar);
+    return res;
+  }
+  if (s7_is_vector (x)) {
+    s7_int     len= s7_vector_length (x);
+    s7_pointer v  = s7_make_vector (sc, len);
+    s7_gc_protect_via_stack (sc, v);
+    for (s7_int i= 0; i < len; i++) {
+      s7_vector_set (sc, v, i, resolve_binder_form (sc, s7_vector_ref (sc, x, i), memo_head));
+    }
+    s7_gc_unprotect_via_stack (sc, v);
+    return v;
+  }
+  return x;
+}
+
+static s7_pointer
+resolve_let_inits_only (s7_scheme* sc, s7_pointer bindings, s7_pointer def_env,
+                        synclo_rename_entry** memo_head, synclo_lexical_inject** inject_head) {
+  if (!s7_is_pair (bindings)) return bindings;
+  s7_pointer item = s7_car (bindings), rest = s7_cdr (bindings);
+  s7_pointer new_item= item;
+  if (s7_is_pair (item) && s7_is_pair (s7_cdr (item))) {
+    s7_pointer var    = s7_car (item);
+    s7_pointer init2  = resolve_ast (sc, s7_cadr (item), def_env, memo_head, inject_head);
+    s7_gc_protect_via_stack (sc, init2);
+    if (init2 != s7_cadr (item)) {
+      s7_pointer tail= s7_cons (sc, init2, s7_cddr (item));
+      s7_gc_protect_via_stack (sc, tail);
+      new_item= s7_cons (sc, var, tail);
+      s7_gc_unprotect_via_stack (sc, tail);
+    }
+    s7_gc_unprotect_via_stack (sc, init2);
+  }
+  s7_gc_protect_via_stack (sc, new_item);
+  s7_pointer new_rest= resolve_let_inits_only (sc, rest, def_env, memo_head, inject_head);
+  s7_gc_protect_via_stack (sc, new_rest);
+  s7_pointer res= (new_item == item && new_rest == rest) ? bindings : s7_cons (sc, new_item, new_rest);
+  s7_gc_unprotect_via_stack (sc, new_rest);
+  s7_gc_unprotect_via_stack (sc, new_item);
+  return res;
+}
+
+static s7_pointer
+resolve_let_binders_only (s7_scheme* sc, s7_pointer bindings, synclo_rename_entry** memo_head) {
+  if (!s7_is_pair (bindings)) return bindings;
+  s7_pointer item = s7_car (bindings), rest = s7_cdr (bindings);
+  s7_pointer new_item= item;
+  if (s7_is_pair (item)) {
+    s7_pointer var = s7_car (item);
+    s7_pointer var2= resolve_binder_form (sc, var, memo_head);
+    if (var2 != var) {
+      s7_gc_protect_via_stack (sc, var2);
+      new_item= s7_cons (sc, var2, s7_cdr (item));
+      s7_gc_unprotect_via_stack (sc, var2);
+    }
+  }
+  s7_gc_protect_via_stack (sc, new_item);
+  s7_pointer new_rest= resolve_let_binders_only (sc, rest, memo_head);
+  s7_gc_protect_via_stack (sc, new_rest);
+  s7_pointer res= (new_item == item && new_rest == rest) ? bindings : s7_cons (sc, new_item, new_rest);
+  s7_gc_unprotect_via_stack (sc, new_rest);
+  s7_gc_unprotect_via_stack (sc, new_item);
+  return res;
+}
+
+static s7_pointer
+resolve_let_star_bindings (s7_scheme* sc, s7_pointer bindings, s7_pointer def_env,
+                           synclo_rename_entry** memo_head, synclo_lexical_inject** inject_head) {
+  if (!s7_is_pair (bindings)) return bindings;
+  s7_pointer item = s7_car (bindings), rest = s7_cdr (bindings);
+  s7_pointer new_item= item;
+  if (s7_is_pair (item) && s7_is_pair (s7_cdr (item))) {
+    s7_pointer var  = s7_car (item);
+    s7_pointer init2= resolve_ast (sc, s7_cadr (item), def_env, memo_head, inject_head);
+    s7_gc_protect_via_stack (sc, init2);
+    s7_pointer var2 = resolve_binder_form (sc, var, memo_head);
+    s7_gc_protect_via_stack (sc, var2);
+    if (init2 != s7_cadr (item) || var2 != var) {
+      s7_pointer tail= s7_cons (sc, init2, s7_cddr (item));
+      s7_gc_protect_via_stack (sc, tail);
+      new_item= s7_cons (sc, var2, tail);
+      s7_gc_unprotect_via_stack (sc, tail);
+    }
+    s7_gc_unprotect_via_stack (sc, var2);
+    s7_gc_unprotect_via_stack (sc, init2);
+  }
+  s7_gc_protect_via_stack (sc, new_item);
+  s7_pointer new_rest= resolve_let_star_bindings (sc, rest, def_env, memo_head, inject_head);
+  s7_gc_protect_via_stack (sc, new_rest);
+  s7_pointer res= (new_item == item && new_rest == rest) ? bindings : s7_cons (sc, new_item, new_rest);
+  s7_gc_unprotect_via_stack (sc, new_rest);
+  s7_gc_unprotect_via_stack (sc, new_item);
+  return res;
+}
+
 static s7_pointer
 resolve_ast (s7_scheme* sc, s7_pointer x, s7_pointer def_env, synclo_rename_entry** memo_head, synclo_lexical_inject** inject_head) {
   if (is_synclo (sc, x)) {
@@ -382,6 +553,12 @@ resolve_ast (s7_scheme* sc, s7_pointer x, s7_pointer def_env, synclo_rename_entr
        * 使用处的引用同名（R7RS datum->syntax 的反卫生语义）。 */
       if (s->rename == s7_t (sc)) {
         return expr;
+      }
+      /* [1861] 绑定位置（let/lambda/define 形参）创建的 gensym 映射优先于
+       * 定义环境里的同名绑定，保证模板内部引用一致指向该绑定。 */
+      s7_pointer binder_gensym= memo_exact_gensym (*memo_head, x);
+      if (binder_gensym) {
+        return binder_gensym;
       }
       s7_pointer root_val= s7_let_ref (sc, s7_rootlet (sc), expr);
       if (strcmp (s7_symbol_name (expr), "quote") == 0) {
@@ -508,15 +685,109 @@ resolve_ast (s7_scheme* sc, s7_pointer x, s7_pointer def_env, synclo_rename_entr
        * 若目标本身不含 synclo，resolve_ast 原样返回，不影响 #1451 行为。 */
       s7_pointer resolved_kar= resolve_ast (sc, kar, def_env, memo_head, inject_head);
       s7_gc_protect_via_stack (sc, resolved_kar);
-      s7_pointer resolved_target= resolve_ast (sc, s7_car (cdr_x), def_env, memo_head, inject_head);
-      s7_gc_protect_via_stack (sc, resolved_target);
-      s7_pointer resolved_body= resolve_ast (sc, s7_cdr (cdr_x), def_env, memo_head, inject_head);
-      s7_gc_protect_via_stack (sc, resolved_body);
+      s7_pointer target= s7_car (cdr_x);
+      s7_pointer resolved_target;
+      s7_pointer resolved_body;
+      if (form_name_is (sc, kar, "define-values") || !s7_is_pair (target)) {
+        resolved_target= resolve_binder_form (sc, target, memo_head);
+        s7_gc_protect_via_stack (sc, resolved_target);
+        resolved_body= resolve_ast (sc, s7_cdr (cdr_x), def_env, memo_head, inject_head);
+        s7_gc_protect_via_stack (sc, resolved_body);
+      } else {
+        /* (define (f args ...) body ...) */
+        s7_pointer resolved_name   = resolve_binder_form (sc, s7_car (target), memo_head);
+        s7_gc_protect_via_stack (sc, resolved_name);
+        s7_pointer resolved_formals= resolve_binder_form (sc, s7_cdr (target), memo_head);
+        s7_gc_protect_via_stack (sc, resolved_formals);
+        resolved_target= (resolved_name == s7_car (target) && resolved_formals == s7_cdr (target))
+                           ? target
+                           : s7_cons (sc, resolved_name, resolved_formals);
+        s7_gc_protect_via_stack (sc, resolved_target);
+        s7_gc_unprotect_via_stack (sc, resolved_formals);
+        s7_gc_unprotect_via_stack (sc, resolved_name);
+        resolved_body= resolve_ast (sc, s7_cdr (cdr_x), def_env, memo_head, inject_head);
+        s7_gc_protect_via_stack (sc, resolved_body);
+      }
       s7_pointer res= s7_cons (sc, resolved_kar, s7_cons (sc, resolved_target, resolved_body));
       s7_gc_unprotect_via_stack (sc, resolved_body);
       s7_gc_unprotect_via_stack (sc, resolved_target);
       s7_gc_unprotect_via_stack (sc, resolved_kar);
       return res;
+    }
+    {
+      const bool is_plain_let = form_name_is (sc, kar, "let");
+      const bool is_let_star  = form_name_is (sc, kar, "let*") || form_name_is (sc, kar, "let*-values");
+      const bool is_letrec    = form_name_is (sc, kar, "letrec") || form_name_is (sc, kar, "letrec*");
+      const bool is_let_values= form_name_is (sc, kar, "let-values") || form_name_is (sc, kar, "let*-values");
+      if ((is_plain_let || is_let_star || is_letrec || is_let_values) && s7_is_pair (cdr_x)) {
+        s7_pointer first= s7_car (cdr_x);
+        bool       named= false;
+        s7_pointer name_form= first, bindings, body;
+        if ((is_plain_let || is_letrec) && s7_is_symbol (synclo_expr (sc, first)) &&
+            s7_is_pair (s7_cdr (cdr_x))) {
+          named   = true;
+          bindings= s7_car (s7_cdr (cdr_x));
+          body    = s7_cdr (s7_cdr (cdr_x));
+        } else {
+          bindings= first;
+          body    = s7_cdr (cdr_x);
+        }
+        if (s7_is_pair (bindings) || s7_is_null (sc, bindings)) {
+          s7_pointer resolved_kar= resolve_ast (sc, kar, def_env, memo_head, inject_head);
+          s7_gc_protect_via_stack (sc, resolved_kar);
+          s7_pointer resolved_bindings;
+          if (is_let_star) {
+            resolved_bindings= resolve_let_star_bindings (sc, bindings, def_env, memo_head, inject_head);
+          } else if (is_letrec) {
+            s7_pointer b2= resolve_let_binders_only (sc, bindings, memo_head);
+            s7_gc_protect_via_stack (sc, b2);
+            resolved_bindings= resolve_let_inits_only (sc, b2, def_env, memo_head, inject_head);
+            s7_gc_unprotect_via_stack (sc, b2);
+          } else {
+            s7_pointer b2= resolve_let_inits_only (sc, bindings, def_env, memo_head, inject_head);
+            s7_gc_protect_via_stack (sc, b2);
+            resolved_bindings= resolve_let_binders_only (sc, b2, memo_head);
+            s7_gc_unprotect_via_stack (sc, b2);
+          }
+          s7_gc_protect_via_stack (sc, resolved_bindings);
+          s7_pointer resolved_name= name_form;
+          if (named) {
+            resolved_name= resolve_binder_form (sc, name_form, memo_head);
+            s7_gc_protect_via_stack (sc, resolved_name);
+          }
+          s7_pointer resolved_body= resolve_ast (sc, body, def_env, memo_head, inject_head);
+          s7_gc_protect_via_stack (sc, resolved_body);
+          s7_pointer new_cdr= named
+            ? s7_cons (sc, resolved_name, s7_cons (sc, resolved_bindings, resolved_body))
+            : s7_cons (sc, resolved_bindings, resolved_body);
+          s7_gc_protect_via_stack (sc, new_cdr);
+          s7_pointer res= s7_cons (sc, resolved_kar, new_cdr);
+          s7_gc_unprotect_via_stack (sc, new_cdr);
+          s7_gc_unprotect_via_stack (sc, resolved_body);
+          if (named) s7_gc_unprotect_via_stack (sc, resolved_name);
+          s7_gc_unprotect_via_stack (sc, resolved_bindings);
+          s7_gc_unprotect_via_stack (sc, resolved_kar);
+          return res;
+        }
+      }
+      if (form_name_is (sc, kar, "lambda") && s7_is_pair (cdr_x) && s7_is_pair (s7_cdr (cdr_x))) {
+        s7_pointer resolved_kar= resolve_ast (sc, kar, def_env, memo_head, inject_head);
+        s7_gc_protect_via_stack (sc, resolved_kar);
+        s7_pointer resolved_formals= resolve_binder_form (sc, s7_car (cdr_x), memo_head);
+        s7_gc_protect_via_stack (sc, resolved_formals);
+        s7_pointer resolved_body= resolve_ast (sc, s7_cdr (cdr_x), def_env, memo_head, inject_head);
+        s7_gc_protect_via_stack (sc, resolved_body);
+        s7_pointer new_cdr= (resolved_formals == s7_car (cdr_x) && resolved_body == s7_cdr (cdr_x))
+                              ? cdr_x
+                              : s7_cons (sc, resolved_formals, resolved_body);
+        s7_gc_protect_via_stack (sc, new_cdr);
+        s7_pointer res= s7_cons (sc, resolved_kar, new_cdr);
+        s7_gc_unprotect_via_stack (sc, new_cdr);
+        s7_gc_unprotect_via_stack (sc, resolved_body);
+        s7_gc_unprotect_via_stack (sc, resolved_formals);
+        s7_gc_unprotect_via_stack (sc, resolved_kar);
+        return res;
+      }
     }
     s7_pointer res_kar= resolve_ast (sc, kar, def_env, memo_head, inject_head);
     s7_gc_protect_via_stack (sc, res_kar);
