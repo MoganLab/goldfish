@@ -23,6 +23,12 @@
 ;; ----
 ;; 非布尔值抛 type-error；#f 与省略时行为同默认（GC 析构终止未退出进程）。
 ;; 测试用 pid 文件 + tasklist/kill -0 存活检查验证 GC 后驻留，测完必须清理子进程。
+;;
+;; Windows Job 逃逸：:detached #t 的子进程以 CREATE_BREAKAWAY_FROM_JOB 派生，
+;; 脱离宿主所在的外层 Job Object（如 harness 的 KILL_ON_JOB_CLOSE Job）；
+;; 外层 Job 未开放 JOB_OBJECT_LIMIT_BREAKAWAY_OK 时，tbox 既有重试会回退为继承
+;; （与不设该 flag 等价）。该行为依赖外层 Job 能力，难以在单元测试中直接验证，
+;; 故此处只覆盖“GC 后驻留”，Job 逃逸由 issue #1867 子问题的 tbox patch 保证。
 
 (import (scheme time)
   (liii check)

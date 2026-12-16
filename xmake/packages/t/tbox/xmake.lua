@@ -8,6 +8,11 @@ package("tbox")
 
     add_versions("v1.8.0", "v1.8.0")
 
+    -- detached children also set CREATE_BREAKAWAY_FROM_JOB to break out of the
+    -- outer harness Job Object, so host exit / job teardown does not kill the
+    -- resident child (see issue #1867, the Job-Object inheritance sub-problem).
+    add_patches("v1.8.0", "patches/detached-breakaway-from-job.patch")
+
     add_configs("micro",      {description = "Compile micro core library for the embed system.", default = false, type = "boolean"})
     add_configs("float",      {description = "Enable or disable the float type.", default = true, type = "boolean"})
     add_configs("force-utf8", {description = "Forcely regard all tb_char* as utf-8.", default = false, type = "boolean"})
