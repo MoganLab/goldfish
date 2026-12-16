@@ -99,15 +99,17 @@
         ) ;and
       ) ;let
     ) ;let*
-    (let ((code (run (string-append "kill -0 " (number->string pid))
-                  :timeout 30
-                  :stdout  'discard
-                  :stderr  'discard
-                ) ;run
+    ;; /bin/sh 内建 kill：不依赖 PATH 中的外部 kill，避免 CI 环境差异
+    (let ((code
+            (run (list "sh" "-c" (string-append "kill -0 " (number->string pid)))
+              :timeout 30
+              :stdout  'discard
+              :stderr  'discard
+            ) ;run
           ) ;code
          ) ;
       (cond ((= code 0) #t)
-            ((= code -1) 'unknown)
+            ((< code 0) 'unknown)
             (else #f)
       ) ;cond
     ) ;let
@@ -194,12 +196,15 @@
     (process-close proc)
   ) ;let
   ;; close 只释放管道，进程仍存活；proc 已不可达，观察窗口内反复 GC，
-  ;; 析构（close_all）无论何时发生都不得连坐驻留进程
-  (check (stays-alive? (car pid-box) 3) => #t)
-  (check (child-alive?) => #t)
-  ;; 显式清理通道：按 PID kill-tree（模拟会话退出清理登记表）。
+  ;; 析构（close_all）无论何时发生都不得连坐驻留进程。
   ;; POSIX 上被杀进程变僵尸直到宿主退出才回收，kill -0 对僵尸仍成功，
-  ;; 故死亡断言仅在 Windows（无僵尸概念）执行；POSIX 只验证 kill-tree 返回。
+  ;; 无法区分“驻留存活”与“已死僵尸”，故驻留断言仅在 Windows 执行；
+  ;; POSIX 侧驻留语义由 Windows CI 覆盖，这里只验证清理通道不报错。
+  (when (os-windows?)
+    (check (stays-alive? (car pid-box) 3) => #t)
+    (check (child-alive?) => #t)
+  ) ;when
+  ;; 显式清理通道：按 PID kill-tree（模拟会话退出清理登记表）
   (check (process-kill-tree (car pid-box)) => #t)
   (when (os-windows?)
     (check (wait-for-death (car pid-box) 10) => #t)
