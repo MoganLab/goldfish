@@ -115,14 +115,33 @@
   ) ;and
 ) ;define
 
-;; 显式触发 s7 GC：回收不可达的 process c-object（触发析构 close_all）。
-;; 注意：若 let 退出后不做任何求值直接 (gc)，s7 解释器栈上可能残留
-;; 对 proc 的临时引用导致无法回收；先观察一次（也验证 close 后仍存活）
-;; 再 GC，与实际调用序列一致。
+;; GC 回收不可达的 process c-object（触发析构 close_all）的时机不保证：
+;; s7 解释器栈可能残留临时引用，单次 (gc) 未必立即回收（Windows/Linux
+;; 均观察到延迟）。驻留断言用固定观察窗口：只要窗口内进程始终存活，
+;; 无论析构是否已发生都成立；对照组的“析构杀进程”断言则轮询等待死亡。
 
-(define (churn-gc)
-  (gc)
-  (sleep 0.2)
+;; 观察窗口内反复 GC + 探活，任一次死亡即返回 #f
+
+(define (stays-alive? pid seconds)
+  (let loop
+    ((left seconds))
+    (cond ((not (pid-alive? pid)) #f)
+          ((<= left 0) #t)
+          (else (gc) (sleep 0.2) (loop (- left 0.2)))
+    ) ;cond
+  ) ;let
+) ;define
+
+;; 轮询等待进程死亡（GC 回收时机不定），超时返回 #f
+
+(define (wait-for-death pid seconds)
+  (let loop
+    ((left seconds))
+    (cond ((not (pid-alive? pid)) #t)
+          ((<= left 0) #f)
+          (else (gc) (sleep 0.2) (loop (- left 0.2)))
+    ) ;cond
+  ) ;let
 ) ;define
 
 (define (cleanup-pid-file)
@@ -162,17 +181,13 @@
     (set-car! pid-box (process-pid proc))
     (process-close proc)
   ) ;let
-  ;; close 只释放管道，进程仍存活
-  (check (pid-alive? (car pid-box)) => #t)
-  ;; proc 已不可达：GC 析构（close_all）不得连坐驻留进程
-  (churn-gc)
-  (sleep 0.5)
-  (check (pid-alive? (car pid-box)) => #t)
+  ;; close 只释放管道，进程仍存活；proc 已不可达，观察窗口内反复 GC，
+  ;; 析构（close_all）无论何时发生都不得连坐驻留进程
+  (check (stays-alive? (car pid-box) 3) => #t)
   (check (child-alive?) => #t)
   ;; 显式清理通道：按 PID kill-tree（模拟会话退出清理登记表）
   (check (process-kill-tree (car pid-box)) => #t)
-  (sleep 0.5)
-  (check (pid-alive? (car pid-box)) => #f)
+  (check (wait-for-death (car pid-box) 5) => #t)
   (path-unlink pid-file #t)
 ) ;let
 
@@ -192,9 +207,7 @@
     (process-close proc)
   ) ;let
   (check (pid-alive? (car pid-box)) => #t)
-  (churn-gc)
-  (sleep 0.5)
-  (check (pid-alive? (car pid-box)) => #f)
+  (check (wait-for-death (car pid-box) 10) => #t)
   (cleanup-pid-file)
 ) ;let
 
@@ -214,9 +227,7 @@
     (process-close proc)
   ) ;let
   (check (pid-alive? (car pid-box)) => #t)
-  (churn-gc)
-  (sleep 0.5)
-  (check (pid-alive? (car pid-box)) => #f)
+  (check (wait-for-death (car pid-box) 10) => #t)
   (cleanup-pid-file)
 ) ;let
 
