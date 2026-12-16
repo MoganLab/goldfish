@@ -301,6 +301,9 @@ struct Subprocess {
   bool             exited   = false;
   tb_long_t        exit_code= -1;
   bool             closed   = false;
+  // :detached #t —— 进程生命周期与宿主脱钩（驻留）：不创建/不入 Job，
+  // close_all（含 GC 析构）不杀进程只释放句柄；显式 kill/kill-tree 仍可清理。
+  bool detached= false;
 
 #ifdef TB_CONFIG_OS_WINDOWS
   HANDLE h_in_write= NULL;
@@ -469,7 +472,7 @@ struct Subprocess {
   void close_all () {
     close_pipes ();
     if (process) {
-      if (!exited) {
+      if (!exited && !detached) {
 #ifdef TB_CONFIG_OS_WINDOWS
         if (h_job) {
           TerminateJobObject (h_job, 1);
@@ -2013,6 +2016,9 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
   s7_pointer stderr_arg= s7_cadr (tail);
   s7_pointer input_arg = s7_f (sc);
   if (s7_is_pair (s7_cdr (s7_cdr (tail)))) input_arg= s7_car (s7_cdr (s7_cdr (tail)));
+  s7_pointer detached_arg= s7_f (sc);
+  if (s7_is_pair (s7_cdr (s7_cdr (s7_cdr (tail))))) detached_arg= s7_car (s7_cdr (s7_cdr (s7_cdr (tail))));
+  const bool detached= s7_is_boolean (detached_arg) && s7_boolean (sc, detached_arg);
 
   if (!s7_is_string (cmd_arg) && !s7_is_proper_list (sc, cmd_arg)) {
     return subprocess_type_error (sc, "g_subprocess-spawn: command must be a proper list or a string", cmd_arg);
@@ -2131,7 +2137,8 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
   }
 
 #ifdef TB_CONFIG_OS_WINDOWS
-  HANDLE              h_job     = create_process_job ();
+  // detached：不创建 Job（KILL_ON_JOB_CLOSE 会在宿主退出/GC 时连坐驻留进程）。
+  HANDLE              h_job     = detached ? NULL : create_process_job ();
   HANDLE              h_out_read= NULL, h_out_write= NULL;
   HANDLE              h_err_read= NULL, h_err_write= NULL;
   HANDLE              h_in_read= NULL, h_in_write= NULL;
@@ -2402,9 +2409,10 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
     return subprocess_type_error (sc, "g_subprocess-spawn: failed to start process", cmd_arg);
   }
 
-  auto* sub   = new Subprocess ();
-  sub->process= process;
-  sub->pid    = get_process_pid (process);
+  auto* sub    = new Subprocess ();
+  sub->process = process;
+  sub->pid     = get_process_pid (process);
+  sub->detached= detached;
   sub->update_activity ();
 
 #ifdef TB_CONFIG_OS_WINDOWS
@@ -2896,8 +2904,9 @@ glue_subprocess (s7_scheme* sc) {
   glue_subprocess_run_values (sc);
 
   glue_define (sc, "g_process?", "(g_process? obj) => boolean", f_process_p, 1, 0);
-  glue_define (sc, "g_subprocess-spawn", "(g_subprocess-spawn cmd cwd env stdin stdout stderr [input]) => <process>",
-               f_subprocess_spawn, 6, 1);
+  glue_define (sc, "g_subprocess-spawn",
+               "(g_subprocess-spawn cmd cwd env stdin stdout stderr [input] [detached]) => <process>",
+               f_subprocess_spawn, 6, 2);
   glue_define (sc, "g_subprocess-input-written", "(g_subprocess-input-written proc) => integer",
                f_subprocess_input_written, 1, 0);
   glue_define (sc, "g_subprocess-pid", "(g_subprocess-pid proc) => integer", f_subprocess_pid, 1, 0);
