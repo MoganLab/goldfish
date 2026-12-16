@@ -2708,8 +2708,13 @@ windows_kill_tree (int pid, bool is_sigkill, int timeout_ms, Subprocess* proc) {
   if (pid > 0) {
     windows_kill_tree_by_api (pid);
   }
-  if (proc) {
-    proc->exited= true;
+  // TerminateProcess / TerminateJobObject 是异步请求，句柄稍后才变为 signaled。
+  // 必须真正回收进程并写入 exit_code：若只预设 exited=true，wait/poll 会返回
+  // 初始值 -1，而 -1 是 run/run-either 的超时哨兵，调用方无法区分「被终止」
+  // 与「超时」，也观察不到真实退出码（issue #1864）。有界等待兜底，回收失败
+  // 也不把 exited 预设为 true，让后续 wait/poll 继续走真实回收路径。
+  if (proc && !proc->exited) {
+    proc->wait (1000);
   }
   return true;
 }

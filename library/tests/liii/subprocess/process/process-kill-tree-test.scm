@@ -26,7 +26,13 @@
 ;; Windows 平台上基于 Job Object 机制级联关闭或 taskkill /F /T /PID 强杀。
 ;; 若传入已经退出的进程对象或不存在的有效 PID，优雅返回 #t。
 
-(import (liii check) (liii either) (liii os) (liii string) (liii subprocess))
+(import (liii check)
+  (liii either)
+  (liii os)
+  (liii string)
+  (liii subprocess)
+  (liii time)
+) ;import
 
 (check-set-mode! 'report-failed)
 
@@ -127,6 +133,60 @@
 
   ;; 测试项3：run 超时默认级联清理测试
   (check (run "sh -c 'sh -c \"sleep 10\"'" :timeout 1) => -1)
+) ;when
+
+;; Windows 平台回归测试（issue #1864）：kill-tree 后必须真正回收进程并写入
+;; 退出码，wait/poll 不得返回超时哨兵 -1，且两者对同一终止状态保持一致。
+(when (os-windows?)
+  ;; 带派生子孙的 Job Object 场景：父进程再派生一个长睡眠孙进程
+  (let ((proc (process-spawn '("python3"
+                               "-c"
+                               "import subprocess,time; print('go',flush=True); subprocess.Popen(['python3','-c','import time;time.sleep(30)']); time.sleep(30)")
+                :stdin  'null
+                :stdout 'pipe
+                :stderr 'stdout
+              ) ;process-spawn
+        ) ;proc
+       ) ;
+    (sleep 1)
+    (check (process-poll proc) => #f)
+    (check (process-kill-tree proc :timeout 0) => #t)
+    (check (process-alive? proc) => #f)
+    (let ((ret (process-wait proc 2000)))
+      (check (integer? ret) => #t)
+      (check (not (= ret -1)) => #t)
+      ;; poll 与 wait 对同一终止状态一致
+      (check (process-poll proc) => ret)
+    ) ;let
+    (process-close proc)
+  ) ;let
+
+  ;; sigterm + 缓冲超时路径同样不得预设 -1
+  (let ((proc (process-spawn '("python3" "-c" "import time; time.sleep(30)")
+                :stdin  'null
+                :stdout 'pipe
+                :stderr 'stdout
+              ) ;process-spawn
+        ) ;proc
+       ) ;
+    (sleep 0.5)
+    (check (process-kill-tree proc :signal 'sigterm :timeout 0.1) => #t)
+    (let ((ret (process-wait proc 2000)))
+      (check (integer? ret) => #t)
+      (check (not (= ret -1)) => #t)
+      (check (process-poll proc) => ret)
+    ) ;let
+    (process-close proc)
+  ) ;let
+
+  ;; 正常退出进程的原退出码不受影响
+  (let ((proc (process-spawn '("python3" "-c" "import sys; sys.exit(3)"))))
+    (check (process-wait proc 5000) => 3)
+    (check (process-kill-tree proc) => #t)
+    (check (process-wait proc 500) => 3)
+    (check (process-poll proc) => 3)
+    (process-close proc)
+  ) ;let
 ) ;when
 
 ;; 跨平台通用测试：基于 Python 多级子进程
