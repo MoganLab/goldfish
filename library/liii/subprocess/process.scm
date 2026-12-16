@@ -336,13 +336,12 @@
             (stdout (%keyword-value :stdout opts #f))
             (stderr (%keyword-value :stderr opts #f))
             (input (%keyword-value :input opts #f))
+            (detached (%keyword-value :detached opts #f))
             (norm-cmd (%normalize-process-command command))
            ) ;
         (set! cwd (%normalize-cwd "process-spawn" cwd))
-        (when env
-          (unless (%valid-env? env)
-            (type-error "process-spawn: :env must be a list of (key . value) string pairs")
-          ) ;unless
+        (when (and env (not (%valid-env? env)))
+          (type-error "process-spawn: :env must be a list of (key . value) string pairs")
         ) ;when
         (let ((norm-stdin (%normalize-stream-spec "process-spawn"
                             :stdin stdin
@@ -385,7 +384,12 @@
                     ) ;else
               ) ;cond
             ) ;when
-            (g_subprocess-spawn norm-cmd cwd env final-stdin norm-stdout norm-stderr input)
+            (unless (boolean? detached)
+              (type-error "process-spawn: :detached must be a boolean")
+            ) ;unless
+            (g_subprocess-spawn norm-cmd cwd env final-stdin norm-stdout
+              norm-stderr input detached
+            ) ;g_subprocess-spawn
           ) ;let
         ) ;let
       ) ;let

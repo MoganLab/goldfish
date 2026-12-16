@@ -18,7 +18,7 @@ gf doc liii/subprocess/process "process-spawn"
 ### 一、进程生命周期管理
 - `process?` - 判定给定对象是否为子进程对象
 - `process-pid` - 获取子进程的操作系统 PID
-- `process-spawn` - 创建并启动底层子进程
+- `process-spawn` - 创建并启动底层子进程（`:detached #t` 派生驻留进程：GC 析构不终止，显式 kill/kill-tree 仍可清理，见 `process-spawn-detached-test.scm`）
 - `process-alive?` - 判定子进程当前是否存活
 - `process-poll` - 非阻塞查询子进程退出状态码
 - `process-wait` - 阻塞或带超时等待子进程退出并返回状态码

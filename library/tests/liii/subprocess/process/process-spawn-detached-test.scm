@@ -1,0 +1,250 @@
+;; process-spawn :detached
+;; process-spawn 的 :detached 关键字：派生驻留子进程。
+;;
+;; 语法
+;; ----
+;; (process-spawn command :detached boolean)
+;;
+;; 参数
+;; ----
+;; command : string 或 list
+;; 可执行命令，同 process-spawn。
+;;
+;; :detached : boolean，默认 #f
+;; #t 时进程生命周期与宿主脱钩：Windows 不创建/不加入 Job Object，
+;; 宿主 GC 析构（close_all）只释放句柄、不终止进程；显式 process-kill、
+;; process-kill-tree（进程对象或 PID）仍是清理通道。
+;;
+;; 返回值
+;; ----
+;; process : 驻留子进程对象，wait/poll/alive? 语义不变。
+;;
+;; 说明
+;; ----
+;; 非布尔值抛 type-error；#f 与省略时行为同默认（GC 析构终止未退出进程）。
+;; 测试用 pid 文件 + tasklist/kill -0 存活检查验证 GC 后驻留，测完必须清理子进程。
+
+(import (scheme time)
+  (liii check)
+  (liii either)
+  (liii os)
+  (liii path)
+  (liii string)
+  (liii subprocess)
+  (liii time)
+) ;import
+
+(check-set-mode! 'report-failed)
+
+(define pid-file
+  (string-append (os-temp-dir)
+    (string (os-sep))
+    "gf-detached-"
+    (number->string (current-jiffy))
+    ".pid"
+  ) ;string-append
+) ;define
+
+;; 子进程写 pid 文件后长睡眠；宿主据此判断其是否仍存活。
+
+(define (detached-command seconds)
+  (list "python3"
+    "-c"
+    (string-append "import os,time; f=open(r'"
+      pid-file
+      "','w'); f.write(str(os.getpid())); f.close(); time.sleep("
+      (number->string seconds)
+      ")"
+    ) ;string-append
+  ) ;list
+) ;define
+
+(define (wait-for-pid-file seconds)
+  (let loop
+    ((left seconds))
+    (cond ((file-exists? pid-file) #t)
+          ((<= left 0) #f)
+          (else (sleep 0.1) (loop (- left 0.1)))
+    ) ;cond
+  ) ;let
+) ;define
+
+;; 跨平台存活探测：Windows 用 tasklist CSV 精确比对 PID 列，POSIX 用 kill -0。
+
+(define (pid-alive? pid)
+  (if (os-windows?)
+    (let* ((cmd (string-append "tasklist /FI \"PID eq " (number->string pid) "\" /NH /FO CSV")
+           ) ;cmd
+           (res (run-either cmd :timeout 10))
+           (out (if (either-right? res) (to-right res) (process-error-stdout (to-left res)))
+           ) ;out
+          ) ;
+      (let loop
+        ((lines (string-split out #\newline)))
+        (and (pair? lines)
+          (let ((cols (string-split (car lines) #\,)))
+            (or
+              (and (>= (length cols) 2)
+                (let ((cell (string-trim-both (cadr cols))))
+                  (and (>= (string-length cell) 2)
+                    (string=? (substring cell 1 (- (string-length cell) 1)) (number->string pid))
+                  ) ;and
+                ) ;let
+              ) ;and
+              (loop (cdr lines))
+            ) ;or
+          ) ;let
+        ) ;and
+      ) ;let
+    ) ;let*
+    (= (run (string-append "kill -0 " (number->string pid))
+         :timeout 10
+         :stdout  'discard
+         :stderr  'discard
+       ) ;run
+      0
+    ) ;=
+  ) ;if
+) ;define
+
+(define (child-alive?)
+  (and (file-exists? pid-file)
+    (let ((pid (string->number (path-read-text pid-file))))
+      (and pid (pid-alive? pid))
+    ) ;let
+  ) ;and
+) ;define
+
+;; 显式触发 s7 GC：回收不可达的 process c-object（触发析构 close_all）。
+;; 注意：若 let 退出后不做任何求值直接 (gc)，s7 解释器栈上可能残留
+;; 对 proc 的临时引用导致无法回收；先观察一次（也验证 close 后仍存活）
+;; 再 GC，与实际调用序列一致。
+
+(define (churn-gc)
+  (gc)
+  (sleep 0.2)
+) ;define
+
+(define (cleanup-pid-file)
+  (when (file-exists? pid-file)
+    (let ((pid (string->number (path-read-text pid-file))))
+      (when pid
+        (process-kill-tree pid)
+      ) ;when
+    ) ;let
+    (path-unlink pid-file #t)
+  ) ;when
+) ;define
+
+;; :detached 参数校验：非布尔值拒绝，#f/#t 合法
+(check-catch 'type-error (process-spawn '("python3" "-c" "pass") :detached 1))
+(check-catch 'type-error
+  (process-spawn '("python3" "-c" "pass") :detached "yes")
+) ;check-catch
+(check-catch 'type-error
+  (process-spawn '("python3" "-c" "pass") :detached 'sym)
+) ;check-catch
+
+;; 驻留主路径：对象不可达后 GC 析构不杀进程，显式按 PID kill-tree 仍可清理
+(cleanup-pid-file)
+(let ((pid-box (list #f)))
+  (let ((proc (process-spawn (detached-command 60)
+                :detached #t
+                :stdin    'null
+                :stdout   'discard
+                :stderr   'discard
+              ) ;process-spawn
+        ) ;proc
+       ) ;
+    (check (process? proc) => #t)
+    (check (wait-for-pid-file 10) => #t)
+    (check (process-alive? proc) => #t)
+    (set-car! pid-box (process-pid proc))
+    (process-close proc)
+  ) ;let
+  ;; close 只释放管道，进程仍存活
+  (check (pid-alive? (car pid-box)) => #t)
+  ;; proc 已不可达：GC 析构（close_all）不得连坐驻留进程
+  (churn-gc)
+  (sleep 0.5)
+  (check (pid-alive? (car pid-box)) => #t)
+  (check (child-alive?) => #t)
+  ;; 显式清理通道：按 PID kill-tree（模拟会话退出清理登记表）
+  (check (process-kill-tree (car pid-box)) => #t)
+  (sleep 0.5)
+  (check (pid-alive? (car pid-box)) => #f)
+  (path-unlink pid-file #t)
+) ;let
+
+;; 对照组：默认（省略 :detached）GC 析构终止未退出进程
+(cleanup-pid-file)
+(let ((pid-box (list #f)))
+  (let ((proc (process-spawn (detached-command 60)
+                :stdin  'null
+                :stdout 'discard
+                :stderr 'discard
+              ) ;process-spawn
+        ) ;proc
+       ) ;
+    (check (wait-for-pid-file 10) => #t)
+    (check (process-alive? proc) => #t)
+    (set-car! pid-box (process-pid proc))
+    (process-close proc)
+  ) ;let
+  (check (pid-alive? (car pid-box)) => #t)
+  (churn-gc)
+  (sleep 0.5)
+  (check (pid-alive? (car pid-box)) => #f)
+  (cleanup-pid-file)
+) ;let
+
+;; :detached #f 显式传入与省略等价
+(cleanup-pid-file)
+(let ((pid-box (list #f)))
+  (let ((proc (process-spawn (detached-command 60)
+                :detached #f
+                :stdin    'null
+                :stdout   'discard
+                :stderr   'discard
+              ) ;process-spawn
+        ) ;proc
+       ) ;
+    (check (wait-for-pid-file 10) => #t)
+    (set-car! pid-box (process-pid proc))
+    (process-close proc)
+  ) ;let
+  (check (pid-alive? (car pid-box)) => #t)
+  (churn-gc)
+  (sleep 0.5)
+  (check (pid-alive? (car pid-box)) => #f)
+  (cleanup-pid-file)
+) ;let
+
+;; 驻留进程对象仍可达时，显式 kill-tree 照常终止并回收退出码
+(cleanup-pid-file)
+(let ((proc (process-spawn (detached-command 60)
+              :detached #t
+              :stdin    'null
+              :stdout   'discard
+              :stderr   'discard
+            ) ;process-spawn
+      ) ;proc
+     ) ;
+  (check (wait-for-pid-file 10) => #t)
+  (check (process-kill-tree proc) => #t)
+  (check (process-alive? proc) => #f)
+  (let ((ret (process-wait proc 2000)))
+    (check (integer? ret) => #t)
+  ) ;let
+  (process-close proc)
+  (path-unlink pid-file #t)
+) ;let
+
+;; 自然退出的驻留进程：wait 返回真实退出码
+(let ((proc (process-spawn '("python3" "-c" "import sys; sys.exit(3)") :detached #t))
+     ) ;
+  (check (process-wait proc 5000) => 3)
+  (process-close proc)
+) ;let
+
+(check-report)
