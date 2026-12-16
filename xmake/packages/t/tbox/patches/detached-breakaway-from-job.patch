@@ -1,0 +1,20 @@
+diff --git a/src/tbox/platform/windows/process.c b/src/tbox/platform/windows/process.c
+index 11740b2..4049eee 100644
+--- a/src/tbox/platform/windows/process.c
++++ b/src/tbox/platform/windows/process.c
+@@ -318,7 +318,14 @@ tb_process_ref_t tb_process_init_cmd(tb_char_t const* cmd, tb_process_attr_ref_t
+         DWORD flags = CREATE_UNICODE_ENVIRONMENT;
+         if (attr && attr->flags & TB_PROCESS_FLAG_NO_WINDOW) flags |= CREATE_NO_WINDOW;
+         if (attr && attr->flags & TB_PROCESS_FLAG_SUSPEND) flags |= CREATE_SUSPENDED;
+-        if (!detach) flags |= CREATE_BREAKAWAY_FROM_JOB; // create process with parent process group by default, need set JOB_OBJECT_LIMIT_BREAKAWAY_OK limit for job
++        // detached children must also break away from the parent's outer Job
++        // (e.g. a harness KILL_ON_JOB_CLOSE Job), otherwise the host's
++        // exit/GC would tear down the resident child too. CREATE_BREAKAWAY_FROM_JOB
++        // keeps the child out of any inherited job; if the outer job does not
++        // allow JOB_OBJECT_LIMIT_BREAKAWAY_OK, CreateProcess fails with
++        // ERROR_ACCESS_DENIED and the existing retry below drops the flag
++        // (falling back to the previous inherit behaviour).
++        flags |= CREATE_BREAKAWAY_FROM_JOB; // create process out of any inherited job; retry below clears it when breakaway is disallowed
+ 
+         // get the cmd size
+         tb_size_t cmdn = tb_strlen(cmd);
