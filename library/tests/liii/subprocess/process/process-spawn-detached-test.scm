@@ -220,13 +220,13 @@
     (check (wait-for-pid-file 10) => #t)
     (check (process-alive? proc) => #t)
     (set-car! pid-box (process-pid proc))
+    ;; close 只释放管道不杀进程；但 GC 可能在任意分配点回收不可达对象，
+    ;; close 后不再断言存活（避免与 GC 时机竞态），直接进入死亡断言。
     (process-close proc)
   ) ;let
-  ;; close 只释放管道，进程仍存活（GC 前不得被杀）
-  (check (pid-alive? (car pid-box)) => #t)
   ;; GC 析构后：Windows 无僵尸，直接断言死亡；POSIX 被杀进程变僵尸，
-  ;; kill -0 仍成功，改用进程对象 poll 无法观察（已 close），这里只断言
-  ;; 反复 GC 不报错且最终清理通道可用（死亡语义由 Windows 侧覆盖）。
+  ;; kill -0 仍成功，这里只断言反复 GC 不报错且清理通道可用
+  ;; （死亡语义由 Windows 侧覆盖）。
   (if (os-windows?)
     (check (wait-for-death (car pid-box) 15) => #t)
     (begin
@@ -253,7 +253,6 @@
     (set-car! pid-box (process-pid proc))
     (process-close proc)
   ) ;let
-  (check (pid-alive? (car pid-box)) => #t)
   (if (os-windows?)
     (check (wait-for-death (car pid-box) 15) => #t)
     (begin
