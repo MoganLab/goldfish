@@ -302,7 +302,10 @@ mac_bsdinfo (s7_int pid, struct proc_bsdinfo& info) {
   }
   int result= proc_pidinfo ((int) pid, PROC_PIDTBSDINFO, 0, &info, PROC_PIDTBSDINFO_SIZE);
   if (result == PROC_PIDTBSDINFO_SIZE) return true;
-  if (result >= 0 && result < PROC_PIDTBSDINFO_SIZE) errno= EIO;
+  // result == 0 表示该 pid 无信息（进程不存在）→ ESRCH；
+  // 0 < result < size 为罕见的截断 → EIO；result < 0 时 errno 已由 libc 设置。
+  if (result == 0) errno= ESRCH;
+  else if (result > 0) errno= EIO;
   else if (errno == 0) errno= ESRCH;
   return false;
 }
@@ -612,8 +615,9 @@ mac_taskinfo (s7_int pid, struct proc_taskinfo& info) {
   }
   int result= proc_pidinfo ((int) pid, PROC_PIDTASKINFO, 0, &info, PROC_PIDTASKINFO_SIZE);
   if (result == PROC_PIDTASKINFO_SIZE) return true;
-  if (result < 0 && errno == 0) errno= ESRCH;
-  if (result >= 0 && result < PROC_PIDTASKINFO_SIZE) errno= EIO;
+  if (result == 0) errno= ESRCH;
+  else if (result > 0) errno= EIO;
+  else if (errno == 0) errno= ESRCH;
   return false;
 }
 
