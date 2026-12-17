@@ -7,6 +7,9 @@
 - `(liii psutil cpu-times)` - cpu-times 记录定义（构造器、谓词与字段访问器）
 - `(liii psutil memory-info)` - memory-info 记录定义（构造器、谓词与字段访问器）
 - `(liii psutil process)` - 按 PID 的进程查询函数与 process-info 聚合记录
+- `(liii psutil virtual-memory-info)` - virtual-memory-info 记录定义
+- `(liii psutil swap-memory-info)` - swap-memory-info 记录定义
+- `(liii psutil system)` - 系统级观测：启动时刻、CPU 核数与占用率、内存与交换分区
 
 ## 查看函数文档
 
@@ -72,3 +75,24 @@ gf doc liii/psutil "process-memory-info"
 - `boot-time` - 获取系统启动时刻（Unix Epoch 秒数）
 - `cpu-count` - 获取系统逻辑 CPU 核数（不可得返回 #f）
 - `cpu-percent` - 查询系统级 CPU 占用百分比（首次返回 0.0）
+- `virtual-memory` - 查询物理内存信息，返回 virtual-memory-info 记录
+- `swap-memory` - 查询交换分区信息，返回 swap-memory-info 记录
+
+### 七、virtual-memory-info 记录
+- `virtual-memory-info` - 创建物理内存信息记录
+- `virtual-memory-info?` - 判断对象是否为 virtual-memory-info 记录
+- `virtual-memory-info-total` - 读取物理内存总字节数
+- `virtual-memory-info-available` - 读取可用物理内存字节数
+- `virtual-memory-info-used` - 读取已用物理内存字节数
+- `virtual-memory-info-free` - 读取空闲物理内存字节数
+- `virtual-memory-info-percent` - 读取占用百分比（0–100）
+
+### 八、swap-memory-info 记录
+- `swap-memory-info` - 创建交换分区信息记录
+- `swap-memory-info?` - 判断对象是否为 swap-memory-info 记录
+- `swap-memory-info-total` - 读取交换分区总字节数
+- `swap-memory-info-used` - 读取已用交换分区字节数
+- `swap-memory-info-free` - 读取空闲交换分区字节数
+- `swap-memory-info-percent` - 读取占用百分比（0–100）
+- `swap-memory-info-sin` - 读取自启动以来累计换入字节数
+- `swap-memory-info-sout` - 读取自启动以来累计换出字节数

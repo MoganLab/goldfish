@@ -57,6 +57,7 @@
 #include <mach/mach_host.h>
 #include <mach/mach_init.h>
 #include <mach/mach_types.h>
+#include <mach/vm_statistics.h>
 #include <sys/param.h>
 #include <sys/proc_info.h>
 #include <sys/sysctl.h>
@@ -326,6 +327,72 @@ linux_system_cpu_times (double& total, double& idle) {
 static std::string
 proc_path (s7_int pid, const char* name) {
   return "/proc/" + std::to_string (pid) + "/" + name;
+}
+
+// 从 /proc/meminfo 文本提取指定 "Key: <n> kB" 字段（字节数）。
+static bool
+linux_meminfo_field (const std::string& text, const char* key, uint64_t& out) {
+  std::string pattern= std::string (key) + ":";
+  size_t      pos    = text.find (pattern);
+  if (pos == std::string::npos) return false;
+  unsigned long long kib= 0;
+  if (sscanf (text.c_str () + pos + pattern.size (), " %llu kB", &kib) != 1) return false;
+  out= (uint64_t) kib * 1024;
+  return true;
+}
+
+// 系统物理内存：total/available/used/free（字节）。available 缺失时回退到 free+ buffers+ cached。
+static bool
+linux_virtual_memory (uint64_t& total, uint64_t& available, uint64_t& used, uint64_t& free) {
+  std::string text;
+  if (!read_small_file ("/proc/meminfo", text)) return false;
+  uint64_t mem_free= 0, buffers= 0, cached= 0, sreclaimable= 0;
+  if (!linux_meminfo_field (text, "MemTotal", total) || !linux_meminfo_field (text, "MemFree", mem_free)) {
+    errno= EIO;
+    return false;
+  }
+  free= mem_free;
+  used= total - free;
+  // MemAvailable 在较新内核才有；缺失时回退 free + buffers + cached + SReclaimable。
+  if (!linux_meminfo_field (text, "MemAvailable", available)) {
+    linux_meminfo_field (text, "Buffers", buffers);
+    linux_meminfo_field (text, "Cached", cached);
+    linux_meminfo_field (text, "SReclaimable", sreclaimable);
+    available= mem_free + buffers + cached + sreclaimable;
+    if (available > total) available= total;
+  }
+  return true;
+}
+
+// 系统交换分区：total/used/free/sin/sout（字节）。/proc/vmstat 的 pswpin/pswpout 单位为页。
+static bool
+linux_swap_memory (uint64_t& total, uint64_t& used, uint64_t& free, uint64_t& sin, uint64_t& sout) {
+  std::string meminfo;
+  if (!read_small_file ("/proc/meminfo", meminfo)) return false;
+  uint64_t swap_free= 0;
+  if (!linux_meminfo_field (meminfo, "SwapTotal", total) || !linux_meminfo_field (meminfo, "SwapFree", swap_free)) {
+    errno= EIO;
+    return false;
+  }
+  free= swap_free;
+  used= total > free ? total - free : 0;
+  // sin/sout 从 /proc/vmstat 的 pswpin/pswpout 读取（单位为页）。
+  std::string vmstat;
+  tb_size_t   page_size= tb_page_size ();
+  if (page_size == 0 || !read_small_file ("/proc/vmstat", vmstat)) {
+    sin = 0;
+    sout= 0;
+  }
+  else {
+    unsigned long long pswpin= 0, pswpout= 0;
+    size_t             pin = vmstat.find ("pswpin ");
+    size_t             pout= vmstat.find ("pswpout ");
+    if (pin != std::string::npos) sscanf (vmstat.c_str () + pin + 7, "%llu", &pswpin);
+    if (pout != std::string::npos) sscanf (vmstat.c_str () + pout + 8, "%llu", &pswpout);
+    sin = (uint64_t) pswpin * page_size;
+    sout= (uint64_t) pswpout * page_size;
+  }
+  return true;
 }
 #endif
 
@@ -726,6 +793,75 @@ mac_system_cpu_times (double& total, double& idle) {
   return true;
 }
 
+// 系统物理内存：total/available/used/free（字节）。total 取 hw.memsize；
+// 通过 host_statistics64(HOST_VM_INFO64) 取各页计数，按 psutil 方式计算。
+static bool
+mac_virtual_memory (uint64_t& total, uint64_t& available, uint64_t& used, uint64_t& free_bytes) {
+  // total = hw.memsize
+  int      mib0[2]= {CTL_HW, HW_MEMSIZE};
+  uint64_t mem    = 0;
+  size_t   size0  = sizeof (mem);
+  if (sysctl (mib0, 2, &mem, &size0, NULL, 0) != 0 || size0 != sizeof (mem)) {
+    errno= EIO;
+    return false;
+  }
+  vm_statistics64_data_t vm;
+  mach_msg_type_number_t count= HOST_VM_INFO64_COUNT;
+  natural_t              mib  = HOST_VM_INFO64;
+  kern_return_t          kr   = host_statistics64 (mach_host_self (), mib, (host_info_t) &vm, &count);
+  if (kr != KERN_SUCCESS || count != HOST_VM_INFO64_COUNT) {
+    errno= EIO;
+    return false;
+  }
+  long page_size= sysconf (_SC_PAGESIZE);
+  if (page_size <= 0) {
+    errno= EIO;
+    return false;
+  }
+  uint64_t ps        = (uint64_t) page_size;
+  uint64_t free_p    = (uint64_t) vm.free_count;
+  uint64_t inactive_p= (uint64_t) vm.inactive_count;
+  uint64_t active_p  = (uint64_t) vm.active_count;
+  uint64_t wire_p    = (uint64_t) vm.wire_count;
+  uint64_t spec_p    = (uint64_t) vm.speculative_count;
+  uint64_t purge_p   = (uint64_t) vm.purgeable_count;
+  // psutil: available = free + speculative + purgeable + inactive; used = active + wired
+  uint64_t avail= (free_p + spec_p + purge_p + inactive_p) * ps;
+  uint64_t usedd= (active_p + wire_p) * ps;
+  if (avail > mem) avail= mem;
+  total     = mem;
+  free_bytes= free_p * ps;
+  available = avail;
+  used      = usedd;
+  return true;
+}
+
+// 系统交换分区：total/used/free（字节）。通过 sysctl vm.swapusage 取 xsw_usage；
+// macOS 不暴露累计换入/换出字节数，sin/sout 返回 0。
+struct mac_xsw_usage {
+  uint64_t xsu_total;
+  uint64_t xsu_avail;
+  uint64_t xsu_used;
+  uint32_t xsu_pagesize;
+  uint8_t  xsu_encrypted;
+};
+static bool
+mac_swap_memory (uint64_t& total, uint64_t& used, uint64_t& free, uint64_t& sin, uint64_t& sout) {
+  int                  mib[2]= {CTL_VM, VM_SWAPUSAGE};
+  struct mac_xsw_usage swap;
+  size_t               size= sizeof (swap);
+  if (sysctl (mib, 2, &swap, &size, NULL, 0) != 0) {
+    errno= EIO;
+    return false;
+  }
+  total= swap.xsu_total;
+  free = swap.xsu_avail;
+  used = swap.xsu_used;
+  sin  = 0;
+  sout = 0;
+  return true;
+}
+
 // 枚举全部 pid，逐个查 ppid 后只把命中项 cons 进结果；枚举失败时返回 NULL 并保留 errno。
 // std::vector 仅存在于本辅助函数内，本函数不调用 s7_error；
 // 调用方在抛错前不得持有本函数返回后的堆对象。
@@ -969,6 +1105,48 @@ win_system_cpu_times (double& total, double& idle) {
   return true;
 }
 
+// 系统物理内存：total/available/used/free（字节）。GlobalMemoryStatusEx；
+// Windows 上 available 与 free 同义（与 psutil 一致）。
+static bool
+win_virtual_memory (uint64_t& total, uint64_t& available, uint64_t& used, uint64_t& free_bytes) {
+  MEMORYSTATUSEX stat= {};
+  stat.dwLength      = sizeof (stat);
+  if (!GlobalMemoryStatusEx (&stat)) return false;
+  total     = stat.ullTotalPhys;
+  available = stat.ullAvailPhys;
+  free_bytes= stat.ullAvailPhys;
+  used      = total > available ? total - available : 0;
+  return true;
+}
+
+// 系统交换分区：total/used/free（字节）。psutil 的 Windows 实现：
+// total = (CommitLimit - TotalPhysical) * page；used = CommitTotal*page - physical_used；
+// free = total - used。sin/sout 在 Windows 上恒为 0。
+static bool
+win_swap_memory (uint64_t& total, uint64_t& used, uint64_t& free, uint64_t& sin, uint64_t& sout) {
+  PERFORMANCE_INFORMATION perf= {};
+  perf.cb                     = sizeof (perf);
+  if (!GetPerformanceInfo (&perf, sizeof (perf))) return false;
+  uint64_t page        = (uint64_t) perf.PageSize;
+  uint64_t commit_limit= (uint64_t) perf.CommitLimit * page;
+  uint64_t commit_total= (uint64_t) perf.CommitTotal * page;
+  uint64_t physical    = (uint64_t) perf.PhysicalTotal * page;
+  // TotalPhysical 可能为 0（受限会话），回退到 GlobalMemoryStatusEx。
+  if (physical == 0) {
+    MEMORYSTATUSEX stat= {};
+    stat.dwLength      = sizeof (stat);
+    if (!GlobalMemoryStatusEx (&stat)) return false;
+    physical= stat.ullTotalPhys;
+  }
+  total              = commit_limit > physical ? commit_limit - physical : 0;
+  uint64_t total_used= commit_total > physical ? commit_total - physical : 0;
+  used               = total_used > total ? total : total_used;
+  free               = total > used ? total - used : 0;
+  sin                = 0;
+  sout               = 0;
+  return true;
+}
+
 // NtQueryInformationProcess 动态解析：避免链接 ntdll.lib，且仅本函数需要。
 // typedef 名字使用本地化别名，避免与 winternl.h 中可能存在的声明冲突。
 typedef LONG (NTAPI* pfn_NtQueryInformationProcess) (HANDLE, ULONG, PVOID, ULONG, PULONG);
@@ -1131,6 +1309,61 @@ f_system_cpu_times (s7_scheme* sc, s7_pointer args) {
   s7_pointer result= s7_list (sc, 2, t, i);
   s7_gc_unprotect_at (sc, li);
   s7_gc_unprotect_at (sc, lt);
+  return result;
+}
+
+// 系统物理内存：返回 (total available used free) 字节；percent 由 Scheme 侧算。
+static s7_pointer
+f_virtual_memory (s7_scheme* sc, s7_pointer args) {
+  uint64_t total= 0, available= 0, used= 0, free= 0;
+#if defined(__linux__)
+  if (!linux_virtual_memory (total, available, used, free)) return system_error (sc, "virtual-memory");
+#elif defined(__APPLE__)
+  if (!mac_virtual_memory (total, available, used, free)) return system_error (sc, "virtual-memory");
+#elif defined(_WIN32)
+  if (!win_virtual_memory (total, available, used, free)) return system_error (sc, "virtual-memory");
+#else
+  return system_error (sc, "virtual-memory is unsupported on this platform");
+#endif
+  s7_pointer v[4];
+  s7_int     l[4];
+  v[0]= s7_make_integer (sc, (s7_int) total);
+  v[1]= s7_make_integer (sc, (s7_int) available);
+  v[2]= s7_make_integer (sc, (s7_int) used);
+  v[3]= s7_make_integer (sc, (s7_int) free);
+  for (int k= 0; k < 4; k++)
+    l[k]= s7_gc_protect (sc, v[k]);
+  s7_pointer result= s7_list (sc, 4, v[0], v[1], v[2], v[3]);
+  for (int k= 3; k >= 0; k--)
+    s7_gc_unprotect_at (sc, l[k]);
+  return result;
+}
+
+// 系统交换分区：返回 (total used free sin sout) 字节；percent 由 Scheme 侧算。
+static s7_pointer
+f_swap_memory (s7_scheme* sc, s7_pointer args) {
+  uint64_t total= 0, used= 0, free= 0, sin= 0, sout= 0;
+#if defined(__linux__)
+  if (!linux_swap_memory (total, used, free, sin, sout)) return system_error (sc, "swap-memory");
+#elif defined(__APPLE__)
+  if (!mac_swap_memory (total, used, free, sin, sout)) return system_error (sc, "swap-memory");
+#elif defined(_WIN32)
+  if (!win_swap_memory (total, used, free, sin, sout)) return system_error (sc, "swap-memory");
+#else
+  return system_error (sc, "swap-memory is unsupported on this platform");
+#endif
+  s7_pointer v[5];
+  s7_int     l[5];
+  v[0]= s7_make_integer (sc, (s7_int) total);
+  v[1]= s7_make_integer (sc, (s7_int) used);
+  v[2]= s7_make_integer (sc, (s7_int) free);
+  v[3]= s7_make_integer (sc, (s7_int) sin);
+  v[4]= s7_make_integer (sc, (s7_int) sout);
+  for (int k= 0; k < 5; k++)
+    l[k]= s7_gc_protect (sc, v[k]);
+  s7_pointer result= s7_list (sc, 5, v[0], v[1], v[2], v[3], v[4]);
+  for (int k= 4; k >= 0; k--)
+    s7_gc_unprotect_at (sc, l[k]);
   return result;
 }
 
@@ -1525,6 +1758,10 @@ glue_liii_psutil (s7_scheme* sc) {
                        psutil::f_cpu_count, 0, 0);
   psutil::define_glue (sc, "g_system-cpu-times", "(g_system-cpu-times) => (total idle) seconds, system-wide cumulative",
                        psutil::f_system_cpu_times, 0, 0);
+  psutil::define_glue (sc, "g_virtual-memory", "(g_virtual-memory) => (total available used free) bytes",
+                       psutil::f_virtual_memory, 0, 0);
+  psutil::define_glue (sc, "g_swap-memory", "(g_swap-memory) => (total used free sin sout) bytes",
+                       psutil::f_swap_memory, 0, 0);
 }
 
 } // namespace goldfish
