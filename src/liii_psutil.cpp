@@ -146,6 +146,11 @@ read_small_file (const char* path, std::string& out) {
 
 bool
 read_linux_proc_status (s7_int pid, linux_proc_status& out) {
+  // 调用方可能传入未初始化的结构体，先显式清零再解析。
+  out.name[0]     = '\0';
+  out.ppid        = -1;
+  out.state       = 0;
+  out.threads     = 0;
   std::string path= "/proc/" + std::to_string (pid) + "/status";
   std::string text;
   if (!read_small_file (path.c_str (), text)) {

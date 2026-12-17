@@ -44,6 +44,7 @@
 // clang-format on
 #elif defined(__APPLE__)
 #include <libproc.h>
+#include <sys/param.h>
 #include <sys/proc_info.h>
 #include <unistd.h>
 #elif defined(__linux__)
@@ -213,16 +214,32 @@ mac_exe (s7_int pid, char* out, size_t out_size) {
   return true;
 }
 
+// macOS pbi_status 取值（BSD sys/proc.h：SIDL/SRUN/SSTOP/SSLEEP/SZOMB）。
+// 用本地枚举而非直接引用宏，避免依赖各 SDK 头文件里宏的可见性；宏可见时做 static_assert 校验。
+enum : uint32_t {
+  kMacStatusIdle    = 1,
+  kMacStatusRunning = 2,
+  kMacStatusStopped = 3,
+  kMacStatusSleeping= 4,
+  kMacStatusZombie  = 5
+};
+
+#if defined(SIDL) && defined(SRUN) && defined(SSTOP) && defined(SSLEEP) && defined(SZOMB)
+static_assert (kMacStatusIdle == SIDL && kMacStatusRunning == SRUN && kMacStatusStopped == SSTOP &&
+                   kMacStatusSleeping == SSLEEP && kMacStatusZombie == SZOMB,
+               "macOS process status constants changed");
+#endif
+
 static const char*
 mac_status_name (uint32_t status) {
   switch (status) {
-  case SIDL:
+  case kMacStatusIdle:
     return "idle";
-  case SRUN:
+  case kMacStatusRunning:
     return "running";
-  case SSTOP:
+  case kMacStatusStopped:
     return "stopped";
-  case SZOMB:
+  case kMacStatusZombie:
     return "zombie";
   default:
     return "sleeping";
