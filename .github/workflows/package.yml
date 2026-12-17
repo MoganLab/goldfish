@@ -38,6 +38,9 @@ jobs:
           devscripts \
           debhelper \
           ninja-build
+        # xmake-backports 升级到 3.1.2 后，apt 拉入的 cmake 4.4.5 不再硬依赖 librhash1，
+        # 而镜像自带的 /usr/bin/cmake 链接了 librhash.so.1，缺失会导致 cmake 启动即崩。
+        apt-get install -y librhash1
         apt-get install -y -t trixie-backports xmake
 
     - name: Checkout
