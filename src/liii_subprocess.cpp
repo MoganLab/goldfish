@@ -2385,7 +2385,13 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
   if (in_pipe[0]) tb_pipe_file_exit (in_pipe[0]);
   // guard stdin：子进程已继承读端，父进程原始读端必须关闭，避免 fd 泄漏；
   // 探测用 dup 副本（CLOEXEC）已存入 guarded_stdin_probe，不在此处关闭。
-  if (stdin_guard) close ((int) (intptr_t) attr.in.file - 1);
+  // 失败分支以 owner 变量统一关闭一次，这里同步置 -1 防止末尾再次关闭
+  // （fd 号可能被并发线程复用，重复 close 会误关无关资源）。
+  int guarded_stdin_read= stdin_guard ? ((int) (intptr_t) attr.in.file - 1) : -1;
+  if (guarded_stdin_read >= 0) {
+    close (guarded_stdin_read);
+    guarded_stdin_read= -1;
+  }
   if (stdin_process) {
     // 前级 stdout 已由后级继承；父进程保留的读端必须关闭，否则 EOF 永不到达。
     stdin_process->close_stdout ();
@@ -2404,7 +2410,7 @@ f_subprocess_spawn (s7_scheme* sc, s7_pointer args) {
     if (in_pipe[1]) tb_pipe_file_exit (in_pipe[1]);
     if (guarded_stdin_write >= 0) close (guarded_stdin_write);
     if (guarded_stdin_probe >= 0) close (guarded_stdin_probe);
-    if (stdin_guard) close ((int) (intptr_t) attr.in.file - 1);
+    if (guarded_stdin_read >= 0) close (guarded_stdin_read);
     if (stdin_process) stdin_process->close_stdout ();
 #endif
     return subprocess_type_error (sc, "g_subprocess-spawn: failed to start process", cmd_arg);

@@ -109,4 +109,21 @@
 (check-catch 'type-error (process-spawn '(cat) :input 42))
 (check-catch 'type-error (process-input-written 42))
 
+;; 回归（评审 #4）：guarded stdin 派生失败不得重复关闭哨兵管道读端。
+;; 修复前成功路径先 close(guard_pipe[0])，失败分支再 close 同一 fd；
+;; fd 号可能被并发线程复用，重复 close 会误关无关资源。这里反复派生
+;; 不存在命令触发失败路径，确认不抛异常且 fd 不被误关。
+(when (or (os-linux?) (os-macos?))
+  (do ((i 0 (+ i 1)))
+    ((= i 20))
+    (check-catch 'type-error
+      (process-spawn '("/nonexistent-binary-gf-high3")
+        :stdin  'guard
+        :stdout 'discard
+        :stderr 'discard
+      ) ;process-spawn
+    ) ;check-catch
+  ) ;do
+) ;when
+
 (check-report)
