@@ -38,9 +38,14 @@ jobs:
           devscripts \
           debhelper \
           ninja-build
-        # xmake-backports 升级到 3.1.2 后，apt 拉入的 cmake 4.4.5 不再硬依赖 librhash1，
-        # 而镜像自带的 /usr/bin/cmake 链接了 librhash.so.1，缺失会导致 cmake 启动即崩。
-        apt-get install -y librhash1
+        # xmake-backports 升级到 3.1.2 后，apt 拉入的 cmake 由 4.3.4 变为 4.4.5，
+        # 不再随依赖自动安装 librhash1/libuv1t64 等运行时库；而镜像自带的
+        # /usr/bin/cmake 链接了 librhash.so.1、libuv.so.1 等多个共享库，缺失任一
+        # 即 "error while loading shared libraries" 导致 cmake 启动即崩，xmake
+        # 构建 libcurl 的配置阶段直接退出（exit 127），Debian 打包中断。
+        # 显式从 backports 安装完整 cmake 包，由 apt 解析并补齐全部依赖，
+        # 同时覆盖镜像里那个残留的 /usr/bin/cmake。
+        apt-get install -y -t trixie-backports cmake
         apt-get install -y -t trixie-backports xmake
 
     - name: Checkout
