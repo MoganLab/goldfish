@@ -1995,8 +1995,8 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
   }
 #endif
 
-  s7_pointer out_s7 = s7_make_string (sc, stdout_str.c_str ());
-  s7_pointer err_s7 = s7_make_string (sc, stderr_str.c_str ());
+  s7_pointer out_s7 = s7_make_string_with_length (sc, stdout_str.data (), (s7_int) stdout_str.size ());
+  s7_pointer err_s7 = s7_make_string_with_length (sc, stderr_str.data (), (s7_int) stderr_str.size ());
   s7_pointer code_s7= s7_make_integer (sc, (s7_int) status);
   return s7_values (sc, s7_cons (sc, out_s7, s7_cons (sc, err_s7, s7_cons (sc, code_s7, s7_nil (sc)))));
 }
