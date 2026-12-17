@@ -1558,14 +1558,23 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     std::thread       input_writer;
     std::atomic<bool> input_writer_stop{false};
 #ifdef TB_CONFIG_OS_WINDOWS
+    // 写线程完成标志与 native_handle 配合 CancelSynchronousIo：取消请求
+    // 落在两次 WriteFile 之间时继续重试，直到写线程关闭写端并结束。
+    std::atomic<bool> input_writer_done{false};
     // guarded stdin：保留写端供哨兵探测，不走 input 写线程。
     if (input && h_in_write && !stdin_guard) {
       HANDLE h_write= h_in_write;
       h_in_write    = NULL; // 所有权移交写线程
-      input_writer  = std::thread ([h_write, input, input_len] () {
-        DWORD written= 0;
-        WriteFile (h_write, input, (DWORD) input_len, &written, NULL);
+      input_writer  = std::thread ([h_write, input, input_len, &input_writer_stop, &input_writer_done] () {
+        size_t off= 0;
+        while (off < input_len && !input_writer_stop.load (std::memory_order_acquire)) {
+          DWORD want   = (DWORD) (std::min) (input_len - off, (size_t) (1 << 16));
+          DWORD written= 0;
+          if (!WriteFile (h_write, input + off, want, &written, NULL) || written == 0) break;
+          off+= written;
+        }
         CloseHandle (h_write);
+        input_writer_done.store (true, std::memory_order_release);
       });
     }
 #else
@@ -1962,11 +1971,18 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
         status= stdin_read ? -3 : -1;
       }
     }
-    // 子进程已退出/被 kill，管道读端关闭，写线程的 WriteFile/write 会
-    // 失败返回（Windows ERROR_NO_DATA / POSIX EPIPE），join 不会阻塞。
-    // 若孙进程仍持有读端（sh -c 'sleep 30 <&0 &'），写线程由 stop 标志
-    // 唤醒并主动退出，不会突破 :timeout 语义（见写线程体）。
+    // 子进程退出但孙进程仍持有 stdin 读端时，Windows 的同步 WriteFile
+    // 可能继续阻塞；join 前必须显式取消，否则 stop 标志无法被写线程观察到。
     input_writer_stop.store (true, std::memory_order_release);
+#ifdef TB_CONFIG_OS_WINDOWS
+    if (input_writer.joinable ()) {
+      HANDLE writer_thread= (HANDLE) input_writer.native_handle ();
+      while (!input_writer_done.load (std::memory_order_acquire)) {
+        CancelSynchronousIo (writer_thread);
+        if (!input_writer_done.load (std::memory_order_acquire)) Sleep (1);
+      }
+    }
+#endif
     if (input_writer.joinable ()) input_writer.join ();
     tb_process_exit (process);
   }

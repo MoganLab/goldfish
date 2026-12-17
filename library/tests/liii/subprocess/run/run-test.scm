@@ -35,6 +35,7 @@
 
 (import (liii check)
   (liii os)
+  (liii path)
   (liii string)
   (liii subprocess)
   (liii subprocess run)
@@ -131,6 +132,77 @@
       (check (string-contains? out green-on) => #t)
       (check (string-contains? out "world") => #t)
     ) ;let-values
+  ) ;let*
+) ;when
+
+;; Windows：主进程立即退出、后台孙进程继续驻留 stdin 读端时，大 input
+;; 会令写线程阻塞。run 必须取消阻塞写并及时收尾，不能卡在 join。
+;; 嵌套 gf 为原始调用提供外层超时，避免回归时直接挂死整个测试 runner。
+(when (os-windows?)
+  (let* ((pid-file (string-append (os-temp-dir) "/gf-run-input-grandchild.pid"))
+         (gf-path (car (command-line)))
+         (inner-code
+           (object->string
+             `(begin
+                (import (liii subprocess run))
+                (run (list "python3"
+                       "-c"
+                       (string-append "import subprocess; p=subprocess.Popen(['python3','-c','import time; time.sleep(60)']);"
+                         " f=open(r'"
+                         ,pid-file
+                         "','w'); f.write(str(p.pid)); f.close()"))
+                  ,:input
+                  (make-string 1000000 #\x)
+                  ,:timeout
+                  10
+                  ,:stdout
+                  'discard
+                  ,:stderr
+                  'discard))
+           ) ;object->string
+         ) ;inner-code
+        ) ;
+    (dynamic-wind
+      (lambda ()
+        (when (file-exists? pid-file)
+          (run (list "taskkill" "/F" "/T" "/PID" (path-read-text pid-file))
+            :stdin   'null
+            :stdout  'discard
+            :stderr  'discard
+            :timeout 10
+          ) ;run
+          (delete-file pid-file)
+        ) ;when
+      ) ;lambda
+      (lambda ()
+        (let-values (((out err code)
+                      (%run-values (list gf-path "eval" inner-code)
+                        :stdin   'null
+                        :stdout  'capture
+                        :stderr  'capture
+                        :timeout 20
+                      ) ;%run-values
+                     ) ;
+                    ) ;
+          (check err => "")
+          (check (string-contains? out "0") => #t)
+          (check code => 0)
+          (check (file-exists? pid-file) => #t)
+        ) ;let-values
+      ) ;lambda
+      (lambda ()
+        ;; 驻留孙进程已脱离 run 的生命周期，断言失败也必须清理。
+        (when (file-exists? pid-file)
+          (run (list "taskkill" "/F" "/T" "/PID" (path-read-text pid-file))
+            :stdin   'null
+            :stdout  'discard
+            :stderr  'discard
+            :timeout 10
+          ) ;run
+          (delete-file pid-file)
+        ) ;when
+      ) ;lambda
+    ) ;dynamic-wind
   ) ;let*
 ) ;when
 
