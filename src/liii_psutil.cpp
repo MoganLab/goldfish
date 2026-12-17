@@ -566,8 +566,19 @@ mac_exe (s7_int pid, char* out, size_t out_size) {
   return true;
 }
 
-// macOS pbi_status 取值（BSD sys/proc.h：SIDL/SRUN/SSTOP/SSLEEP/SZOMB）。
-// 用本地枚举而非直接引用宏，避免依赖各 SDK 头文件里宏的可见性；宏可见时做 static_assert 校验。
+// macOS pbi_status 取值（BSD sys/proc.h：SIDL/SRUN/SSLEEP/SSTOP/SZOMB）。
+// 不同 SDK 版本的常量序号不同（如 SSLEEP/SSTOP 在新旧 XNU 中互换了 3/4），
+// 故当宏可见时直接用宏值，避免硬编码枚举与 SDK 不一致；
+// 宏不可见时回退到一组历史默认值。
+#if defined(SIDL) && defined(SRUN) && defined(SSTOP) && defined(SSLEEP) && defined(SZOMB)
+enum : uint32_t {
+  kMacStatusIdle    = SIDL,
+  kMacStatusRunning = SRUN,
+  kMacStatusStopped = SSTOP,
+  kMacStatusSleeping= SSLEEP,
+  kMacStatusZombie  = SZOMB
+};
+#else
 enum : uint32_t {
   kMacStatusIdle    = 1,
   kMacStatusRunning = 2,
@@ -575,11 +586,6 @@ enum : uint32_t {
   kMacStatusSleeping= 4,
   kMacStatusZombie  = 5
 };
-
-#if defined(SIDL) && defined(SRUN) && defined(SSTOP) && defined(SSLEEP) && defined(SZOMB)
-static_assert (kMacStatusIdle == SIDL && kMacStatusRunning == SRUN && kMacStatusStopped == SSTOP &&
-                   kMacStatusSleeping == SSLEEP && kMacStatusZombie == SZOMB,
-               "macOS process status constants changed");
 #endif
 
 static const char*
