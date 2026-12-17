@@ -52,6 +52,19 @@
   (check code => 3)
 ) ;let-values
 
+;; 捕获输出是字节字符串，内嵌 NUL 不得截断后续内容。
+(let-values (((out err code)
+              (%run-values '("python3"
+                             "-c"
+                             "import sys; sys.stdout.buffer.write(b'A\\x00B'); sys.stderr.buffer.write(b'C\\x00D')")
+              ) ;%run-values
+             ) ;
+            ) ;
+  (check out => (string #\A #\nul #\B))
+  (check err => (string #\C #\nul #\D))
+  (check code => 0)
+) ;let-values
+
 ;; 回归（缺陷 3）：:stdin 'guard 与 :input 互斥。修复前输入被静默丢弃，
 ;; 子进程读到哨兵字节后反被误报为 'stdin-read（code -3）。
 (check-catch 'value-error (%run-values "cat" :stdin 'guard :input "data"))
