@@ -26,6 +26,7 @@ gf doc liii/psutil "process-memory-info"
 - `pid-exists?` - 判断 pid 对应的进程是否存在（整数 pid 永不抛错）
 - `process-name` - 查询进程名
 - `process-exe` - 查询可执行文件路径
+- `process-cmdline` - 查询进程命令行参数列表
 - `process-ppid` - 查询父进程号
 - `process-create-time` - 查询进程创建时刻（Unix Epoch 秒数）
 - `process-status` - 查询进程状态（running/sleeping/stopped/zombie/idle）

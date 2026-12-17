@@ -23,6 +23,7 @@
   (export pid-exists? process-name process-exe process-ppid process-create-time
     process-status
   ) ;export
+  (export process-cmdline) ;export
   ;; process-info 聚合记录（与查询函数同居本库）
   (export process-info? process-info-pid process-info-name process-info-exe
     process-info-ppid process-info-create-time process-info-status
@@ -60,6 +61,8 @@
     (define* (process-name (pid (getpid))) (g_process-name pid))
 
     (define* (process-exe (pid (getpid))) (g_process-exe pid))
+
+    (define* (process-cmdline (pid (getpid))) (g_process-cmdline pid))
 
     (define* (process-ppid (pid (getpid))) (g_process-ppid pid))
 

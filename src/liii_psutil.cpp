@@ -48,7 +48,9 @@
 // clang-format off
 #include <windows.h>
 #include <psapi.h>
+#include <shellapi.h>     // CommandLineToArgvW
 #include <tlhelp32.h>
+#include <winternl.h>     // PROCESS_BASIC_INFORMATION / PEB / RTL_USER_PROCESS_PARAMETERS
 // clang-format on
 #elif defined(__APPLE__)
 #include <libproc.h>
@@ -543,6 +545,39 @@ linux_children (s7_scheme* sc, s7_int pid) {
   return result;
 }
 
+// 读取 /proc/<pid>/cmdline，按 NUL 分割成参数列表（内核线程的 cmdline 为空）。
+// 只在读取与解析成功后才分配 s7 对象；失败路径不分配、不抛错，成功时返回结果 list。
+static s7_pointer
+linux_cmdline (s7_scheme* sc, s7_int pid) {
+  std::string text;
+  if (!read_small_file (proc_path (pid, "cmdline").c_str (), text)) return NULL;
+  // 先收集每个参数（C 字符串视图，指向 text 内部），成功后再 cons 进 list。
+  std::vector<std::pair<size_t, size_t>> args;
+  const char*                            base= text.c_str ();
+  size_t                                 size= text.size ();
+  size_t                                 pos = 0;
+  while (pos < size) {
+    size_t start= pos;
+    while (pos < size && base[pos] != '\0')
+      pos++;
+    args.emplace_back (start, pos - start);
+    if (pos < size) pos++; // 跳过分隔用的 NUL
+  }
+  // 末尾因 NUL 分隔产生的空段不算一个参数。
+  while (!args.empty () && args.back ().second == 0)
+    args.pop_back ();
+  s7_pointer result= s7_nil (sc);
+  s7_int     loc   = s7_gc_protect (sc, result);
+  for (size_t i= args.size (); i > 0; i--) {
+    s7_pointer value= s7_make_string_with_length (sc, base + args[i - 1].first, args[i - 1].second);
+    s7_int     vloc = s7_gc_protect (sc, value);
+    result          = s7_cons (sc, value, result);
+    s7_gc_unprotect_at (sc, vloc);
+  }
+  s7_gc_unprotect_at (sc, loc);
+  return result;
+}
+
 #elif defined(__APPLE__)
 
 static bool
@@ -649,6 +684,72 @@ mac_children (s7_scheme* sc, s7_int pid) {
     struct proc_bsdinfo info;
     if (!mac_bsdinfo ((s7_int) pids[i], info) || info.pbi_ppid != (uint32_t) pid) continue;
     s7_pointer value= s7_make_integer (sc, (s7_int) pids[i]);
+    s7_int     vloc = s7_gc_protect (sc, value);
+    result          = s7_cons (sc, value, result);
+    s7_gc_unprotect_at (sc, vloc);
+  }
+  s7_gc_unprotect_at (sc, loc);
+  return result;
+}
+
+// 通过 KERN_PROCARGS2 读取进程命令行（psutil 的解析方式）：
+// 缓冲区布局为 [int nargs][exe path\0...][\0 填充][arg0\0][arg1\0]...。
+// EINVAL 表示进程不存在或无权限（与 psutil 一致，按存在性区分二者）。
+// 只在读取与解析成功后才分配 s7 对象；失败返回 NULL 并保留 errno。
+static s7_pointer
+mac_cmdline (s7_scheme* sc, s7_int pid) {
+  if (pid <= 0 || pid > std::numeric_limits<int>::max ()) {
+    errno= ESRCH;
+    return NULL;
+  }
+  int    mib0[2]= {CTL_KERN, KERN_ARGMAX};
+  int    argmax = 0;
+  size_t size0  = sizeof (argmax);
+  if (sysctl (mib0, 2, &argmax, &size0, NULL, 0) != 0 || argmax <= 0) return NULL;
+  std::vector<char> buffer (argmax);
+  int               mib1[3]= {CTL_KERN, KERN_PROCARGS2, (int) pid};
+  size_t            size1  = (size_t) argmax;
+  if (sysctl (mib1, 3, buffer.data (), &size1, NULL, 0) != 0) {
+    if (errno == 0) errno= EINVAL;
+    return NULL;
+  }
+  if (size1 < sizeof (int)) {
+    errno= EIO;
+    return NULL;
+  }
+  int   nargs= 0;
+  char* base = buffer.data ();
+  char* end  = base + size1;
+  memcpy (&nargs, base, sizeof (int));
+  char* cursor= base + sizeof (int);
+  if (cursor >= end) {
+    errno= EIO;
+    return NULL;
+  }
+  // 跳过 exe 路径与随后的 NUL 填充，定位到第一个参数。
+  size_t pathlen= strnlen (cursor, (size_t) (end - cursor));
+  cursor+= pathlen;
+  if (cursor < end) cursor++;
+  while (cursor < end && *cursor == '\0')
+    cursor++;
+  // 先收集参数区间，成功后再 cons 进 list。
+  std::vector<std::pair<const char*, size_t>> args;
+  char*                                       curr= cursor;
+  while (cursor < end && nargs > 0) {
+    if (*cursor == '\0') {
+      args.emplace_back (curr, (size_t) (cursor - curr));
+      cursor++;
+      curr= cursor;
+      nargs--;
+    }
+    else {
+      cursor++;
+    }
+  }
+  s7_pointer result= s7_nil (sc);
+  s7_int     loc   = s7_gc_protect (sc, result);
+  for (size_t i= args.size (); i > 0; i--) {
+    s7_pointer value= s7_make_string_with_length (sc, args[i - 1].first, args[i - 1].second);
     s7_int     vloc = s7_gc_protect (sc, value);
     result          = s7_cons (sc, value, result);
     s7_gc_unprotect_at (sc, vloc);
@@ -791,6 +892,106 @@ win_cpu_times (s7_int pid, cpu_times& out, unsigned long& last_error) {
   out.user  = filetime_seconds (user);
   out.system= filetime_seconds (kernel);
   return true;
+}
+
+// NtQueryInformationProcess 动态解析：避免链接 ntdll.lib，且仅本函数需要。
+// typedef 名字使用本地化别名，避免与 winternl.h 中可能存在的声明冲突。
+typedef LONG (NTAPI* pfn_NtQueryInformationProcess) (HANDLE, ULONG, PVOID, ULONG, PULONG);
+
+// 通过 PEB 读取进程命令行并解析为 UTF-8 字符串 list。
+// 受限进程（提权/跨用户）无法读取 PEB 时返回 NULL 并设置 last_error 为权限不足；
+// 仅在成功解析后才分配 s7 对象，失败路径不分配、不抛错。
+static s7_pointer
+win_cmdline (s7_scheme* sc, s7_int pid, unsigned long& last_error) {
+  last_error= ERROR_SUCCESS;
+  if (pid <= 0 || (uint64_t) pid > (std::numeric_limits<DWORD>::max) ()) {
+    last_error= ERROR_INVALID_PARAMETER;
+    return NULL;
+  }
+  HANDLE process= OpenProcess (PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, (DWORD) pid);
+  if (!process) {
+    last_error= GetLastError ();
+    return NULL;
+  }
+  HMODULE ntdll= GetModuleHandleW (L"ntdll.dll");
+  if (!ntdll) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return NULL;
+  }
+  auto NtQueryInformationProcess= (pfn_NtQueryInformationProcess) GetProcAddress (ntdll, "NtQueryInformationProcess");
+  if (!NtQueryInformationProcess) {
+    last_error= ERROR_PROC_NOT_FOUND;
+    CloseHandle (process);
+    return NULL;
+  }
+  PROCESS_BASIC_INFORMATION pbi          = {};
+  ULONG                     return_length= 0;
+  LONG status= NtQueryInformationProcess (process, ProcessBasicInformation, &pbi, sizeof (pbi), &return_length);
+  if (status < 0) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return NULL;
+  }
+  PEB    peb = {};
+  SIZE_T read= 0;
+  if (!ReadProcessMemory (process, pbi.PebBaseAddress, &peb, sizeof (peb), &read)) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return NULL;
+  }
+  RTL_USER_PROCESS_PARAMETERS params= {};
+  if (!ReadProcessMemory (process, peb.ProcessParameters, &params, sizeof (params), &read)) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return NULL;
+  }
+  // CommandLine.Length 为字节数（不含 NUL）。缓冲区放在堆上避免栈溢出。
+  USHORT bytes= params.CommandLine.Length;
+  if (bytes == 0) {
+    CloseHandle (process);
+    return s7_nil (sc);
+  }
+  std::vector<wchar_t> wide (bytes / sizeof (wchar_t) + 1);
+  if (!ReadProcessMemory (process, params.CommandLine.Buffer, wide.data (), bytes, &read)) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return NULL;
+  }
+  CloseHandle (process);
+  wide[bytes / sizeof (wchar_t)]= L'\0';
+  int     argc                  = 0;
+  LPWSTR* argv                  = CommandLineToArgvW (wide.data (), &argc);
+  if (!argv) {
+    last_error= GetLastError ();
+    return NULL;
+  }
+  // 每个 argv 转 UTF-8。std::string 仅在本辅助函数内（不调用 s7_error）。
+  std::vector<std::string> utf8_args;
+  utf8_args.reserve (argc);
+  for (int i= 0; i < argc; i++) {
+    int len= WideCharToMultiByte (CP_UTF8, 0, argv[i], -1, NULL, 0, NULL, NULL);
+    if (len <= 0) {
+      LocalFree (argv);
+      last_error= GetLastError ();
+      return NULL;
+    }
+    std::string s (len, '\0');
+    WideCharToMultiByte (CP_UTF8, 0, argv[i], -1, &s[0], len, NULL, NULL);
+    if (len > 0) s.resize (len - 1); // 去掉结尾 NUL
+    utf8_args.push_back (std::move (s));
+  }
+  LocalFree (argv);
+  s7_pointer result= s7_nil (sc);
+  s7_int     loc   = s7_gc_protect (sc, result);
+  for (int i= (int) utf8_args.size () - 1; i >= 0; i--) {
+    s7_pointer value= s7_make_string (sc, utf8_args[i].c_str ());
+    s7_int     vloc = s7_gc_protect (sc, value);
+    result          = s7_cons (sc, value, result);
+    s7_gc_unprotect_at (sc, vloc);
+  }
+  s7_gc_unprotect_at (sc, loc);
+  return result;
 }
 #endif
 
@@ -1154,6 +1355,37 @@ f_process_children (s7_scheme* sc, s7_pointer args) {
 #endif
 }
 
+static s7_pointer
+f_process_cmdline (s7_scheme* sc, s7_pointer args) {
+  s7_int     pid= 0;
+  s7_pointer err= check_pid (sc, args, "process-cmdline", pid);
+  if (err) return err;
+#if defined(__linux__)
+  if (pid > std::numeric_limits<pid_t>::max ()) {
+    return error (sc, "process-not-found-error", "process-cmdline", pid);
+  }
+  s7_pointer result= linux_cmdline (sc, pid);
+  if (!result) return errno_error (sc, "process-cmdline", pid, errno);
+  return result;
+#elif defined(__APPLE__)
+  // 先探测进程存在性/权限；EINVAL（无权限或不存在）按存在性区分二者。
+  if (!mac_pid_exists (pid)) {
+    if (errno == EPERM || errno == EACCES) return error (sc, "permission-denied-error", "process-cmdline", pid);
+    return error (sc, "process-not-found-error", "process-cmdline", pid);
+  }
+  s7_pointer result= mac_cmdline (sc, pid);
+  if (!result) return errno_error (sc, "process-cmdline", pid, errno);
+  return result;
+#elif defined(_WIN32)
+  unsigned long last_error= ERROR_SUCCESS;
+  s7_pointer    result    = win_cmdline (sc, pid, last_error);
+  if (!result) return windows_error (sc, "process-cmdline", pid, last_error);
+  return result;
+#else
+  return error (sc, "os-error", "process-cmdline is unsupported on this platform", pid);
+#endif
+}
+
 } // namespace psutil
 
 void
@@ -1181,6 +1413,8 @@ glue_liii_psutil (s7_scheme* sc) {
                        psutil::f_process_num_threads, 0, 1);
   psutil::define_glue (sc, "g_process-children", "(g_process-children [pid]) => list of child pids",
                        psutil::f_process_children, 0, 1);
+  psutil::define_glue (sc, "g_process-cmdline", "(g_process-cmdline [pid]) => list of command-line argument strings",
+                       psutil::f_process_cmdline, 0, 1);
 }
 
 } // namespace goldfish

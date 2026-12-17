@@ -19,6 +19,7 @@
   (export pid-exists? process-name process-exe process-ppid process-create-time
     process-status
   ) ;export
+  (export process-cmdline)
   ;; 进程资源信息
   (export process-memory-info process-num-threads process-cpu-times
     process-cpu-percent process-children process-info
