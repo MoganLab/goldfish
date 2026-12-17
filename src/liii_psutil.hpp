@@ -47,10 +47,16 @@ define_glue (s7_scheme* sc, const char* name, const char* desc, s7_function f, s
   s7_gc_unprotect_at (sc, loc);
 }
 
-// glue 注册入口：liii_psutil.cpp 注册内存/线程/系统函数，
-// liii_psutil_process.cpp 注册按 PID 的身份与生命周期函数。
-void glue_psutil (s7_scheme* sc);
+// glue 注册入口：liii_psutil.cpp 注册系统函数并汇总各子模块；
+// 其余三个 cpp 按职责拆分，保证单文件不超过 400 行：
+//   liii_psutil_process.cpp  —— pid-exists? / process-name / process-exe / process-status
+//   liii_psutil_identity.cpp —— process-ppid / process-create-time
+//   liii_psutil_resource.cpp —— process-cpu-times / process-memory-info / process-num-threads
+//   liii_psutil_children.cpp —— process-children
 void glue_psutil_process (s7_scheme* sc);
+void glue_psutil_identity (s7_scheme* sc);
+void glue_psutil_resource (s7_scheme* sc);
+void glue_psutil_children (s7_scheme* sc);
 
 // ---------- 公共设施（定义于 liii_psutil.cpp） ----------
 
@@ -69,10 +75,33 @@ s7_pointer errno_error (s7_scheme* sc, const char* operation, s7_int pid, int er
 // 返回 NULL 表示校验通过。
 s7_pointer check_pid (s7_scheme* sc, s7_pointer args, const char* function, s7_int& pid);
 
+// 同 check_pid，但不做正数校验（pid<=0 交给调用方自行处理），供 pid-exists? 使用。
+s7_pointer pid_argument (s7_scheme* sc, s7_pointer args, const char* function, s7_int& pid);
+
 #if defined(_WIN32)
 // 将 GetLastError() 原始码映射到 process-not-found / permission-denied / os-error。
 s7_pointer windows_error (s7_scheme* sc, const char* operation, s7_int pid, unsigned long error);
+
+// OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)：失败返回 NULL 并回传 GetLastError。
+// 用 void* 避免头文件引入 windows.h；实现与调用方均在 _WIN32 下按 HANDLE 使用。
+void* win_open (s7_int pid, unsigned long& last_error);
 #endif
+
+#if defined(__APPLE__)
+// macOS per-PID 基础信息（proc_pidinfo 的 PROC_PIDTBSDINFO 封装），多个子模块共用。
+// 前置声明 struct proc_bsdinfo：定义方与调用方均自行包含 <libproc.h>。
+struct proc_bsdinfo;
+
+// 读取 proc_bsdinfo。失败返回 false 并设置 errno（errno 为 0 时补 ESRCH）。
+bool mac_bsdinfo (s7_int pid, struct proc_bsdinfo& info);
+
+// 进程存在性探测：存在、或存在但无权限（EPERM）时返回 true；
+// 不存在时返回 false 并设置 errno（未知错误补 ESRCH）。
+bool mac_pid_exists (s7_int pid);
+#endif
+
+// 当前进程 pid：WASM 无进程概念，固定返回 1。
+s7_int current_pid ();
 
 #if defined(__linux__)
 // /proc/<pid>/status 一次性解析结果：name/ppid/state/threads 共用一次文件读取。
@@ -95,6 +124,9 @@ bool read_small_file (const char* path, std::string& out);
 
 // 解析 /proc/stat 的 btime 行，得到系统启动时刻（Unix epoch 秒）。
 bool linux_boot_time (double& out);
+
+// 拼接 /proc/<pid>/<name> 路径。仅供不抛错的辅助函数内部使用。
+std::string proc_path (s7_int pid, const char* name);
 #endif
 
 } // namespace psutil

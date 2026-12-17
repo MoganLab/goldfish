@@ -26,20 +26,20 @@
 ;; type-error
 ;; info 不是 memory-info 记录时抛出。
 
-(import (liii check)
-        (liii os)
-        (liii psutil))
+(import (liii check) (liii os) (liii psutil))
 
 (check-set-mode! 'report-failed)
 
 (let ((pss (memory-info-proportional-set-memory-size (process-memory-info))))
   (if (os-linux?)
-      (begin
-        (check-true (integer? pss))
-        (check-true (exact? pss))
-        (check-true (>= pss 0)))
-      (check-true (or (not pss)
-                      (and (exact-integer? pss) (>= pss 0))))))
+    (begin
+      (check-true (integer? pss))
+      (check-true (exact? pss))
+      (check-true (>= pss 0))
+    ) ;begin
+    (check-true (or (not pss) (and (exact-integer? pss) (>= pss 0))))
+  ) ;if
+) ;let
 
 (check-catch 'type-error (memory-info-proportional-set-memory-size '()))
 (check-catch 'type-error (memory-info-proportional-set-memory-size #f))

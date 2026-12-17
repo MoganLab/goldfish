@@ -20,14 +20,11 @@
 ;; type-error
 ;; info 不是 memory-info 记录时抛出。
 
-(import (liii check)
-        (liii psutil))
+(import (liii check) (liii psutil))
 
 (check-set-mode! 'report-failed)
 
-(let* ((info (process-memory-info))
-       (vms (memory-info-virtual-memory-size info))
-      )
+(let* ((info (process-memory-info)) (vms (memory-info-virtual-memory-size info)))
   (check-true (integer? vms))
   (check-true (exact? vms))
   (check-true (> vms 0))

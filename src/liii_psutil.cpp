@@ -17,11 +17,9 @@
 #include "liii_psutil.hpp"
 #include "s7.h"
 #include <cerrno>
-#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
-#include <limits>
 #include <string>
 
 #if defined(_WIN32)
@@ -29,14 +27,8 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-// windows.h 必须先于 psapi.h，提供后者依赖的 Win32 类型和调用约定。
-// clang-format off
 #include <windows.h>
-#include <psapi.h>
-#include <tlhelp32.h>
-// clang-format on
 #elif defined(__APPLE__)
-#include <libproc.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -103,16 +95,21 @@ windows_error (s7_scheme* sc, const char* operation, s7_int pid, unsigned long e
 }
 #endif
 
+s7_int
+current_pid () {
+#if defined(_WIN32)
+  return (s7_int) GetCurrentProcessId ();
+#elif !defined(__EMSCRIPTEN__)
+  return (s7_int) getpid ();
+#else
+  return 1;
+#endif
+}
+
 s7_pointer
 check_pid (s7_scheme* sc, s7_pointer args, const char* function, s7_int& pid) {
   if (s7_is_null (sc, args)) {
-#if defined(_WIN32)
-    pid= (s7_int) GetCurrentProcessId ();
-#elif !defined(__EMSCRIPTEN__)
-    pid= (s7_int) getpid ();
-#else
-    pid= 1;
-#endif
+    pid= current_pid ();
     return NULL;
   }
   s7_pointer argument= s7_car (args);
@@ -190,9 +187,7 @@ read_linux_proc_status (s7_int pid, linux_proc_status& out) {
   }
   return true;
 }
-#endif
 
-#if defined(__linux__)
 bool
 linux_boot_time (double& out) {
   std::string text;
@@ -207,169 +202,11 @@ linux_boot_time (double& out) {
   return true;
 }
 
-static std::string
+std::string
 proc_path (s7_int pid, const char* name) {
   return "/proc/" + std::to_string (pid) + "/" + name;
 }
-
-static bool
-linux_memory_info (s7_int pid, uint64_t& rss, uint64_t& vms) {
-  std::string text;
-  if (!read_small_file (proc_path (pid, "statm").c_str (), text)) return false;
-  unsigned long long virtual_pages = 0;
-  unsigned long long resident_pages= 0;
-  if (sscanf (text.c_str (), "%llu %llu", &virtual_pages, &resident_pages) != 2) {
-    errno= EIO;
-    return false;
-  }
-  tb_size_t page_size= tb_page_size ();
-  if (page_size == 0) {
-    errno= EIO;
-    return false;
-  }
-  vms= (uint64_t) virtual_pages * (uint64_t) page_size;
-  rss= (uint64_t) resident_pages * (uint64_t) page_size;
-  return true;
-}
-
-static bool
-linux_proportional_set_memory_size (s7_int pid, uint64_t& pss) {
-  std::string text;
-  if (!read_small_file (proc_path (pid, "smaps_rollup").c_str (), text)) return false;
-  size_t pos= text.find ("Pss:");
-  if (pos == std::string::npos) return false;
-  unsigned long long kib= 0;
-  if (sscanf (text.c_str () + pos, "Pss: %llu kB", &kib) != 1) return false;
-  pss= (uint64_t) kib * 1024;
-  return true;
-}
-
 #endif
-
-static s7_pointer
-f_process_memory_info (s7_scheme* sc, s7_pointer args) {
-  s7_int     pid= 0;
-  s7_pointer err= check_pid (sc, args, "process-memory-info", pid);
-  if (err) return err;
-
-  uint64_t rss          = 0;
-  uint64_t vms          = 0;
-  uint64_t pss          = 0;
-  bool     pss_available= false;
-
-#if defined(__linux__)
-  if (pid > std::numeric_limits<pid_t>::max ()) {
-    return error (sc, "process-not-found-error", "process-memory-info", pid);
-  }
-  if (!linux_memory_info (pid, rss, vms)) {
-    return errno_error (sc, "process-memory-info", pid, errno);
-  }
-  pss_available= linux_proportional_set_memory_size (pid, pss);
-#elif defined(__APPLE__)
-  if (pid > std::numeric_limits<int>::max ()) {
-    return error (sc, "process-not-found-error", "process-memory-info", pid);
-  }
-  struct proc_taskinfo info;
-  int                  result= proc_pidinfo ((int) pid, PROC_PIDTASKINFO, 0, &info, PROC_PIDTASKINFO_SIZE);
-  if (result <= 0) return errno_error (sc, "process-memory-info", pid, errno);
-  if (result < PROC_PIDTASKINFO_SIZE) return error (sc, "os-error", "process-memory-info", pid);
-  rss= info.pti_resident_size;
-  vms= info.pti_virtual_size;
-#elif defined(_WIN32)
-  if ((uint64_t) pid > (std::numeric_limits<DWORD>::max) ()) {
-    return error (sc, "process-not-found-error", "process-memory-info", pid);
-  }
-  HANDLE process= OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD) pid);
-  if (!process) {
-    DWORD last_error= GetLastError ();
-    return windows_error (sc, "process-memory-info", pid, last_error);
-  }
-  PROCESS_MEMORY_COUNTERS counters= {};
-  counters.cb                     = sizeof (counters);
-  BOOL  success                   = GetProcessMemoryInfo (process, &counters, sizeof (counters));
-  DWORD last_error                = success ? ERROR_SUCCESS : GetLastError ();
-  CloseHandle (process);
-  if (!success) {
-    const char* type= last_error == ERROR_ACCESS_DENIED ? "permission-denied-error" : "os-error";
-    return error (sc, type, "process-memory-info", pid);
-  }
-  rss= counters.WorkingSetSize;
-  vms= counters.PagefileUsage;
-#elif defined(__EMSCRIPTEN__)
-  return error (sc, "os-error", "process-memory-info is unsupported on WASM", pid);
-#else
-  return error (sc, "os-error", "process-memory-info is unsupported on this platform", pid);
-#endif
-
-  s7_pointer rss_value    = s7_make_integer (sc, (s7_int) rss);
-  s7_int     rss_loc      = s7_gc_protect (sc, rss_value);
-  s7_pointer vms_value    = s7_make_integer (sc, (s7_int) vms);
-  s7_int     vms_loc      = s7_gc_protect (sc, vms_value);
-  s7_pointer pss_value    = pss_available ? s7_make_integer (sc, (s7_int) pss) : s7_make_boolean (sc, false);
-  s7_int     pss_loc      = s7_gc_protect (sc, pss_value);
-  s7_pointer scheme_result= s7_list (sc, 3, rss_value, vms_value, pss_value);
-  s7_gc_unprotect_at (sc, pss_loc);
-  s7_gc_unprotect_at (sc, vms_loc);
-  s7_gc_unprotect_at (sc, rss_loc);
-  return scheme_result;
-}
-
-static s7_pointer
-f_process_num_threads (s7_scheme* sc, s7_pointer args) {
-  s7_int     pid= 0;
-  s7_pointer err= check_pid (sc, args, "process-num-threads", pid);
-  if (err) return err;
-  uint64_t count= 0;
-
-#if defined(__linux__)
-  if (pid > std::numeric_limits<pid_t>::max ()) {
-    return error (sc, "process-not-found-error", "process-num-threads", pid);
-  }
-  linux_proc_status status;
-  if (!read_linux_proc_status (pid, status)) {
-    return errno_error (sc, "process-num-threads", pid, errno);
-  }
-  count= (uint64_t) status.threads;
-#elif defined(__APPLE__)
-  if (pid > std::numeric_limits<int>::max ()) {
-    return error (sc, "process-not-found-error", "process-num-threads", pid);
-  }
-  struct proc_taskinfo info;
-  int                  result= proc_pidinfo ((int) pid, PROC_PIDTASKINFO, 0, &info, PROC_PIDTASKINFO_SIZE);
-  if (result <= 0) return errno_error (sc, "process-num-threads", pid, errno);
-  if (result < PROC_PIDTASKINFO_SIZE) return error (sc, "os-error", "process-num-threads", pid);
-  count= info.pti_threadnum;
-#elif defined(_WIN32)
-  if ((uint64_t) pid > (std::numeric_limits<DWORD>::max) ()) {
-    return error (sc, "process-not-found-error", "process-num-threads", pid);
-  }
-  HANDLE process= OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD) pid);
-  if (!process) {
-    DWORD last_error= GetLastError ();
-    return windows_error (sc, "process-num-threads", pid, last_error);
-  }
-  CloseHandle (process);
-  HANDLE snapshot= CreateToolhelp32Snapshot (TH32CS_SNAPTHREAD, 0);
-  if (snapshot == INVALID_HANDLE_VALUE) return error (sc, "os-error", "process-num-threads", pid);
-  THREADENTRY32 entry;
-  entry.dwSize= sizeof (entry);
-  BOOL success= Thread32First (snapshot, &entry);
-  while (success) {
-    if (entry.th32OwnerProcessID == (DWORD) pid) count++;
-    entry.dwSize= sizeof (entry);
-    success     = Thread32Next (snapshot, &entry);
-  }
-  CloseHandle (snapshot);
-  if (count == 0) return error (sc, "process-not-found-error", "process-num-threads", pid);
-#elif defined(__EMSCRIPTEN__)
-  return error (sc, "os-error", "process-num-threads is unsupported on WASM", pid);
-#else
-  return error (sc, "os-error", "process-num-threads is unsupported on this platform", pid);
-#endif
-
-  if (count == 0) return error (sc, "os-error", "process-num-threads", pid);
-  return s7_make_integer (sc, (s7_int) count);
-}
 
 static s7_pointer
 f_boot_time (s7_scheme* sc, s7_pointer args) {
@@ -396,22 +233,16 @@ f_boot_time (s7_scheme* sc, s7_pointer args) {
   return s7_make_real (sc, boot_time);
 }
 
-void
-glue_psutil (s7_scheme* sc) {
-  define_glue (sc, "g_process-memory-info", "(g_process-memory-info [pid]) => (rss vms pss), sizes in bytes",
-               f_process_memory_info, 0, 1);
-  define_glue (sc, "g_process-num-threads", "(g_process-num-threads [pid]) => positive integer", f_process_num_threads,
-               0, 1);
-  define_glue (sc, "g_boot-time", "(g_boot-time) => system boot time in seconds since the Unix epoch", f_boot_time, 0,
-               0);
-}
-
 } // namespace psutil
 
 void
 glue_liii_psutil (s7_scheme* sc) {
-  psutil::glue_psutil (sc);
+  psutil::define_glue (sc, "g_boot-time", "(g_boot-time) => system boot time in seconds since the Unix epoch",
+                       psutil::f_boot_time, 0, 0);
   psutil::glue_psutil_process (sc);
+  psutil::glue_psutil_identity (sc);
+  psutil::glue_psutil_resource (sc);
+  psutil::glue_psutil_children (sc);
 }
 
 } // namespace goldfish

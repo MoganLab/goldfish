@@ -30,24 +30,22 @@
 ;; process-not-found-error
 ;; 进程不存在时抛出。
 
-(import (liii check)
-        (liii os)
-        (liii psutil))
+(import (liii check) (liii os) (liii psutil))
 
 (check-set-mode! 'report-failed)
 
 (define (known-status? status)
-  (and (memq status '(running sleeping stopped zombie idle)) #t))
+  (and (memq status '(running sleeping stopped zombie idle)) #t)
+) ;define
 
 (check-true (known-status? (process-status (getpid))))
 
 ;; 省略 pid 时查询当前进程
 (check-true (known-status? (process-status)))
 
-(for-each
-  (lambda (pid)
-    (check-catch 'type-error (process-status pid)))
-  (list "1" 1.0 #t #f 'pid))
+(for-each (lambda (pid) (check-catch 'type-error (process-status pid)))
+  (list "1" 1.0 #t #f 'pid)
+) ;for-each
 (check-catch 'value-error (process-status 0))
 (check-catch 'value-error (process-status -1))
 (check-catch 'process-not-found-error (process-status 999999))

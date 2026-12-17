@@ -30,25 +30,24 @@
 ;; os-error
 ;; 线程数无法读取时抛出。
 
-(import (liii check)
-        (liii os)
-        (liii psutil))
+(import (liii check) (liii os) (liii psutil))
 
 (check-set-mode! 'report-failed)
 
 (let ((count (process-num-threads)))
   (check-true (integer? count))
   (check-true (exact? count))
-  (check-true (> count 0)))
+  (check-true (> count 0))
+) ;let
 
 (let ((count (process-num-threads (getpid))))
   (check-true (exact-integer? count))
-  (check-true (> count 0)))
+  (check-true (> count 0))
+) ;let
 
-(for-each
-  (lambda (pid)
-    (check-catch 'type-error (process-num-threads pid)))
-  (list "1" 1.0 #t #f 'pid))
+(for-each (lambda (pid) (check-catch 'type-error (process-num-threads pid)))
+  (list "1" 1.0 #t #f 'pid)
+) ;for-each
 (check-catch 'value-error (process-num-threads 0))
 (check-catch 'value-error (process-num-threads -1))
 (check-catch 'process-not-found-error (process-num-threads 999999))

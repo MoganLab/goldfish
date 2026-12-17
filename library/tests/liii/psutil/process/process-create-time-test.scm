@@ -32,9 +32,7 @@
 ;; process-not-found-error
 ;; 进程不存在时抛出。
 
-(import (liii check)
-        (liii os)
-        (liii psutil))
+(import (liii check) (liii os) (liii psutil))
 
 (check-set-mode! 'report-failed)
 
@@ -42,15 +40,15 @@
   (check-true (real? created))
   ;; 进程创建时刻不早于系统启动时刻
   (check-true (>= created (boot-time)))
-  (check-true (> created 0)))
+  (check-true (> created 0))
+) ;let
 
 ;; 省略 pid 时查询当前进程
 (check-true (real? (process-create-time)))
 
-(for-each
-  (lambda (pid)
-    (check-catch 'type-error (process-create-time pid)))
-  (list "1" 1.0 #t #f 'pid))
+(for-each (lambda (pid) (check-catch 'type-error (process-create-time pid)))
+  (list "1" 1.0 #t #f 'pid)
+) ;for-each
 (check-catch 'value-error (process-create-time 0))
 (check-catch 'value-error (process-create-time -1))
 (check-catch 'process-not-found-error (process-create-time 999999))

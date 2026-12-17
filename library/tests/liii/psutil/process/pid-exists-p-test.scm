@@ -27,9 +27,7 @@
 ;; type-error
 ;; pid 不是精确整数时抛出。
 
-(import (liii check)
-        (liii os)
-        (liii psutil))
+(import (liii check) (liii os) (liii psutil))
 
 (check-set-mode! 'report-failed)
 
@@ -43,9 +41,8 @@
 (check-false (pid-exists? -1))
 
 ;; 非整数 pid 报 type-error
-(for-each
-  (lambda (pid)
-    (check-catch 'type-error (pid-exists? pid)))
-  (list "1" 1.0 #t #f 'pid))
+(for-each (lambda (pid) (check-catch 'type-error (pid-exists? pid)))
+  (list "1" 1.0 #t #f 'pid)
+) ;for-each
 
 (check-report)

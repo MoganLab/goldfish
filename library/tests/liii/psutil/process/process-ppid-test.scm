@@ -27,23 +27,21 @@
 ;; process-not-found-error
 ;; 进程不存在时抛出。
 
-(import (liii check)
-        (liii os)
-        (liii psutil))
+(import (liii check) (liii os) (liii psutil))
 
 (check-set-mode! 'report-failed)
 
 (let ((ppid (process-ppid (getpid))))
   (check-true (exact-integer? ppid))
-  (check-true (>= ppid 0)))
+  (check-true (>= ppid 0))
+) ;let
 
 ;; 省略 pid 时查询当前进程
 (check-true (exact-integer? (process-ppid)))
 
-(for-each
-  (lambda (pid)
-    (check-catch 'type-error (process-ppid pid)))
-  (list "1" 1.0 #t #f 'pid))
+(for-each (lambda (pid) (check-catch 'type-error (process-ppid pid)))
+  (list "1" 1.0 #t #f 'pid)
+) ;for-each
 (check-catch 'value-error (process-ppid 0))
 (check-catch 'value-error (process-ppid -1))
 (check-catch 'process-not-found-error (process-ppid 999999))
