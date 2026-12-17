@@ -24,6 +24,7 @@ gf doc liii/psutil/system "cpu-percent"
 - `cpu-count` - 获取系统逻辑 CPU 核数（不可得返回 #f）
 - `cpu-percent` - 查询系统级 CPU 占用百分比（首次返回 0.0）
 
-### 三、内存
+### 三、内存与磁盘
 - `virtual-memory` - 查询物理内存信息，返回 virtual-memory-info 记录
 - `swap-memory` - 查询交换分区信息，返回 swap-memory-info 记录
+- `disk-usage` - 查询指定路径所在磁盘的使用信息，返回 disk-usage-info 记录

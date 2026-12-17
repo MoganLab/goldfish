@@ -60,10 +60,12 @@
 #include <mach/vm_statistics.h>
 #include <sys/param.h>
 #include <sys/proc_info.h>
+#include <sys/statvfs.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
 #include <unistd.h>
 #elif defined(__linux__)
+#include <sys/statvfs.h>
 #include <unistd.h>
 #endif
 
@@ -1367,6 +1369,74 @@ f_swap_memory (s7_scheme* sc, s7_pointer args) {
   return result;
 }
 
+// 磁盘使用信息：返回 (total used free) 字节；percent 由 Scheme 侧算。
+// path 为路径字符串；非法类型报 type-error，不可访问报 os-error。
+static s7_pointer
+f_disk_usage (s7_scheme* sc, s7_pointer args) {
+  if (s7_is_null (sc, args)) {
+    return s7_error (sc, s7_make_symbol (sc, "type-error"),
+                     s7_list (sc, 1, s7_make_string (sc, "disk-usage: path must be a string")));
+  }
+  s7_pointer path_arg= s7_car (args);
+  if (!s7_is_string (path_arg)) {
+    char message[128];
+    snprintf (message, sizeof (message), "disk-usage: path must be a string");
+    return s7_error (sc, s7_make_symbol (sc, "type-error"), s7_list (sc, 2, s7_make_string (sc, message), path_arg));
+  }
+  const char* path = s7_string (path_arg);
+  uint64_t    total= 0, used= 0, free= 0;
+#if defined(__linux__) || defined(__APPLE__)
+  struct statvfs stat;
+  if (statvfs (path, &stat) != 0) {
+    return system_error (sc, "disk-usage");
+  }
+  total= (uint64_t) stat.f_blocks * (uint64_t) stat.f_frsize;
+  free = (uint64_t) stat.f_bavail * (uint64_t) stat.f_frsize;
+  used = total > free ? total - free : 0;
+#elif defined(_WIN32)
+  // 路径转宽字符。
+  int wlen= MultiByteToWideChar (CP_UTF8, 0, path, -1, NULL, 0);
+  if (wlen <= 0) return system_error (sc, "disk-usage");
+  std::vector<wchar_t> wpath (wlen);
+  MultiByteToWideChar (CP_UTF8, 0, path, -1, wpath.data (), wlen);
+  // 去末尾分隔符与文件名：GetDiskFreeSpaceExW 接受驱动器根或目录路径，
+  // 传入完整文件路径会失败，故截到最后一个分隔符取父目录。
+  while (wlen > 1 && (wpath[wlen - 2] == L'\\' || wpath[wlen - 2] == L'/')) {
+    wpath[wlen - 2]= L'\0';
+    wlen--;
+  }
+  int last_sep= -1;
+  for (int i= wlen - 2; i >= 0; i--) {
+    if (wpath[i] == L'\\' || wpath[i] == L'/') {
+      last_sep= i;
+      break;
+    }
+  }
+  if (last_sep > 0) wpath[last_sep]= L'\0';
+  else if (last_sep == 0) wpath[1]= L'\0';
+  ULARGE_INTEGER free_caller= {}, total_bytes= {}, free_bytes= {};
+  if (!GetDiskFreeSpaceExW (wpath.data (), &free_caller, &total_bytes, &free_bytes)) {
+    return system_error (sc, "disk-usage");
+  }
+  total= total_bytes.QuadPart;
+  free = free_caller.QuadPart;
+  used = total > free ? total - free : 0;
+#else
+  return system_error (sc, "disk-usage is unsupported on this platform");
+#endif
+  s7_pointer v[3];
+  s7_int     l[3];
+  v[0]= s7_make_integer (sc, (s7_int) total);
+  v[1]= s7_make_integer (sc, (s7_int) used);
+  v[2]= s7_make_integer (sc, (s7_int) free);
+  for (int k= 0; k < 3; k++)
+    l[k]= s7_gc_protect (sc, v[k]);
+  s7_pointer result= s7_list (sc, 3, v[0], v[1], v[2]);
+  for (int k= 2; k >= 0; k--)
+    s7_gc_unprotect_at (sc, l[k]);
+  return result;
+}
+
 static s7_pointer
 f_pid_exists (s7_scheme* sc, s7_pointer args) {
   s7_int     pid= 0;
@@ -1762,6 +1832,8 @@ glue_liii_psutil (s7_scheme* sc) {
                        psutil::f_virtual_memory, 0, 0);
   psutil::define_glue (sc, "g_swap-memory", "(g_swap-memory) => (total used free sin sout) bytes",
                        psutil::f_swap_memory, 0, 0);
+  psutil::define_glue (sc, "g_disk-usage", "(g_disk-usage path) => (total used free) bytes", psutil::f_disk_usage, 1,
+                       0);
 }
 
 } // namespace goldfish

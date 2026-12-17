@@ -9,7 +9,8 @@
 - `(liii psutil process)` - 按 PID 的进程查询函数与 process-info 聚合记录
 - `(liii psutil virtual-memory-info)` - virtual-memory-info 记录定义
 - `(liii psutil swap-memory-info)` - swap-memory-info 记录定义
-- `(liii psutil system)` - 系统级观测：启动时刻、CPU 核数与占用率、内存与交换分区
+- `(liii psutil disk-usage-info)` - disk-usage-info 记录定义
+- `(liii psutil system)` - 系统级观测：启动时刻、CPU 核数与占用率、内存与交换分区、磁盘
 
 ## 查看函数文档
 
@@ -77,6 +78,7 @@ gf doc liii/psutil "process-memory-info"
 - `cpu-percent` - 查询系统级 CPU 占用百分比（首次返回 0.0）
 - `virtual-memory` - 查询物理内存信息，返回 virtual-memory-info 记录
 - `swap-memory` - 查询交换分区信息，返回 swap-memory-info 记录
+- `disk-usage` - 查询指定路径所在磁盘的使用信息，返回 disk-usage-info 记录
 
 ### 七、virtual-memory-info 记录
 - `virtual-memory-info` - 创建物理内存信息记录
@@ -96,3 +98,11 @@ gf doc liii/psutil "process-memory-info"
 - `swap-memory-info-percent` - 读取占用百分比（0–100）
 - `swap-memory-info-sin` - 读取自启动以来累计换入字节数
 - `swap-memory-info-sout` - 读取自启动以来累计换出字节数
+
+### 九、disk-usage-info 记录
+- `disk-usage-info` - 创建磁盘使用信息记录
+- `disk-usage-info?` - 判断对象是否为 disk-usage-info 记录
+- `disk-usage-info-total` - 读取磁盘总字节数
+- `disk-usage-info-used` - 读取已用磁盘字节数
+- `disk-usage-info-free` - 读取空闲磁盘字节数
+- `disk-usage-info-percent` - 读取占用百分比（0–100）

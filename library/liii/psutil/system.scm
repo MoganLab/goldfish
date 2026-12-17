@@ -17,11 +17,13 @@
 (define-library (liii psutil system)
   ;; 系统信息
   (export boot-time cpu-count cpu-percent virtual-memory swap-memory)
+  (export disk-usage) ;export
   (import (scheme base)
     (scheme cxr)
     (liii base)
     (liii error)
     (liii time)
+    (liii psutil disk-usage-info)
     (liii psutil virtual-memory-info)
     (liii psutil swap-memory-info)
   ) ;import
@@ -104,6 +106,25 @@
               ) ;
           (let ((percent (if (> total 0) (* 100.0 (/ used total)) 0.0)))
             (swap-memory-info total used free percent sin sout)
+          ) ;let
+        ) ;let
+      ) ;let
+    ) ;define
+
+    ;; 磁盘使用信息，返回 disk-usage-info 记录。
+    ;; percent = used / total * 100，与 psutil 一致。
+    ;; path 为路径字符串（驱动器根或任意目录）。
+    (define (disk-usage path)
+      (unless (string? path)
+        (type-error "disk-usage: path must be a string" path)
+      ) ;unless
+      (let ((info (g_disk-usage path)))
+        (let ((total (car info))
+               (used (cadr info))
+               (free (caddr info))
+              ) ;
+          (let ((percent (if (> total 0) (* 100.0 (/ used total)) 0.0)))
+            (disk-usage-info total used free percent)
           ) ;let
         ) ;let
       ) ;let
