@@ -15,31 +15,20 @@
 ;;
 
 (define-library (liii psutil)
-  (export process-memory-info process-num-threads boot-time memory-info?
-    memory-info-resident-set-memory-size memory-info-virtual-memory-size
-    memory-info-proportional-set-memory-size
+  ;; 进程内存与线程
+  (export process-memory-info process-num-threads)
+  ;; 进程身份与生命周期（只读观测）
+  (export pid-exists? process-name process-exe process-ppid process-create-time
+    process-status
   ) ;export
-  (import (liii base) (liii os))
+  ;; memory-info 记录
+  (export memory-info? memory-info-resident-set-memory-size
+    memory-info-virtual-memory-size memory-info-proportional-set-memory-size
+  ) ;export
+  ;; 系统信息
+  (export boot-time)
+  (import (scheme base) (liii psutil memory-info) (liii psutil process))
   (begin
-
-    (define-record-type <memory-info>
-      (%make-memory-info resident-set-memory-size
-        virtual-memory-size
-        proportional-set-memory-size
-      ) ;%make-memory-info
-      memory-info?
-      (resident-set-memory-size memory-info-resident-set-memory-size)
-      (virtual-memory-size memory-info-virtual-memory-size)
-      (proportional-set-memory-size memory-info-proportional-set-memory-size)
-    ) ;define-record-type
-
-    (define* (process-memory-info (pid (getpid)))
-      (let ((info (g_process-memory-info pid)))
-        (%make-memory-info (car info) (cadr info) (caddr info))
-      ) ;let
-    ) ;define*
-
-    (define* (process-num-threads (pid (getpid))) (g_process-num-threads pid))
 
     (define (boot-time)
       (g_boot-time)
