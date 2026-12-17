@@ -54,6 +54,9 @@
 // clang-format on
 #elif defined(__APPLE__)
 #include <libproc.h>
+#include <mach/mach_host.h>
+#include <mach/mach_init.h>
+#include <mach/mach_types.h>
 #include <sys/param.h>
 #include <sys/proc_info.h>
 #include <sys/sysctl.h>
@@ -283,6 +286,39 @@ linux_boot_time (double& out) {
     return false;
   }
   out= (double) seconds;
+  return true;
+}
+
+// 解析 /proc/stat 首行 "cpu" 的累计时间（jiffies）：返回 total 与 idle（秒）。
+// total = user+nice+system+idle+iowait+irq+softirq+steal；idle 用 idle+iowait。
+// 供 cpu-percent 两次采样差值计算占用率。
+static bool
+linux_system_cpu_times (double& total, double& idle) {
+  std::string text;
+  if (!read_small_file ("/proc/stat", text)) return false;
+  if (text.compare (0, 3, "cpu") != 0) {
+    errno= EIO;
+    return false;
+  }
+  unsigned long long fields[10]= {0};
+  int n= sscanf (text.c_str () + 3, "%llu %llu %llu %llu %llu %llu %llu %llu %llu %llu", &fields[0], &fields[1],
+                 &fields[2], &fields[3], &fields[4], &fields[5], &fields[6], &fields[7], &fields[8], &fields[9]);
+  if (n < 4) {
+    errno= EIO;
+    return false;
+  }
+  long hz= sysconf (_SC_CLK_TCK);
+  if (hz <= 0) {
+    errno= EIO;
+    return false;
+  }
+  unsigned long long sum= 0;
+  for (int i= 0; i < n; i++)
+    sum+= fields[i];
+  // fields[3]=idle, fields[4]=iowait（若存在）
+  unsigned long long idle_sum= fields[3] + (n > 4 ? fields[4] : 0);
+  total                      = (double) sum / (double) hz;
+  idle                       = (double) idle_sum / (double) hz;
   return true;
 }
 
@@ -666,6 +702,30 @@ mac_cpu_times (s7_int pid, cpu_times& out) {
   return true;
 }
 
+// 系统级 CPU 累计时间（秒）：通过 host_statistics(HOST_CPU_LOAD_INFO) 取四个状态
+// 的 tick 计数。total = user+nice+system+idle；idle 单独返回。供 cpu-percent 采样。
+static bool
+mac_system_cpu_times (double& total, double& idle) {
+  host_cpu_load_info_data_t load;
+  mach_msg_type_number_t    count= HOST_CPU_LOAD_INFO_COUNT;
+  natural_t                 mib  = HOST_CPU_LOAD_INFO;
+  kern_return_t             kr   = host_statistics (mach_host_self (), mib, (host_info_t) &load, &count);
+  if (kr != KERN_SUCCESS || count != HOST_CPU_LOAD_INFO_COUNT) {
+    errno= EIO;
+    return false;
+  }
+  // 旧内核以 tick (CLK_TCK) 为单位；用 sysconf(_SC_CLK_TCK) 换算。
+  long hz= sysconf (_SC_CLK_TCK);
+  if (hz <= 0) hz= 100;
+  unsigned long long user = load.cpu_ticks[CPU_STATE_USER];
+  unsigned long long nice = load.cpu_ticks[CPU_STATE_NICE];
+  unsigned long long sys  = load.cpu_ticks[CPU_STATE_SYSTEM];
+  unsigned long long idlet= load.cpu_ticks[CPU_STATE_IDLE];
+  total                   = (double) (user + nice + sys + idlet) / (double) hz;
+  idle                    = (double) idlet / (double) hz;
+  return true;
+}
+
 // 枚举全部 pid，逐个查 ppid 后只把命中项 cons 进结果；枚举失败时返回 NULL 并保留 errno。
 // std::vector 仅存在于本辅助函数内，本函数不调用 s7_error；
 // 调用方在抛错前不得持有本函数返回后的堆对象。
@@ -894,6 +954,21 @@ win_cpu_times (s7_int pid, cpu_times& out, unsigned long& last_error) {
   return true;
 }
 
+// 系统级 CPU 累计时间（秒）：GetSystemTimes 返回 idle/kernel/user 三个 FILETIME。
+// total = idle + kernel + user（kernel 已含 idle，按 psutil 取 total=idle+kernel+user）。
+// 供 cpu-percent 采样差值。
+static bool
+win_system_cpu_times (double& total, double& idle) {
+  FILETIME idle_ft= {}, kernel_ft= {}, user_ft= {};
+  if (!GetSystemTimes (&idle_ft, &kernel_ft, &user_ft)) return false;
+  double idled= filetime_seconds (idle_ft);
+  double kern = filetime_seconds (kernel_ft);
+  double userd= filetime_seconds (user_ft);
+  total       = idled + kern + userd;
+  idle        = idled;
+  return true;
+}
+
 // NtQueryInformationProcess 动态解析：避免链接 ntdll.lib，且仅本函数需要。
 // typedef 名字使用本地化别名，避免与 winternl.h 中可能存在的声明冲突。
 typedef LONG (NTAPI* pfn_NtQueryInformationProcess) (HANDLE, ULONG, PVOID, ULONG, PULONG);
@@ -1026,6 +1101,37 @@ f_boot_time (s7_scheme* sc, s7_pointer args) {
 #endif
 
   return s7_make_real (sc, boot_time);
+}
+
+// CPU 逻辑核数：tb_cpu_count() 跨平台；不可得返回 #f（对齐 psutil cpu_count() 返 None）。
+static s7_pointer
+f_cpu_count (s7_scheme* sc, s7_pointer args) {
+  tb_size_t count= tb_cpu_count ();
+  if (count == 0) return s7_make_boolean (sc, false);
+  return s7_make_integer (sc, (s7_int) count);
+}
+
+// 系统级 CPU 累计时间（秒）：返回 (total idle)，供 cpu-percent 两次采样差值计算。
+static s7_pointer
+f_system_cpu_times (s7_scheme* sc, s7_pointer args) {
+  double total= 0.0, idle= 0.0;
+#if defined(__linux__)
+  if (!linux_system_cpu_times (total, idle)) return system_error (sc, "cpu-times");
+#elif defined(__APPLE__)
+  if (!mac_system_cpu_times (total, idle)) return system_error (sc, "cpu-times");
+#elif defined(_WIN32)
+  if (!win_system_cpu_times (total, idle)) return system_error (sc, "cpu-times");
+#else
+  return system_error (sc, "cpu-times is unsupported on this platform");
+#endif
+  s7_pointer t     = s7_make_real (sc, total);
+  s7_pointer i     = s7_make_real (sc, idle);
+  s7_int     lt    = s7_gc_protect (sc, t);
+  s7_int     li    = s7_gc_protect (sc, i);
+  s7_pointer result= s7_list (sc, 2, t, i);
+  s7_gc_unprotect_at (sc, li);
+  s7_gc_unprotect_at (sc, lt);
+  return result;
 }
 
 static s7_pointer
@@ -1415,6 +1521,10 @@ glue_liii_psutil (s7_scheme* sc) {
                        psutil::f_process_children, 0, 1);
   psutil::define_glue (sc, "g_process-cmdline", "(g_process-cmdline [pid]) => list of command-line argument strings",
                        psutil::f_process_cmdline, 0, 1);
+  psutil::define_glue (sc, "g_cpu-count", "(g_cpu-count) => logical cpu count as integer, or #f if unavailable",
+                       psutil::f_cpu_count, 0, 0);
+  psutil::define_glue (sc, "g_system-cpu-times", "(g_system-cpu-times) => (total idle) seconds, system-wide cumulative",
+                       psutil::f_system_cpu_times, 0, 0);
 }
 
 } // namespace goldfish

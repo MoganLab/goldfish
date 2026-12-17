@@ -70,3 +70,5 @@ gf doc liii/psutil "process-memory-info"
 
 ### 六、系统信息
 - `boot-time` - 获取系统启动时刻（Unix Epoch 秒数）
+- `cpu-count` - 获取系统逻辑 CPU 核数（不可得返回 #f）
+- `cpu-percent` - 查询系统级 CPU 占用百分比（首次返回 0.0）

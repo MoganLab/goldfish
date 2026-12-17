@@ -40,7 +40,11 @@
   ) ;export
   ;; 系统信息
   (export boot-time)
+  (export cpu-count) ;export
+  (export cpu-percent) ;export
   (import (scheme base)
+    (liii error)
+    (liii time)
     (liii psutil cpu-times)
     (liii psutil memory-info)
     (liii psutil process)
@@ -49,6 +53,51 @@
 
     (define (boot-time)
       (g_boot-time)
+    ) ;define
+
+    (define (cpu-count)
+      (g_cpu-count)
+    ) ;define
+
+    ;; 系统级 CPU 占用百分比（与 Python psutil.cpu_percent() 语义一致）。
+    ;; interval 为 #f/0 时非阻塞（基于上次采样的瞬时值）；
+    ;; interval 为正数时先 sleep 再采样，返回该时段占用率；
+    ;; 首次调用返回 0.0（无历史采样点）。
+    (define %last-system-cpu-sample #f)
+
+    (define (cpu-percent . args)
+      (let ((interval (if (null? args) #f (car args))))
+        (unless (or (not interval) (and (real? interval) (>= interval 0)))
+          (type-error "cpu-percent: interval must be a non-negative real or #f" interval)
+        ) ;unless
+        (let ((sample (g_system-cpu-times)))
+          (let ((total (car sample)) (idle (cadr sample)))
+            (when (and interval (> interval 0))
+              (sleep interval)
+              (let ((again (g_system-cpu-times)))
+                (set! total (car again))
+                (set! idle (cadr again))
+              ) ;let
+            ) ;when
+            (let ((prev %last-system-cpu-sample))
+              (set! %last-system-cpu-sample (cons total idle))
+              (if (not prev)
+                0.0
+                (let ((total-delta (- total (car prev)))
+                       (idle-delta (- idle (cdr prev)))
+                      ) ;
+                  (if (<= total-delta 0)
+                    0.0
+                    (let ((busy-delta (- total-delta idle-delta)))
+                      (* 100.0 (/ (max 0.0 busy-delta) total-delta))
+                    ) ;let
+                  ) ;if
+                ) ;let
+              ) ;if
+            ) ;let
+          ) ;let
+        ) ;let
+      ) ;let
     ) ;define
 
   ) ;begin
