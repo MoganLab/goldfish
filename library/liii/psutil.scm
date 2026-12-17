@@ -15,19 +15,35 @@
 ;;
 
 (define-library (liii psutil)
-  ;; 进程内存与线程
-  (export process-memory-info process-num-threads)
   ;; 进程身份与生命周期（只读观测）
   (export pid-exists? process-name process-exe process-ppid process-create-time
     process-status
   ) ;export
+  ;; 进程资源信息
+  (export process-memory-info process-num-threads process-cpu-times
+    process-cpu-percent process-children process-info
+  ) ;export
   ;; memory-info 记录
-  (export memory-info? memory-info-resident-set-memory-size
+  (export memory-info memory-info? memory-info-resident-set-memory-size
     memory-info-virtual-memory-size memory-info-proportional-set-memory-size
+    memory-info-shared-memory-size memory-info-private-memory-size
+  ) ;export
+  ;; cpu-times 记录
+  (export cpu-times cpu-times? cpu-times-user cpu-times-system
+    cpu-times-children-user cpu-times-children-system
+  ) ;export
+  ;; process-info 聚合记录（record 与查询函数同居 (liii psutil process)）
+  (export process-info? process-info-pid process-info-name process-info-exe
+    process-info-ppid process-info-create-time process-info-status
+    process-info-cpu-times process-info-memory-info process-info-num-threads
   ) ;export
   ;; 系统信息
   (export boot-time)
-  (import (scheme base) (liii psutil memory-info) (liii psutil process))
+  (import (scheme base)
+    (liii psutil cpu-times)
+    (liii psutil memory-info)
+    (liii psutil process)
+  ) ;import
   (begin
 
     (define (boot-time)

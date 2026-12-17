@@ -20,14 +20,11 @@
 ;; type-error
 ;; info 不是 memory-info 记录时抛出。
 
-(import (liii check)
-        (liii psutil))
+(import (liii check) (liii psutil))
 
 (check-set-mode! 'report-failed)
 
-(let* ((info (process-memory-info))
-       (rss (memory-info-resident-set-memory-size info))
-      )
+(let* ((info (process-memory-info)) (rss (memory-info-resident-set-memory-size info)))
   (check-true (integer? rss))
   (check-true (exact? rss))
   (check-true (> rss 0))

@@ -14,22 +14,37 @@
 // limitations under the License.
 //
 
-#include "liii_psutil.hpp"
+// (liii psutil) 的 C++ glue：按 PID 查询进程身份、生命周期与资源信息，
+// 以及系统启动时刻。三平台数据源集中在此文件，公共逻辑用 tbox 收敛。
+//
+// 重要约束：本模块中任何可能调用 s7_error（它会 longjmp）的栈帧，
+// 都不得持有 std::string / std::vector 等带析构的局部对象——longjmp 跳过析构
+// 在 MSVC 下会造成堆损坏（0xC0000374），且暴露时机与分配块大小相关，
+// 表现为"某些消息长度才崩"的偶发崩溃。因此：
+//   * 错误消息一律用栈缓冲 + snprintf 拼接；
+//   * 平台查询结果用 POD 结构/数组回传，std::string 只允许出现在
+//     自身不会抛错、且在抛错前已返回的辅助函数内部。
+// 同理，不要在此处定义名为 glue_define 的 inline 函数：
+// src/goldfish.hpp 已有 goldfish::glue_define，函数体不同的同名 inline 属于 ODR 违例。
+
 #include "s7.h"
 #include <cerrno>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <limits>
 #include <string>
+#include <vector>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-// windows.h 必须先于 psapi.h，提供后者依赖的 Win32 类型和调用约定。
+// windows.h 必须先于 psapi.h/tlhelp32.h，提供后者依赖的 Win32 类型和调用约定。
 // clang-format off
 #include <windows.h>
 #include <psapi.h>
@@ -37,6 +52,8 @@
 // clang-format on
 #elif defined(__APPLE__)
 #include <libproc.h>
+#include <sys/param.h>
+#include <sys/proc_info.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -50,6 +67,20 @@
 
 namespace goldfish {
 namespace psutil {
+
+// 与 liii_os/liii_subprocess 一致：safe typed function，
+// C 侧抛错（s7_error/longjmp）时不会留下未清的 gc-protect 栈帧。
+inline void
+define_glue (s7_scheme* sc, const char* name, const char* desc, s7_function f, s7_int required, s7_int optional) {
+  s7_pointer cur_env= s7_curlet (sc);
+  s7_pointer func   = s7_make_typed_function (sc, name, f, required, optional, false, desc, NULL);
+  s7_int     loc    = s7_gc_protect (sc, func);
+  s7_pointer symbol = s7_make_symbol (sc, name);
+  s7_define (sc, cur_env, symbol, func);
+  s7_gc_unprotect_at (sc, loc);
+}
+
+// ---------- 公共错误分类 ----------
 
 // s7_error 会 longjmp，本帧不得持有带析构的局部对象（如 std::string），
 // 否则跳过析构会在 MSVC 下造成堆损坏。消息一律用栈缓冲 + snprintf 拼接。
@@ -101,18 +132,34 @@ windows_error (s7_scheme* sc, const char* operation, s7_int pid, unsigned long e
   }
   return error (sc, "os-error", operation, pid);
 }
+
+// Windows per-PID 查询统一返回 GetLastError 原始码，交给 windows_error 分类。
+void*
+win_open (s7_int pid, unsigned long& last_error) {
+  HANDLE process= OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD) pid);
+  if (!process) last_error= GetLastError ();
+  return process;
+}
 #endif
 
+// 当前进程 pid：WASM 无进程概念，固定返回 1。
+s7_int
+current_pid () {
+#if defined(_WIN32)
+  return (s7_int) GetCurrentProcessId ();
+#elif !defined(__EMSCRIPTEN__)
+  return (s7_int) getpid ();
+#else
+  return 1;
+#endif
+}
+
+// 校验可选 pid 参数：缺省取当前进程 pid；非整数报 type-error，pid<=0 报 value-error。
+// 返回 NULL 表示校验通过。
 s7_pointer
 check_pid (s7_scheme* sc, s7_pointer args, const char* function, s7_int& pid) {
   if (s7_is_null (sc, args)) {
-#if defined(_WIN32)
-    pid= (s7_int) GetCurrentProcessId ();
-#elif !defined(__EMSCRIPTEN__)
-    pid= (s7_int) getpid ();
-#else
-    pid= 1;
-#endif
+    pid= current_pid ();
     return NULL;
   }
   s7_pointer argument= s7_car (args);
@@ -128,8 +175,37 @@ check_pid (s7_scheme* sc, s7_pointer args, const char* function, s7_int& pid) {
   return NULL;
 }
 
+// 同 check_pid，但不做正数校验（pid<=0 交给调用方自行处理），供 pid-exists? 使用。
+static s7_pointer
+pid_argument (s7_scheme* sc, s7_pointer args, const char* function, s7_int& pid) {
+  if (s7_is_null (sc, args)) {
+    pid= current_pid ();
+    return NULL;
+  }
+  s7_pointer argument= s7_car (args);
+  if (!s7_is_integer (argument)) {
+    char message[128];
+    snprintf (message, sizeof (message), "%s: pid must be an integer", function);
+    return s7_error (sc, s7_make_symbol (sc, "type-error"), s7_list (sc, 2, s7_make_string (sc, message), argument));
+  }
+  pid= s7_integer (argument);
+  return NULL;
+}
+
 #if defined(__linux__)
-bool
+// /proc/<pid>/status 一次性解析结果：name/ppid/state/threads 共用一次文件读取。
+// POD 结构：解析结果要跨越"可能抛错"的 glue 栈帧，不能带析构对象。
+struct linux_proc_status {
+  char      name[256];
+  long long ppid   = -1;
+  char      state  = 0;
+  long long threads= 0;
+};
+
+// 用 tbox 读取小文本文件的全部内容（/proc 伪文件 st_size 为 0，须循环读到 EOF）。
+// 失败返回 false 并保留 tbox 侧错误态（tb_syserror_state 可查询）。
+// 仅供不会抛错的辅助函数内部使用，调用方不得在可能 s7_error 的帧里持有其 std::string。
+static bool
 read_small_file (const char* path, std::string& out) {
   tb_file_ref_t file= tb_file_init (path, TB_FILE_MODE_RO);
   if (!file) return false;
@@ -144,7 +220,9 @@ read_small_file (const char* path, std::string& out) {
   return size == 0;
 }
 
-bool
+// 读取并解析 /proc/<pid>/status。失败时返回 false 并设置 errno
+// （ENOENT 表示进程不存在，EACCES 表示无权限）。
+static bool
 read_linux_proc_status (s7_int pid, linux_proc_status& out) {
   // 调用方可能传入未初始化的结构体，先显式清零再解析。
   out.name[0]     = '\0';
@@ -190,10 +268,9 @@ read_linux_proc_status (s7_int pid, linux_proc_status& out) {
   }
   return true;
 }
-#endif
 
-#if defined(__linux__)
-bool
+// 解析 /proc/stat 的 btime 行，得到系统启动时刻（Unix epoch 秒）。
+static bool
 linux_boot_time (double& out) {
   std::string text;
   if (!read_small_file ("/proc/stat", text)) return false;
@@ -207,18 +284,146 @@ linux_boot_time (double& out) {
   return true;
 }
 
+// 拼接 /proc/<pid>/<name> 路径。仅供不抛错的辅助函数内部使用。
 static std::string
 proc_path (s7_int pid, const char* name) {
   return "/proc/" + std::to_string (pid) + "/" + name;
 }
+#endif
+
+#if defined(__APPLE__)
+// macOS per-PID 基础信息（proc_pidinfo 的 PROC_PIDTBSDINFO 封装）。
+// 失败返回 false 并设置 errno（errno 为 0 时补 ESRCH）。
+static bool
+mac_bsdinfo (s7_int pid, struct proc_bsdinfo& info) {
+  if (pid <= 0 || pid > std::numeric_limits<int>::max ()) {
+    errno= ESRCH;
+    return false;
+  }
+  int result= proc_pidinfo ((int) pid, PROC_PIDTBSDINFO, 0, &info, PROC_PIDTBSDINFO_SIZE);
+  if (result == PROC_PIDTBSDINFO_SIZE) return true;
+  // result == 0 表示该 pid 无信息（进程不存在）→ ESRCH；
+  // 0 < result < size 为罕见的截断 → EIO；result < 0 时 errno 已由 libc 设置。
+  if (result == 0) errno= ESRCH;
+  else if (result > 0) errno= EIO;
+  else if (errno == 0) errno= ESRCH;
+  return false;
+}
+
+// 进程存在性探测：存在、或存在但无权限（EPERM）时返回 true；
+// 不存在时返回 false 并设置 errno（未知错误补 ESRCH）。
+static bool
+mac_pid_exists (s7_int pid) {
+  struct proc_bsdinfo info;
+  if (mac_bsdinfo (pid, info)) return true;
+  // 进程存在但当前用户无权限查询时 proc_pidinfo 报 EPERM。
+  return errno == EPERM;
+}
+#endif
+
+// ---------- 平台 per-PID 数据源 ----------
+
+// CPU 累计时间（秒），user/system 分开，children_* 为已回收子进程的累计值。
+// 定义在平台块之前，Linux/macOS/Windows 的 cpu_times 函数共用。
+struct cpu_times {
+  double user           = 0.0;
+  double system         = 0.0;
+  double children_user  = 0.0;
+  double children_system= 0.0;
+};
+
+#if defined(__linux__)
+static bool
+linux_pid_exists (s7_int pid) {
+  if (pid <= 0 || (uint64_t) pid > (std::numeric_limits<pid_t>::max) ()) return false;
+  char           path[64];
+  tb_file_info_t info;
+  snprintf (path, sizeof (path), "/proc/%lld", (long long) pid);
+  return tb_file_info (path, &info);
+}
 
 static bool
-linux_memory_info (s7_int pid, uint64_t& rss, uint64_t& vms) {
+linux_exe (s7_int pid, char* out, size_t out_size) {
+  char    path[64];
+  ssize_t size;
+  snprintf (path, sizeof (path), "/proc/%lld/exe", (long long) pid);
+  size= ::readlink (path, out, out_size - 1);
+  if (size < 0) return false;
+  out[size]= '\0';
+  return true;
+}
+
+static const char*
+linux_status_name (char state) {
+  switch (state) {
+  case 'R':
+    return "running";
+  case 'T':
+  case 't':
+    return "stopped";
+  case 'Z':
+  case 'X':
+    return "zombie";
+  case 'I':
+    return "idle";
+  default:
+    return "sleeping"; // S、D（不可中断睡眠）等
+  }
+}
+
+// /proc/<pid>/stat 中 comm 字段可含空格与括号，须从最后一个 ')' 之后开始数：
+// 其后第 0 个字段是 state，starttime 是第 19 个字段（整体第 22 个）。
+static bool
+linux_start_ticks (s7_int pid, unsigned long long& ticks) {
+  char        path[64];
+  std::string text;
+  snprintf (path, sizeof (path), "/proc/%lld/stat", (long long) pid);
+  if (!read_small_file (path, text)) return false;
+  size_t close= text.rfind (')');
+  if (close == std::string::npos) {
+    errno= EIO;
+    return false;
+  }
+  const char* cursor= text.c_str () + close + 1;
+  for (int field= 0; field < 19 && *cursor; field++) {
+    while (*cursor == ' ')
+      cursor++;
+    while (*cursor && *cursor != ' ')
+      cursor++;
+  }
+  while (*cursor == ' ')
+    cursor++;
+  char* end= NULL;
+  ticks    = strtoull (cursor, &end, 10);
+  if (end == cursor) {
+    errno= EIO;
+    return false;
+  }
+  return true;
+}
+
+static bool
+linux_create_time (s7_int pid, double& out) {
+  double             boot = 0.0;
+  unsigned long long ticks= 0;
+  if (!linux_boot_time (boot) || !linux_start_ticks (pid, ticks)) return false;
+  long ticks_per_second= sysconf (_SC_CLK_TCK);
+  if (ticks_per_second <= 0) {
+    errno= EIO;
+    return false;
+  }
+  out= boot + (double) ticks / (double) ticks_per_second;
+  return true;
+}
+
+static bool
+linux_memory_info (s7_int pid, uint64_t& rss, uint64_t& vms, uint64_t& shared) {
   std::string text;
   if (!read_small_file (proc_path (pid, "statm").c_str (), text)) return false;
   unsigned long long virtual_pages = 0;
   unsigned long long resident_pages= 0;
-  if (sscanf (text.c_str (), "%llu %llu", &virtual_pages, &resident_pages) != 2) {
+  unsigned long long shared_pages  = 0;
+  if (sscanf (text.c_str (), "%llu %llu %llu", &virtual_pages, &resident_pages, &shared_pages) != 3) {
     errno= EIO;
     return false;
   }
@@ -227,24 +432,547 @@ linux_memory_info (s7_int pid, uint64_t& rss, uint64_t& vms) {
     errno= EIO;
     return false;
   }
-  vms= (uint64_t) virtual_pages * (uint64_t) page_size;
-  rss= (uint64_t) resident_pages * (uint64_t) page_size;
+  vms   = (uint64_t) virtual_pages * (uint64_t) page_size;
+  rss   = (uint64_t) resident_pages * (uint64_t) page_size;
+  shared= (uint64_t) shared_pages * (uint64_t) page_size;
+  return true;
+}
+
+// 从 smaps_rollup 提取一个 "Key: <n> kB" 字段；字段缺失或解析失败返回 false。
+static bool
+linux_smaps_field (const std::string& text, const char* key, uint64_t& out) {
+  size_t pos= text.find (key);
+  if (pos == std::string::npos) return false;
+  unsigned long long kib= 0;
+  char               pattern[32];
+  snprintf (pattern, sizeof (pattern), "%s %%llu kB", key);
+  if (sscanf (text.c_str () + pos, pattern, &kib) != 1) return false;
+  out= (uint64_t) kib * 1024;
+  return true;
+}
+
+// smaps_rollup 不可得（旧内核/无权限）时 pss/private 返回 false，不算错误。
+static bool
+linux_smaps_rollup (s7_int pid, uint64_t& pss, uint64_t& priv) {
+  std::string text;
+  if (!read_small_file (proc_path (pid, "smaps_rollup").c_str (), text)) return false;
+  uint64_t private_clean= 0;
+  uint64_t private_dirty= 0;
+  if (!linux_smaps_field (text, "Pss:", pss)) return false;
+  if (!linux_smaps_field (text, "Private_Clean:", private_clean) ||
+      !linux_smaps_field (text, "Private_Dirty:", private_dirty)) {
+    return false;
+  }
+  priv= private_clean + private_dirty;
   return true;
 }
 
 static bool
-linux_proportional_set_memory_size (s7_int pid, uint64_t& pss) {
+linux_cpu_times (s7_int pid, cpu_times& out) {
+  // /proc/<pid>/stat 的 comm 字段可含空格与括号，须从最后一个 ')' 之后开始数：
+  // 其后 utime 第 11、stime 第 12、cutime 第 13、cstime 第 14 个字段。
   std::string text;
-  if (!read_small_file (proc_path (pid, "smaps_rollup").c_str (), text)) return false;
-  size_t pos= text.find ("Pss:");
-  if (pos == std::string::npos) return false;
-  unsigned long long kib= 0;
-  if (sscanf (text.c_str () + pos, "Pss: %llu kB", &kib) != 1) return false;
-  pss= (uint64_t) kib * 1024;
+  if (!read_small_file (proc_path (pid, "stat").c_str (), text)) return false;
+  size_t close= text.rfind (')');
+  if (close == std::string::npos) {
+    errno= EIO;
+    return false;
+  }
+  const char*        cursor   = text.c_str () + close + 1;
+  unsigned long long values[4]= {0, 0, 0, 0};
+  for (int field= 0; field < 15; field++) {
+    while (*cursor == ' ')
+      cursor++;
+    if (field >= 11) {
+      char* end         = NULL;
+      values[field - 11]= strtoull (cursor, &end, 10);
+      if (end == cursor) {
+        errno= EIO;
+        return false;
+      }
+      cursor= end;
+    }
+    else {
+      while (*cursor && *cursor != ' ')
+        cursor++;
+    }
+  }
+  long hz= sysconf (_SC_CLK_TCK);
+  if (hz <= 0) {
+    errno= EIO;
+    return false;
+  }
+  out.user           = (double) values[0] / (double) hz;
+  out.system         = (double) values[1] / (double) hz;
+  out.children_user  = (double) values[2] / (double) hz;
+  out.children_system= (double) values[3] / (double) hz;
   return true;
 }
 
+// 读取 /proc/<pid>/task/<pid>/children 的空格分隔 pid 列表，逐个 cons 进 list。
+// 只在读取与解析成功后才分配 s7 对象；失败路径不分配、不抛错，成功时返回结果 list。
+static s7_pointer
+linux_children (s7_scheme* sc, s7_int pid) {
+  std::string path= "/proc/" + std::to_string (pid) + "/task/" + std::to_string (pid) + "/children";
+  std::string text;
+  if (!read_small_file (path.c_str (), text)) return NULL;
+  std::vector<long long> pids;
+  const char*            cursor= text.c_str ();
+  while (*cursor) {
+    while (*cursor == ' ' || *cursor == '\n')
+      cursor++;
+    if (!*cursor) break;
+    char*     end  = NULL;
+    long long value= strtoll (cursor, &end, 10);
+    if (end == cursor || value <= 0) {
+      errno= EIO;
+      return NULL;
+    }
+    pids.push_back (value);
+    cursor= end;
+  }
+  s7_pointer result= s7_nil (sc);
+  s7_int     loc   = s7_gc_protect (sc, result);
+  for (size_t i= pids.size (); i > 0; i--) {
+    s7_pointer value= s7_make_integer (sc, (s7_int) pids[i - 1]);
+    s7_int     vloc = s7_gc_protect (sc, value);
+    result          = s7_cons (sc, value, result);
+    s7_gc_unprotect_at (sc, vloc);
+  }
+  s7_gc_unprotect_at (sc, loc);
+  return result;
+}
+
+#elif defined(__APPLE__)
+
+static bool
+mac_name (s7_int pid, char* out, size_t out_size) {
+  if (pid <= 0 || pid > std::numeric_limits<int>::max ()) return false;
+  int size= proc_name ((int) pid, out, (uint32_t) out_size);
+  if (size <= 0) {
+    if (errno == 0) errno= ESRCH;
+    return false;
+  }
+  out[size]= '\0';
+  return true;
+}
+
+static bool
+mac_exe (s7_int pid, char* out, size_t out_size) {
+  if (pid <= 0 || pid > std::numeric_limits<int>::max ()) return false;
+  int size= proc_pidpath ((int) pid, out, (uint32_t) out_size);
+  if (size <= 0) {
+    if (errno == 0) errno= ESRCH;
+    return false;
+  }
+  out[size]= '\0';
+  return true;
+}
+
+// macOS pbi_status 取值（BSD sys/proc.h：SIDL/SRUN/SSLEEP/SSTOP/SZOMB）。
+// 不同 SDK 版本的常量序号不同（如 SSLEEP/SSTOP 在新旧 XNU 中互换了 3/4），
+// 故当宏可见时直接用宏值，避免硬编码枚举与 SDK 不一致；
+// 宏不可见时回退到一组历史默认值。
+#if defined(SIDL) && defined(SRUN) && defined(SSTOP) && defined(SSLEEP) && defined(SZOMB)
+enum : uint32_t {
+  kMacStatusIdle    = SIDL,
+  kMacStatusRunning = SRUN,
+  kMacStatusStopped = SSTOP,
+  kMacStatusSleeping= SSLEEP,
+  kMacStatusZombie  = SZOMB
+};
+#else
+enum : uint32_t {
+  kMacStatusIdle    = 1,
+  kMacStatusRunning = 2,
+  kMacStatusStopped = 3,
+  kMacStatusSleeping= 4,
+  kMacStatusZombie  = 5
+};
 #endif
+
+static const char*
+mac_status_name (uint32_t status) {
+  switch (status) {
+  case kMacStatusIdle:
+    return "idle";
+  case kMacStatusRunning:
+    return "running";
+  case kMacStatusStopped:
+    return "stopped";
+  case kMacStatusZombie:
+    return "zombie";
+  default:
+    return "sleeping";
+  }
+}
+
+static bool
+mac_taskinfo (s7_int pid, struct proc_taskinfo& info) {
+  if (pid <= 0 || pid > std::numeric_limits<int>::max ()) {
+    errno= ESRCH;
+    return false;
+  }
+  int result= proc_pidinfo ((int) pid, PROC_PIDTASKINFO, 0, &info, PROC_PIDTASKINFO_SIZE);
+  if (result == PROC_PIDTASKINFO_SIZE) return true;
+  if (result == 0) errno= ESRCH;
+  else if (result > 0) errno= EIO;
+  else if (errno == 0) errno= ESRCH;
+  return false;
+}
+
+static bool
+mac_cpu_times (s7_int pid, cpu_times& out) {
+  struct proc_taskinfo info;
+  if (!mac_taskinfo (pid, info)) return false;
+  // Mach 时间单位为纳秒；macOS 不提供已回收子进程的累计 CPU 时间，置 0。
+  out.user  = (double) info.pti_total_user / 1e9;
+  out.system= (double) info.pti_total_system / 1e9;
+  return true;
+}
+
+// 枚举全部 pid，逐个查 ppid 后只把命中项 cons 进结果；枚举失败时返回 NULL 并保留 errno。
+// std::vector 仅存在于本辅助函数内，本函数不调用 s7_error；
+// 调用方在抛错前不得持有本函数返回后的堆对象。
+static s7_pointer
+mac_children (s7_scheme* sc, s7_int pid) {
+  int bytes= proc_listpids (PROC_ALL_PIDS, 0, NULL, 0);
+  if (bytes <= 0) return NULL;
+  std::vector<pid_t> pids ((size_t) bytes / sizeof (pid_t) + 32);
+  bytes= proc_listpids (PROC_ALL_PIDS, 0, pids.data (), (int) (pids.size () * sizeof (pid_t)));
+  if (bytes <= 0) return NULL;
+  size_t     count = (size_t) bytes / sizeof (pid_t);
+  s7_pointer result= s7_nil (sc);
+  s7_int     loc   = s7_gc_protect (sc, result);
+  for (size_t i= 0; i < count; i++) {
+    if (pids[i] <= 0) continue;
+    struct proc_bsdinfo info;
+    if (!mac_bsdinfo ((s7_int) pids[i], info) || info.pbi_ppid != (uint32_t) pid) continue;
+    s7_pointer value= s7_make_integer (sc, (s7_int) pids[i]);
+    s7_int     vloc = s7_gc_protect (sc, value);
+    result          = s7_cons (sc, value, result);
+    s7_gc_unprotect_at (sc, vloc);
+  }
+  s7_gc_unprotect_at (sc, loc);
+  return result;
+}
+
+#elif defined(_WIN32)
+
+static bool
+win_pid_exists (s7_int pid) {
+  if (pid <= 0 || (uint64_t) pid > (std::numeric_limits<DWORD>::max) ()) return false;
+  unsigned long last_error= ERROR_SUCCESS;
+  HANDLE        process   = (HANDLE) win_open (pid, last_error);
+  if (!process) {
+    // 句柄打不开但被拒绝访问，说明进程存在。
+    return last_error == ERROR_ACCESS_DENIED;
+  }
+  DWORD code= 0;
+  BOOL  ok  = GetExitCodeProcess (process, &code);
+  CloseHandle (process);
+  if (!ok) return true;
+  // 进程退出后句柄仍可能打开，须用退出码区分（STILL_ACTIVE 表示仍在运行）。
+  return code == STILL_ACTIVE;
+}
+
+// 镜像路径写入调用方缓冲（UTF-8）。宽字符缓冲放在堆上：64KB 栈缓冲会挤压错误路径栈余量。
+static bool
+win_image_path (s7_int pid, char* out, size_t out_size, unsigned long& last_error) {
+  HANDLE process= (HANDLE) win_open (pid, last_error);
+  if (!process) return false;
+  std::vector<wchar_t> buffer (32768);
+  DWORD                size= (DWORD) buffer.size ();
+  BOOL                 ok  = QueryFullProcessImageNameW (process, 0, buffer.data (), &size);
+  if (!ok) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return false;
+  }
+  CloseHandle (process);
+  const wchar_t* wide  = buffer.data ();
+  int            length= WideCharToMultiByte (CP_UTF8, 0, wide, (int) size, NULL, 0, NULL, NULL);
+  if (length <= 0 || (size_t) length >= out_size) {
+    last_error= ERROR_INSUFFICIENT_BUFFER;
+    return false;
+  }
+  WideCharToMultiByte (CP_UTF8, 0, wide, (int) size, out, length, NULL, NULL);
+  out[length]= '\0';
+  return true;
+}
+
+// name 与 exe 在 Windows 上共用同一份镜像路径查询：basename 决定是否只返回文件名。
+// 本函数不持有带析构的局部对象；路径缓冲用 malloc 而非栈（32KB 栈缓冲过大会挤压错误路径栈余量），
+// 并在抛错前先 free，保证 longjmp 路径既不堆损坏也不泄漏。
+static s7_pointer
+win_image_glue (s7_scheme* sc, s7_int pid, const char* operation, bool basename) {
+  const size_t  capacity  = 32768;
+  char*         path      = (char*) malloc (capacity);
+  unsigned long last_error= ERROR_SUCCESS;
+  if (!path) return windows_error (sc, operation, pid, ERROR_OUTOFMEMORY);
+  if (!win_image_path (pid, path, capacity, last_error)) {
+    free (path);
+    return windows_error (sc, operation, pid, last_error);
+  }
+  const char* result= path;
+  if (basename) {
+    for (const char* cursor= path; *cursor; cursor++) {
+      if (*cursor == '\\' || *cursor == '/') result= cursor + 1;
+    }
+  }
+  s7_pointer value= s7_make_string (sc, result);
+  free (path);
+  return value;
+}
+
+static bool
+win_ppid (s7_int pid, unsigned long& ppid) {
+  HANDLE snapshot= CreateToolhelp32Snapshot (TH32CS_SNAPPROCESS, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) return false;
+  PROCESSENTRY32W entry;
+  entry.dwSize= sizeof (entry);
+  bool found  = false;
+  if (Process32FirstW (snapshot, &entry)) {
+    do {
+      if (entry.th32ProcessID == (DWORD) pid) {
+        ppid = entry.th32ParentProcessID;
+        found= true;
+        break;
+      }
+      entry.dwSize= sizeof (entry);
+    } while (Process32NextW (snapshot, &entry));
+  }
+  CloseHandle (snapshot);
+  return found;
+}
+
+static bool
+win_create_time (s7_int pid, double& out, unsigned long& last_error) {
+  HANDLE process= (HANDLE) win_open (pid, last_error);
+  if (!process) return false;
+  FILETIME creation= {};
+  FILETIME exit    = {};
+  FILETIME kernel  = {};
+  FILETIME user    = {};
+  BOOL     ok      = GetProcessTimes (process, &creation, &exit, &kernel, &user);
+  if (!ok) last_error= GetLastError ();
+  CloseHandle (process);
+  if (!ok) return false;
+  // FILETIME 为 100ns 间隔，起点 1601-01-01；减去到 Unix epoch 的偏移。
+  uint64_t ticks= ((uint64_t) creation.dwHighDateTime << 32) | (uint64_t) creation.dwLowDateTime;
+  if (ticks < 116444736000000000ULL) {
+    last_error= ERROR_INVALID_PARAMETER;
+    return false;
+  }
+  out= (double) (ticks - 116444736000000000ULL) / 10000000.0;
+  return true;
+}
+
+// FILETIME（100ns 间隔）转秒。
+static double
+filetime_seconds (const FILETIME& ft) {
+  uint64_t ticks= ((uint64_t) ft.dwHighDateTime << 32) | (uint64_t) ft.dwLowDateTime;
+  return (double) ticks / 10000000.0;
+}
+
+static bool
+win_cpu_times (s7_int pid, cpu_times& out, unsigned long& last_error) {
+  HANDLE process= (HANDLE) win_open (pid, last_error);
+  if (!process) return false;
+  FILETIME creation= {};
+  FILETIME exit    = {};
+  FILETIME kernel  = {};
+  FILETIME user    = {};
+  BOOL     ok      = GetProcessTimes (process, &creation, &exit, &kernel, &user);
+  if (!ok) last_error= GetLastError ();
+  CloseHandle (process);
+  if (!ok) return false;
+  // Windows 不提供已回收子进程的累计 CPU 时间，children_* 置 0。
+  out.user  = filetime_seconds (user);
+  out.system= filetime_seconds (kernel);
+  return true;
+}
+#endif
+
+// 统一状态符号（对齐 psutil 语义）：running / sleeping / stopped / zombie / idle。
+static s7_pointer
+status_symbol (s7_scheme* sc, const char* name) {
+  return s7_make_symbol (sc, name);
+}
+
+// ---------- glue ----------
+
+static s7_pointer
+f_boot_time (s7_scheme* sc, s7_pointer args) {
+  double boot_time= 0.0;
+
+#if defined(__linux__)
+  if (!linux_boot_time (boot_time)) return system_error (sc, "boot-time");
+#elif defined(__APPLE__)
+  int            mib[2]= {CTL_KERN, KERN_BOOTTIME};
+  struct timeval value;
+  size_t         size= sizeof (value);
+  if (sysctl (mib, 2, &value, &size, NULL, 0) != 0 || size != sizeof (value)) {
+    return system_error (sc, "boot-time");
+  }
+  boot_time= (double) value.tv_sec + (double) value.tv_usec / 1000000.0;
+#elif defined(_WIN32)
+  std::time_t now= std::time (NULL);
+  if (now == (std::time_t) -1) return system_error (sc, "boot-time");
+  boot_time= (double) now - (double) GetTickCount64 () / 1000.0;
+#else
+  return system_error (sc, "boot-time is unsupported on this platform");
+#endif
+
+  return s7_make_real (sc, boot_time);
+}
+
+static s7_pointer
+f_pid_exists (s7_scheme* sc, s7_pointer args) {
+  s7_int     pid= 0;
+  s7_pointer err= pid_argument (sc, args, "pid-exists?", pid);
+  if (err) return err;
+#if defined(__linux__)
+  return s7_make_boolean (sc, linux_pid_exists (pid));
+#elif defined(__APPLE__)
+  return s7_make_boolean (sc, mac_pid_exists (pid));
+#elif defined(_WIN32)
+  return s7_make_boolean (sc, win_pid_exists (pid));
+#else
+  return s7_make_boolean (sc, false);
+#endif
+}
+
+static s7_pointer
+f_process_name (s7_scheme* sc, s7_pointer args) {
+  s7_int     pid= 0;
+  s7_pointer err= check_pid (sc, args, "process-name", pid);
+  if (err) return err;
+#if defined(__linux__)
+  linux_proc_status status;
+  if (!read_linux_proc_status (pid, status)) return errno_error (sc, "process-name", pid, errno);
+  return s7_make_string (sc, status.name);
+#elif defined(__APPLE__)
+  char name[2 * MAXCOMLEN + 2];
+  if (!mac_name (pid, name, sizeof (name))) return errno_error (sc, "process-name", pid, errno);
+  return s7_make_string (sc, name);
+#elif defined(_WIN32)
+  return win_image_glue (sc, pid, "process-name", true);
+#else
+  return error (sc, "os-error", "process-name is unsupported on this platform", pid);
+#endif
+}
+
+static s7_pointer
+f_process_exe (s7_scheme* sc, s7_pointer args) {
+  s7_int     pid= 0;
+  s7_pointer err= check_pid (sc, args, "process-exe", pid);
+  if (err) return err;
+#if defined(__linux__)
+  char path[4096];
+  if (!linux_exe (pid, path, sizeof (path))) return errno_error (sc, "process-exe", pid, errno);
+  return s7_make_string (sc, path);
+#elif defined(__APPLE__)
+  char path[PROC_PIDPATHINFO_MAXSIZE];
+  if (!mac_exe (pid, path, sizeof (path))) return errno_error (sc, "process-exe", pid, errno);
+  return s7_make_string (sc, path);
+#elif defined(_WIN32)
+  return win_image_glue (sc, pid, "process-exe", false);
+#else
+  return error (sc, "os-error", "process-exe is unsupported on this platform", pid);
+#endif
+}
+
+static s7_pointer
+f_process_ppid (s7_scheme* sc, s7_pointer args) {
+  s7_int     pid= 0;
+  s7_pointer err= check_pid (sc, args, "process-ppid", pid);
+  if (err) return err;
+#if defined(__linux__)
+  linux_proc_status status;
+  if (!read_linux_proc_status (pid, status)) return errno_error (sc, "process-ppid", pid, errno);
+  return s7_make_integer (sc, (s7_int) status.ppid);
+#elif defined(__APPLE__)
+  struct proc_bsdinfo info;
+  if (!mac_bsdinfo (pid, info)) return errno_error (sc, "process-ppid", pid, errno);
+  return s7_make_integer (sc, (s7_int) info.pbi_ppid);
+#elif defined(_WIN32)
+  unsigned long ppid= 0;
+  if (!win_ppid (pid, ppid)) return error (sc, "process-not-found-error", "process-ppid", pid);
+  return s7_make_integer (sc, (s7_int) ppid);
+#else
+  return error (sc, "os-error", "process-ppid is unsupported on this platform", pid);
+#endif
+}
+
+static s7_pointer
+f_process_create_time (s7_scheme* sc, s7_pointer args) {
+  s7_int     pid= 0;
+  s7_pointer err= check_pid (sc, args, "process-create-time", pid);
+  if (err) return err;
+  double seconds= 0.0;
+#if defined(__linux__)
+  if (!linux_create_time (pid, seconds)) return errno_error (sc, "process-create-time", pid, errno);
+#elif defined(__APPLE__)
+  struct proc_bsdinfo info;
+  if (!mac_bsdinfo (pid, info)) return errno_error (sc, "process-create-time", pid, errno);
+  seconds= (double) info.pbi_start_tvsec + (double) info.pbi_start_tvusec / 1000000.0;
+#elif defined(_WIN32)
+  unsigned long last_error= ERROR_SUCCESS;
+  if (!win_create_time (pid, seconds, last_error)) return windows_error (sc, "process-create-time", pid, last_error);
+#else
+  return error (sc, "os-error", "process-create-time is unsupported on this platform", pid);
+#endif
+  return s7_make_real (sc, seconds);
+}
+
+static s7_pointer
+f_process_status (s7_scheme* sc, s7_pointer args) {
+  s7_int     pid= 0;
+  s7_pointer err= check_pid (sc, args, "process-status", pid);
+  if (err) return err;
+#if defined(__linux__)
+  linux_proc_status status;
+  if (!read_linux_proc_status (pid, status)) return errno_error (sc, "process-status", pid, errno);
+  return status_symbol (sc, linux_status_name (status.state));
+#elif defined(__APPLE__)
+  struct proc_bsdinfo info;
+  if (!mac_bsdinfo (pid, info)) return errno_error (sc, "process-status", pid, errno);
+  return status_symbol (sc, mac_status_name (info.pbi_status));
+#elif defined(_WIN32)
+  // Windows 无僵尸进程与作业控制，进程存在即视为 running。
+  if (!win_pid_exists (pid)) return error (sc, "process-not-found-error", "process-status", pid);
+  return status_symbol (sc, "running");
+#else
+  return error (sc, "os-error", "process-status is unsupported on this platform", pid);
+#endif
+}
+
+static s7_pointer
+f_process_cpu_times (s7_scheme* sc, s7_pointer args) {
+  s7_int     pid= 0;
+  s7_pointer err= check_pid (sc, args, "process-cpu-times", pid);
+  if (err) return err;
+  cpu_times times;
+#if defined(__linux__)
+  if (pid > std::numeric_limits<pid_t>::max ()) {
+    return error (sc, "process-not-found-error", "process-cpu-times", pid);
+  }
+  if (!linux_cpu_times (pid, times)) return errno_error (sc, "process-cpu-times", pid, errno);
+#elif defined(__APPLE__)
+  if (!mac_cpu_times (pid, times)) return errno_error (sc, "process-cpu-times", pid, errno);
+#elif defined(_WIN32)
+  if ((uint64_t) pid > (std::numeric_limits<DWORD>::max) ()) {
+    return error (sc, "process-not-found-error", "process-cpu-times", pid);
+  }
+  unsigned long last_error= ERROR_SUCCESS;
+  if (!win_cpu_times (pid, times, last_error)) return windows_error (sc, "process-cpu-times", pid, last_error);
+#else
+  return error (sc, "os-error", "process-cpu-times is unsupported on this platform", pid);
+#endif
+  return s7_list (sc, 4, s7_make_real (sc, times.user), s7_make_real (sc, times.system),
+                  s7_make_real (sc, times.children_user), s7_make_real (sc, times.children_system));
+}
 
 static s7_pointer
 f_process_memory_info (s7_scheme* sc, s7_pointer args) {
@@ -252,66 +980,71 @@ f_process_memory_info (s7_scheme* sc, s7_pointer args) {
   s7_pointer err= check_pid (sc, args, "process-memory-info", pid);
   if (err) return err;
 
-  uint64_t rss          = 0;
-  uint64_t vms          = 0;
-  uint64_t pss          = 0;
-  bool     pss_available= false;
+  uint64_t rss              = 0;
+  uint64_t vms              = 0;
+  uint64_t shared           = 0;
+  uint64_t pss              = 0;
+  uint64_t priv             = 0;
+  bool     shared_available = false;
+  bool     pss_available    = false;
+  bool     private_available= false;
 
 #if defined(__linux__)
   if (pid > std::numeric_limits<pid_t>::max ()) {
     return error (sc, "process-not-found-error", "process-memory-info", pid);
   }
-  if (!linux_memory_info (pid, rss, vms)) {
+  if (!linux_memory_info (pid, rss, vms, shared)) {
     return errno_error (sc, "process-memory-info", pid, errno);
   }
-  pss_available= linux_proportional_set_memory_size (pid, pss);
+  shared_available = true;
+  pss_available    = linux_smaps_rollup (pid, pss, priv);
+  private_available= pss_available;
 #elif defined(__APPLE__)
-  if (pid > std::numeric_limits<int>::max ()) {
-    return error (sc, "process-not-found-error", "process-memory-info", pid);
-  }
   struct proc_taskinfo info;
-  int                  result= proc_pidinfo ((int) pid, PROC_PIDTASKINFO, 0, &info, PROC_PIDTASKINFO_SIZE);
-  if (result <= 0) return errno_error (sc, "process-memory-info", pid, errno);
-  if (result < PROC_PIDTASKINFO_SIZE) return error (sc, "os-error", "process-memory-info", pid);
+  if (!mac_taskinfo (pid, info)) return errno_error (sc, "process-memory-info", pid, errno);
   rss= info.pti_resident_size;
   vms= info.pti_virtual_size;
 #elif defined(_WIN32)
   if ((uint64_t) pid > (std::numeric_limits<DWORD>::max) ()) {
     return error (sc, "process-not-found-error", "process-memory-info", pid);
   }
-  HANDLE process= OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD) pid);
+  HANDLE process= OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, (DWORD) pid);
   if (!process) {
     DWORD last_error= GetLastError ();
     return windows_error (sc, "process-memory-info", pid, last_error);
   }
-  PROCESS_MEMORY_COUNTERS counters= {};
-  counters.cb                     = sizeof (counters);
-  BOOL  success                   = GetProcessMemoryInfo (process, &counters, sizeof (counters));
-  DWORD last_error                = success ? ERROR_SUCCESS : GetLastError ();
+  PROCESS_MEMORY_COUNTERS_EX counters= {};
+  counters.cb                        = sizeof (counters);
+  BOOL  success   = GetProcessMemoryInfo (process, (PROCESS_MEMORY_COUNTERS*) &counters, sizeof (counters));
+  DWORD last_error= success ? ERROR_SUCCESS : GetLastError ();
   CloseHandle (process);
   if (!success) {
     const char* type= last_error == ERROR_ACCESS_DENIED ? "permission-denied-error" : "os-error";
     return error (sc, type, "process-memory-info", pid);
   }
-  rss= counters.WorkingSetSize;
-  vms= counters.PagefileUsage;
+  rss              = counters.WorkingSetSize;
+  vms              = counters.PagefileUsage;
+  priv             = counters.PrivateUsage;
+  private_available= true;
 #elif defined(__EMSCRIPTEN__)
   return error (sc, "os-error", "process-memory-info is unsupported on WASM", pid);
 #else
   return error (sc, "os-error", "process-memory-info is unsupported on this platform", pid);
 #endif
 
-  s7_pointer rss_value    = s7_make_integer (sc, (s7_int) rss);
-  s7_int     rss_loc      = s7_gc_protect (sc, rss_value);
-  s7_pointer vms_value    = s7_make_integer (sc, (s7_int) vms);
-  s7_int     vms_loc      = s7_gc_protect (sc, vms_value);
-  s7_pointer pss_value    = pss_available ? s7_make_integer (sc, (s7_int) pss) : s7_make_boolean (sc, false);
-  s7_int     pss_loc      = s7_gc_protect (sc, pss_value);
-  s7_pointer scheme_result= s7_list (sc, 3, rss_value, vms_value, pss_value);
-  s7_gc_unprotect_at (sc, pss_loc);
-  s7_gc_unprotect_at (sc, vms_loc);
-  s7_gc_unprotect_at (sc, rss_loc);
-  return scheme_result;
+  s7_pointer values[5];
+  s7_int     locs[5];
+  values[0]= s7_make_integer (sc, (s7_int) rss);
+  values[1]= s7_make_integer (sc, (s7_int) vms);
+  values[2]= shared_available ? s7_make_integer (sc, (s7_int) shared) : s7_make_boolean (sc, false);
+  values[3]= pss_available ? s7_make_integer (sc, (s7_int) pss) : s7_make_boolean (sc, false);
+  values[4]= private_available ? s7_make_integer (sc, (s7_int) priv) : s7_make_boolean (sc, false);
+  for (int i= 0; i < 5; i++)
+    locs[i]= s7_gc_protect (sc, values[i]);
+  s7_pointer result= s7_list (sc, 5, values[0], values[1], values[2], values[3], values[4]);
+  for (int i= 4; i >= 0; i--)
+    s7_gc_unprotect_at (sc, locs[i]);
+  return result;
 }
 
 static s7_pointer
@@ -331,13 +1064,8 @@ f_process_num_threads (s7_scheme* sc, s7_pointer args) {
   }
   count= (uint64_t) status.threads;
 #elif defined(__APPLE__)
-  if (pid > std::numeric_limits<int>::max ()) {
-    return error (sc, "process-not-found-error", "process-num-threads", pid);
-  }
   struct proc_taskinfo info;
-  int                  result= proc_pidinfo ((int) pid, PROC_PIDTASKINFO, 0, &info, PROC_PIDTASKINFO_SIZE);
-  if (result <= 0) return errno_error (sc, "process-num-threads", pid, errno);
-  if (result < PROC_PIDTASKINFO_SIZE) return error (sc, "os-error", "process-num-threads", pid);
+  if (!mac_taskinfo (pid, info)) return errno_error (sc, "process-num-threads", pid, errno);
   count= info.pti_threadnum;
 #elif defined(_WIN32)
   if ((uint64_t) pid > (std::numeric_limits<DWORD>::max) ()) {
@@ -372,46 +1100,87 @@ f_process_num_threads (s7_scheme* sc, s7_pointer args) {
 }
 
 static s7_pointer
-f_boot_time (s7_scheme* sc, s7_pointer args) {
-  double boot_time= 0.0;
+f_process_children (s7_scheme* sc, s7_pointer args) {
+  s7_int     pid= 0;
+  s7_pointer err= check_pid (sc, args, "process-children", pid);
+  if (err) return err;
 
 #if defined(__linux__)
-  if (!linux_boot_time (boot_time)) return system_error (sc, "boot-time");
-#elif defined(__APPLE__)
-  int            mib[2]= {CTL_KERN, KERN_BOOTTIME};
-  struct timeval value;
-  size_t         size= sizeof (value);
-  if (sysctl (mib, 2, &value, &size, NULL, 0) != 0 || size != sizeof (value)) {
-    return system_error (sc, "boot-time");
+  if (pid > std::numeric_limits<pid_t>::max ()) {
+    return error (sc, "process-not-found-error", "process-children", pid);
   }
-  boot_time= (double) value.tv_sec + (double) value.tv_usec / 1000000.0;
+  s7_pointer result= linux_children (sc, pid);
+  if (!result) return errno_error (sc, "process-children", pid, errno);
+  return result;
+#elif defined(__APPLE__)
+  // 先探测进程存在性/权限，再全量枚举按父 pid 过滤。
+  if (!mac_pid_exists (pid)) {
+    if (errno == EPERM || errno == EACCES) return error (sc, "permission-denied-error", "process-children", pid);
+    return error (sc, "process-not-found-error", "process-children", pid);
+  }
+  s7_pointer result= mac_children (sc, pid);
+  if (!result) return errno_error (sc, "process-children", pid, errno);
+  return result;
 #elif defined(_WIN32)
-  std::time_t now= std::time (NULL);
-  if (now == (std::time_t) -1) return system_error (sc, "boot-time");
-  boot_time= (double) now - (double) GetTickCount64 () / 1000.0;
+  if ((uint64_t) pid > (std::numeric_limits<DWORD>::max) ()) {
+    return error (sc, "process-not-found-error", "process-children", pid);
+  }
+  unsigned long last_error= ERROR_SUCCESS;
+  HANDLE        process   = (HANDLE) win_open (pid, last_error);
+  if (!process) return windows_error (sc, "process-children", pid, last_error);
+  CloseHandle (process);
+  HANDLE snapshot= CreateToolhelp32Snapshot (TH32CS_SNAPPROCESS, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) return error (sc, "os-error", "process-children", pid);
+  s7_pointer      result= s7_nil (sc);
+  s7_int          loc   = s7_gc_protect (sc, result);
+  PROCESSENTRY32W entry;
+  entry.dwSize= sizeof (entry);
+  if (Process32FirstW (snapshot, &entry)) {
+    do {
+      if (entry.th32ParentProcessID == (DWORD) pid && entry.th32ProcessID != (DWORD) pid) {
+        s7_pointer value= s7_make_integer (sc, (s7_int) entry.th32ProcessID);
+        s7_int     vloc = s7_gc_protect (sc, value);
+        result          = s7_cons (sc, value, result);
+        s7_gc_unprotect_at (sc, vloc);
+      }
+      entry.dwSize= sizeof (entry);
+    } while (Process32NextW (snapshot, &entry));
+  }
+  CloseHandle (snapshot);
+  s7_gc_unprotect_at (sc, loc);
+  return result;
 #else
-  return system_error (sc, "boot-time is unsupported on this platform");
+  return error (sc, "os-error", "process-children is unsupported on this platform", pid);
 #endif
-
-  return s7_make_real (sc, boot_time);
-}
-
-void
-glue_psutil (s7_scheme* sc) {
-  define_glue (sc, "g_process-memory-info", "(g_process-memory-info [pid]) => (rss vms pss), sizes in bytes",
-               f_process_memory_info, 0, 1);
-  define_glue (sc, "g_process-num-threads", "(g_process-num-threads [pid]) => positive integer", f_process_num_threads,
-               0, 1);
-  define_glue (sc, "g_boot-time", "(g_boot-time) => system boot time in seconds since the Unix epoch", f_boot_time, 0,
-               0);
 }
 
 } // namespace psutil
 
 void
 glue_liii_psutil (s7_scheme* sc) {
-  psutil::glue_psutil (sc);
-  psutil::glue_psutil_process (sc);
+  psutil::define_glue (sc, "g_boot-time", "(g_boot-time) => system boot time in seconds since the Unix epoch",
+                       psutil::f_boot_time, 0, 0);
+  psutil::define_glue (sc, "g_pid-exists?", "(g_pid-exists? pid) => boolean, never raises for integer pid",
+                       psutil::f_pid_exists, 0, 1);
+  psutil::define_glue (sc, "g_process-name", "(g_process-name [pid]) => string", psutil::f_process_name, 0, 1);
+  psutil::define_glue (sc, "g_process-exe", "(g_process-exe [pid]) => string, absolute path", psutil::f_process_exe, 0,
+                       1);
+  psutil::define_glue (sc, "g_process-ppid", "(g_process-ppid [pid]) => non-negative integer", psutil::f_process_ppid,
+                       0, 1);
+  psutil::define_glue (sc, "g_process-create-time",
+                       "(g_process-create-time [pid]) => real, seconds since the Unix epoch",
+                       psutil::f_process_create_time, 0, 1);
+  psutil::define_glue (sc, "g_process-status", "(g_process-status [pid]) => symbol", psutil::f_process_status, 0, 1);
+  psutil::define_glue (sc, "g_process-cpu-times",
+                       "(g_process-cpu-times [pid]) => (user system children-user children-system), seconds",
+                       psutil::f_process_cpu_times, 0, 1);
+  psutil::define_glue (sc, "g_process-memory-info",
+                       "(g_process-memory-info [pid]) => (rss vms shared pss private), bytes or #f",
+                       psutil::f_process_memory_info, 0, 1);
+  psutil::define_glue (sc, "g_process-num-threads", "(g_process-num-threads [pid]) => positive integer",
+                       psutil::f_process_num_threads, 0, 1);
+  psutil::define_glue (sc, "g_process-children", "(g_process-children [pid]) => list of child pids",
+                       psutil::f_process_children, 0, 1);
 }
 
 } // namespace goldfish

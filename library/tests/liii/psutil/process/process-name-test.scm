@@ -30,23 +30,21 @@
 ;; permission-denied-error
 ;; 进程存在但当前用户无权限查询时抛出。
 
-(import (liii check)
-        (liii os)
-        (liii psutil))
+(import (liii check) (liii os) (liii psutil))
 
 (check-set-mode! 'report-failed)
 
 (let ((name (process-name (getpid))))
   (check-true (string? name))
-  (check-true (> (string-length name) 0)))
+  (check-true (> (string-length name) 0))
+) ;let
 
 ;; 省略 pid 时查询当前进程
 (check-true (string? (process-name)))
 
-(for-each
-  (lambda (pid)
-    (check-catch 'type-error (process-name pid)))
-  (list "1" 1.0 #t #f 'pid))
+(for-each (lambda (pid) (check-catch 'type-error (process-name pid)))
+  (list "1" 1.0 #t #f 'pid)
+) ;for-each
 (check-catch 'value-error (process-name 0))
 (check-catch 'value-error (process-name -1))
 (check-catch 'process-not-found-error (process-name 999999))

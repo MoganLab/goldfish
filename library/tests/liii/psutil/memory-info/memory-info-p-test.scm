@@ -22,8 +22,7 @@
 ;; memory-info-virtual-memory-size 与
 ;; memory-info-proportional-set-memory-size 访问。
 
-(import (liii check)
-        (liii psutil))
+(import (liii check) (liii psutil))
 
 (check-set-mode! 'report-failed)
 

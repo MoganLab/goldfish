@@ -18,21 +18,27 @@
   (export memory-info memory-info?
     memory-info-resident-set-memory-size memory-info-virtual-memory-size
     memory-info-proportional-set-memory-size
+    memory-info-shared-memory-size memory-info-private-memory-size
   ) ;export
   (import (scheme base) (liii base))
   (begin
 
-    ;; 进程内存信息记录，各字段单位为字节；
-    ;; proportional-set-memory-size 在平台不可得时为 #f（如 macOS/Windows）。
+    ;; 进程内存信息记录，各字段单位为字节；平台不可得的字段为 #f：
+    ;; proportional-set-memory-size 仅 Linux 可得；
+    ;; shared-memory-size 仅 Linux 可得；private-memory-size 仅 Linux/Windows 可得。
     (define*-record-type <memory-info>
       (memory-info resident-set-memory-size
         virtual-memory-size
         (proportional-set-memory-size #f)
+        (shared-memory-size #f)
+        (private-memory-size #f)
       ) ;memory-info
       memory-info?
       (resident-set-memory-size memory-info-resident-set-memory-size)
       (virtual-memory-size memory-info-virtual-memory-size)
       (proportional-set-memory-size memory-info-proportional-set-memory-size)
+      (shared-memory-size memory-info-shared-memory-size)
+      (private-memory-size memory-info-private-memory-size)
     ) ;define*-record-type
 
   ) ;begin

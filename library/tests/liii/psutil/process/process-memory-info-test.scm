@@ -28,9 +28,7 @@
 ;; process-not-found-error
 ;; 进程不存在时抛出。
 
-(import (liii check)
-        (liii os)
-        (liii psutil))
+(import (liii check) (liii os) (liii psutil))
 
 (check-set-mode! 'report-failed)
 
@@ -40,12 +38,22 @@
 (let ((explicit-info (process-memory-info (getpid))))
   (check-true (memory-info? explicit-info))
   (check-true (> (memory-info-resident-set-memory-size explicit-info) 0))
-  (check-true (> (memory-info-virtual-memory-size explicit-info) 0)))
+  (check-true (> (memory-info-virtual-memory-size explicit-info) 0))
+  ;; 新增字段：平台不可得时为 #f，可得时为非负整数
+  (for-each
+    (lambda (value)
+      (check-true (or (not value) (and (integer? value) (>= value 0))))
+    ) ;lambda
+    (list (memory-info-shared-memory-size explicit-info)
+      (memory-info-private-memory-size explicit-info)
+      (memory-info-proportional-set-memory-size explicit-info)
+    ) ;list
+  ) ;for-each
+) ;let
 
-(for-each
-  (lambda (pid)
-    (check-catch 'type-error (process-memory-info pid)))
-  (list "1" 1.0 #t #f 'pid))
+(for-each (lambda (pid) (check-catch 'type-error (process-memory-info pid)))
+  (list "1" 1.0 #t #f 'pid)
+) ;for-each
 (check-catch 'value-error (process-memory-info 0))
 (check-catch 'value-error (process-memory-info -1))
 (check-catch 'process-not-found-error (process-memory-info 999999))

@@ -19,9 +19,7 @@
 ;; os-error
 ;; 平台不支持或无法获取启动时间时抛出。
 
-(import (liii check)
-        (liii psutil)
-        (scheme time))
+(import (liii check) (liii psutil) (scheme time))
 
 (check-set-mode! 'report-failed)
 
@@ -30,6 +28,8 @@
     (check-true (real? time))
     (check-true (inexact? time))
     (check-true (> time 0))
-    (check-true (<= time now))))
+    (check-true (<= time now))
+  ) ;let
+) ;let-values
 
 (check-report)
