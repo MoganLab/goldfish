@@ -1843,33 +1843,34 @@ f_subprocess_run_values (s7_scheme* sc, s7_pointer args) {
     }
 
 #ifdef TB_CONFIG_OS_WINDOWS
-    if (h_out_read) {
+    // 子进程退出后回收管道残留数据。必须用 PeekNamedPipe 探测后再读取：
+    // 若直接裸 ReadFile，一旦孙进程（被测程序又 spawn 的进程）继承并仍持有
+    // 管道写端，ReadFile 会因写端未全部关闭而永久阻塞，导致 run-either 不返
+    // 回、整个测试 runner 卡死。Peek 在写端仍开放但缓冲为空时立即返回 avail=0，
+    // 据此终止 drain，宁可丢失孙进程后续输出也要避免死锁。
+    auto drain_pipe= [&] (HANDLE h_read, std::string& dst, redirect_mode mode, FILE* tee_stream) {
+      if (!h_read) return;
       char  buf[65536];
       DWORD n= 0;
-      while (ReadFile (h_out_read, buf, sizeof (buf), &n, NULL) && n > 0) {
-        stdout_str.append (buf, n);
-        if (stdout_mode == redirect_mode::tee) {
-          fwrite (buf, 1, n, stdout);
-          fflush (stdout);
+      // 至多 drain 一段有界数据，防止异常情况下无限循环。
+      for (int guard= 0; guard < 4096; ++guard) {
+        DWORD avail= 0;
+        if (!PeekNamedPipe (h_read, NULL, 0, NULL, &avail, NULL)) break;
+        if (avail == 0) break;
+        DWORD to_read= (std::min) ((DWORD) sizeof (buf), avail);
+        if (!ReadFile (h_read, buf, to_read, &n, NULL) || n == 0) break;
+        dst.append (buf, n);
+        if (mode == redirect_mode::tee) {
+          fwrite (buf, 1, n, tee_stream);
+          fflush (tee_stream);
         }
       }
-      CloseHandle (h_out_read);
-      h_out_read= NULL;
-    }
-
-    if (h_err_read) {
-      char  buf[65536];
-      DWORD n= 0;
-      while (ReadFile (h_err_read, buf, sizeof (buf), &n, NULL) && n > 0) {
-        stderr_str.append (buf, n);
-        if (stderr_mode == redirect_mode::tee) {
-          fwrite (buf, 1, n, stderr);
-          fflush (stderr);
-        }
-      }
-      CloseHandle (h_err_read);
-      h_err_read= NULL;
-    }
+      CloseHandle (h_read);
+    };
+    drain_pipe (h_out_read, stdout_str, stdout_mode, stdout);
+    h_out_read= NULL;
+    drain_pipe (h_err_read, stderr_str, stderr_mode, stderr);
+    h_err_read= NULL;
 #else
     if (out_pipe[0]) {
       char buf[65536];
