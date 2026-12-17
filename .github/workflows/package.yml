@@ -38,14 +38,14 @@ jobs:
           devscripts \
           debhelper \
           ninja-build
-        # xmake-backports 升级到 3.1.2 后，apt 拉入的 cmake 由 4.3.4 变为 4.4.5，
-        # 不再随依赖自动安装 librhash1/libuv1t64 等运行时库；而镜像自带的
-        # /usr/bin/cmake 链接了 librhash.so.1、libuv.so.1 等多个共享库，缺失任一
-        # 即 "error while loading shared libraries" 导致 cmake 启动即崩，xmake
-        # 构建 libcurl 的配置阶段直接退出（exit 127），Debian 打包中断。
-        # 显式从 backports 安装完整 cmake 包，由 apt 解析并补齐全部依赖，
-        # 同时覆盖镜像里那个残留的 /usr/bin/cmake。
-        apt-get install -y -t trixie-backports cmake
+        # 镜像预装的 /usr/bin/cmake 是 trixie 主仓库的动态链接版，依赖
+        # librhash1/libuv1t64/libjsoncpp26 等运行时库，但这些库未随镜像提供，
+        # 导致 cmake 启动即 "error while loading shared libraries: librhash.so.1"。
+        # trixie-backports 的 cmake 4.4.5 是静态链接版，其依赖声明不含上述库，
+        # apt 不会补齐它们；且与镜像预装 cmake 路径冲突时也未正确覆盖。
+        # 改用 trixie 主仓库 cmake（3.31.6），其依赖声明完整，apt 会一并装上
+        # librhash1/libuv1t64/libjsoncpp26，并覆盖镜像里残留的野生 /usr/bin/cmake。
+        apt-get install -y cmake
         apt-get install -y -t trixie-backports xmake
 
     - name: Checkout
