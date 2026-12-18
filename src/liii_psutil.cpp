@@ -48,16 +48,24 @@
 // clang-format off
 #include <windows.h>
 #include <psapi.h>
+#include <shellapi.h>     // CommandLineToArgvW
 #include <tlhelp32.h>
+#include <winternl.h>     // PROCESS_BASIC_INFORMATION / PEB / RTL_USER_PROCESS_PARAMETERS
 // clang-format on
 #elif defined(__APPLE__)
 #include <libproc.h>
+#include <mach/mach_host.h>
+#include <mach/mach_init.h>
+#include <mach/mach_types.h>
+#include <mach/vm_statistics.h>
 #include <sys/param.h>
 #include <sys/proc_info.h>
+#include <sys/statvfs.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
 #include <unistd.h>
 #elif defined(__linux__)
+#include <sys/statvfs.h>
 #include <unistd.h>
 #endif
 
@@ -284,10 +292,109 @@ linux_boot_time (double& out) {
   return true;
 }
 
+// 解析 /proc/stat 首行 "cpu" 的累计时间（jiffies）：返回 total 与 idle（秒）。
+// total = user+nice+system+idle+iowait+irq+softirq+steal；idle 用 idle+iowait。
+// 供 cpu-percent 两次采样差值计算占用率。
+static bool
+linux_system_cpu_times (double& total, double& idle) {
+  std::string text;
+  if (!read_small_file ("/proc/stat", text)) return false;
+  if (text.compare (0, 3, "cpu") != 0) {
+    errno= EIO;
+    return false;
+  }
+  unsigned long long fields[10]= {0};
+  int n= sscanf (text.c_str () + 3, "%llu %llu %llu %llu %llu %llu %llu %llu %llu %llu", &fields[0], &fields[1],
+                 &fields[2], &fields[3], &fields[4], &fields[5], &fields[6], &fields[7], &fields[8], &fields[9]);
+  if (n < 4) {
+    errno= EIO;
+    return false;
+  }
+  long hz= sysconf (_SC_CLK_TCK);
+  if (hz <= 0) {
+    errno= EIO;
+    return false;
+  }
+  unsigned long long sum= 0;
+  for (int i= 0; i < n; i++)
+    sum+= fields[i];
+  // fields[3]=idle, fields[4]=iowait（若存在）
+  unsigned long long idle_sum= fields[3] + (n > 4 ? fields[4] : 0);
+  total                      = (double) sum / (double) hz;
+  idle                       = (double) idle_sum / (double) hz;
+  return true;
+}
+
 // 拼接 /proc/<pid>/<name> 路径。仅供不抛错的辅助函数内部使用。
 static std::string
 proc_path (s7_int pid, const char* name) {
   return "/proc/" + std::to_string (pid) + "/" + name;
+}
+
+// 从 /proc/meminfo 文本提取指定 "Key: <n> kB" 字段（字节数）。
+static bool
+linux_meminfo_field (const std::string& text, const char* key, uint64_t& out) {
+  std::string pattern= std::string (key) + ":";
+  size_t      pos    = text.find (pattern);
+  if (pos == std::string::npos) return false;
+  unsigned long long kib= 0;
+  if (sscanf (text.c_str () + pos + pattern.size (), " %llu kB", &kib) != 1) return false;
+  out= (uint64_t) kib * 1024;
+  return true;
+}
+
+// 系统物理内存：total/available/used/free（字节）。available 缺失时回退到 free+ buffers+ cached。
+static bool
+linux_virtual_memory (uint64_t& total, uint64_t& available, uint64_t& used, uint64_t& free) {
+  std::string text;
+  if (!read_small_file ("/proc/meminfo", text)) return false;
+  uint64_t mem_free= 0, buffers= 0, cached= 0, sreclaimable= 0;
+  if (!linux_meminfo_field (text, "MemTotal", total) || !linux_meminfo_field (text, "MemFree", mem_free)) {
+    errno= EIO;
+    return false;
+  }
+  free= mem_free;
+  used= total - free;
+  // MemAvailable 在较新内核才有；缺失时回退 free + buffers + cached + SReclaimable。
+  if (!linux_meminfo_field (text, "MemAvailable", available)) {
+    linux_meminfo_field (text, "Buffers", buffers);
+    linux_meminfo_field (text, "Cached", cached);
+    linux_meminfo_field (text, "SReclaimable", sreclaimable);
+    available= mem_free + buffers + cached + sreclaimable;
+    if (available > total) available= total;
+  }
+  return true;
+}
+
+// 系统交换分区：total/used/free/sin/sout（字节）。/proc/vmstat 的 pswpin/pswpout 单位为页。
+static bool
+linux_swap_memory (uint64_t& total, uint64_t& used, uint64_t& free, uint64_t& sin, uint64_t& sout) {
+  std::string meminfo;
+  if (!read_small_file ("/proc/meminfo", meminfo)) return false;
+  uint64_t swap_free= 0;
+  if (!linux_meminfo_field (meminfo, "SwapTotal", total) || !linux_meminfo_field (meminfo, "SwapFree", swap_free)) {
+    errno= EIO;
+    return false;
+  }
+  free= swap_free;
+  used= total > free ? total - free : 0;
+  // sin/sout 从 /proc/vmstat 的 pswpin/pswpout 读取（单位为页）。
+  std::string vmstat;
+  tb_size_t   page_size= tb_page_size ();
+  if (page_size == 0 || !read_small_file ("/proc/vmstat", vmstat)) {
+    sin = 0;
+    sout= 0;
+  }
+  else {
+    unsigned long long pswpin= 0, pswpout= 0;
+    size_t             pin = vmstat.find ("pswpin ");
+    size_t             pout= vmstat.find ("pswpout ");
+    if (pin != std::string::npos) sscanf (vmstat.c_str () + pin + 7, "%llu", &pswpin);
+    if (pout != std::string::npos) sscanf (vmstat.c_str () + pout + 8, "%llu", &pswpout);
+    sin = (uint64_t) pswpin * page_size;
+    sout= (uint64_t) pswpout * page_size;
+  }
+  return true;
 }
 #endif
 
@@ -543,6 +650,39 @@ linux_children (s7_scheme* sc, s7_int pid) {
   return result;
 }
 
+// 读取 /proc/<pid>/cmdline，按 NUL 分割成参数列表（内核线程的 cmdline 为空）。
+// 只在读取与解析成功后才分配 s7 对象；失败路径不分配、不抛错，成功时返回结果 list。
+static s7_pointer
+linux_cmdline (s7_scheme* sc, s7_int pid) {
+  std::string text;
+  if (!read_small_file (proc_path (pid, "cmdline").c_str (), text)) return NULL;
+  // 先收集每个参数（C 字符串视图，指向 text 内部），成功后再 cons 进 list。
+  std::vector<std::pair<size_t, size_t>> args;
+  const char*                            base= text.c_str ();
+  size_t                                 size= text.size ();
+  size_t                                 pos = 0;
+  while (pos < size) {
+    size_t start= pos;
+    while (pos < size && base[pos] != '\0')
+      pos++;
+    args.emplace_back (start, pos - start);
+    if (pos < size) pos++; // 跳过分隔用的 NUL
+  }
+  // 末尾因 NUL 分隔产生的空段不算一个参数。
+  while (!args.empty () && args.back ().second == 0)
+    args.pop_back ();
+  s7_pointer result= s7_nil (sc);
+  s7_int     loc   = s7_gc_protect (sc, result);
+  for (size_t i= args.size (); i > 0; i--) {
+    s7_pointer value= s7_make_string_with_length (sc, base + args[i - 1].first, args[i - 1].second);
+    s7_int     vloc = s7_gc_protect (sc, value);
+    result          = s7_cons (sc, value, result);
+    s7_gc_unprotect_at (sc, vloc);
+  }
+  s7_gc_unprotect_at (sc, loc);
+  return result;
+}
+
 #elif defined(__APPLE__)
 
 static bool
@@ -631,6 +771,99 @@ mac_cpu_times (s7_int pid, cpu_times& out) {
   return true;
 }
 
+// 系统级 CPU 累计时间（秒）：通过 host_statistics(HOST_CPU_LOAD_INFO) 取四个状态
+// 的 tick 计数。total = user+nice+system+idle；idle 单独返回。供 cpu-percent 采样。
+static bool
+mac_system_cpu_times (double& total, double& idle) {
+  host_cpu_load_info_data_t load;
+  mach_msg_type_number_t    count= HOST_CPU_LOAD_INFO_COUNT;
+  natural_t                 mib  = HOST_CPU_LOAD_INFO;
+  kern_return_t             kr   = host_statistics (mach_host_self (), mib, (host_info_t) &load, &count);
+  if (kr != KERN_SUCCESS || count != HOST_CPU_LOAD_INFO_COUNT) {
+    errno= EIO;
+    return false;
+  }
+  // 旧内核以 tick (CLK_TCK) 为单位；用 sysconf(_SC_CLK_TCK) 换算。
+  long hz= sysconf (_SC_CLK_TCK);
+  if (hz <= 0) hz= 100;
+  unsigned long long user = load.cpu_ticks[CPU_STATE_USER];
+  unsigned long long nice = load.cpu_ticks[CPU_STATE_NICE];
+  unsigned long long sys  = load.cpu_ticks[CPU_STATE_SYSTEM];
+  unsigned long long idlet= load.cpu_ticks[CPU_STATE_IDLE];
+  total                   = (double) (user + nice + sys + idlet) / (double) hz;
+  idle                    = (double) idlet / (double) hz;
+  return true;
+}
+
+// 系统物理内存：total/available/used/free（字节）。total 取 hw.memsize；
+// 通过 host_statistics64(HOST_VM_INFO64) 取各页计数，按 psutil 方式计算。
+static bool
+mac_virtual_memory (uint64_t& total, uint64_t& available, uint64_t& used, uint64_t& free_bytes) {
+  // total = hw.memsize
+  int      mib0[2]= {CTL_HW, HW_MEMSIZE};
+  uint64_t mem    = 0;
+  size_t   size0  = sizeof (mem);
+  if (sysctl (mib0, 2, &mem, &size0, NULL, 0) != 0 || size0 != sizeof (mem)) {
+    errno= EIO;
+    return false;
+  }
+  vm_statistics64_data_t vm;
+  mach_msg_type_number_t count= HOST_VM_INFO64_COUNT;
+  natural_t              mib  = HOST_VM_INFO64;
+  kern_return_t          kr   = host_statistics64 (mach_host_self (), mib, (host_info_t) &vm, &count);
+  if (kr != KERN_SUCCESS || count != HOST_VM_INFO64_COUNT) {
+    errno= EIO;
+    return false;
+  }
+  long page_size= sysconf (_SC_PAGESIZE);
+  if (page_size <= 0) {
+    errno= EIO;
+    return false;
+  }
+  uint64_t ps        = (uint64_t) page_size;
+  uint64_t free_p    = (uint64_t) vm.free_count;
+  uint64_t inactive_p= (uint64_t) vm.inactive_count;
+  uint64_t active_p  = (uint64_t) vm.active_count;
+  uint64_t wire_p    = (uint64_t) vm.wire_count;
+  uint64_t spec_p    = (uint64_t) vm.speculative_count;
+  uint64_t purge_p   = (uint64_t) vm.purgeable_count;
+  // psutil: available = free + speculative + purgeable + inactive; used = active + wired
+  uint64_t avail= (free_p + spec_p + purge_p + inactive_p) * ps;
+  uint64_t usedd= (active_p + wire_p) * ps;
+  if (avail > mem) avail= mem;
+  total     = mem;
+  free_bytes= free_p * ps;
+  available = avail;
+  used      = usedd;
+  return true;
+}
+
+// 系统交换分区：total/used/free（字节）。通过 sysctl vm.swapusage 取 xsw_usage；
+// macOS 不暴露累计换入/换出字节数，sin/sout 返回 0。
+struct mac_xsw_usage {
+  uint64_t xsu_total;
+  uint64_t xsu_avail;
+  uint64_t xsu_used;
+  uint32_t xsu_pagesize;
+  uint8_t  xsu_encrypted;
+};
+static bool
+mac_swap_memory (uint64_t& total, uint64_t& used, uint64_t& free, uint64_t& sin, uint64_t& sout) {
+  int                  mib[2]= {CTL_VM, VM_SWAPUSAGE};
+  struct mac_xsw_usage swap;
+  size_t               size= sizeof (swap);
+  if (sysctl (mib, 2, &swap, &size, NULL, 0) != 0) {
+    errno= EIO;
+    return false;
+  }
+  total= swap.xsu_total;
+  free = swap.xsu_avail;
+  used = swap.xsu_used;
+  sin  = 0;
+  sout = 0;
+  return true;
+}
+
 // 枚举全部 pid，逐个查 ppid 后只把命中项 cons 进结果；枚举失败时返回 NULL 并保留 errno。
 // std::vector 仅存在于本辅助函数内，本函数不调用 s7_error；
 // 调用方在抛错前不得持有本函数返回后的堆对象。
@@ -649,6 +882,72 @@ mac_children (s7_scheme* sc, s7_int pid) {
     struct proc_bsdinfo info;
     if (!mac_bsdinfo ((s7_int) pids[i], info) || info.pbi_ppid != (uint32_t) pid) continue;
     s7_pointer value= s7_make_integer (sc, (s7_int) pids[i]);
+    s7_int     vloc = s7_gc_protect (sc, value);
+    result          = s7_cons (sc, value, result);
+    s7_gc_unprotect_at (sc, vloc);
+  }
+  s7_gc_unprotect_at (sc, loc);
+  return result;
+}
+
+// 通过 KERN_PROCARGS2 读取进程命令行（psutil 的解析方式）：
+// 缓冲区布局为 [int nargs][exe path\0...][\0 填充][arg0\0][arg1\0]...。
+// EINVAL 表示进程不存在或无权限（与 psutil 一致，按存在性区分二者）。
+// 只在读取与解析成功后才分配 s7 对象；失败返回 NULL 并保留 errno。
+static s7_pointer
+mac_cmdline (s7_scheme* sc, s7_int pid) {
+  if (pid <= 0 || pid > std::numeric_limits<int>::max ()) {
+    errno= ESRCH;
+    return NULL;
+  }
+  int    mib0[2]= {CTL_KERN, KERN_ARGMAX};
+  int    argmax = 0;
+  size_t size0  = sizeof (argmax);
+  if (sysctl (mib0, 2, &argmax, &size0, NULL, 0) != 0 || argmax <= 0) return NULL;
+  std::vector<char> buffer (argmax);
+  int               mib1[3]= {CTL_KERN, KERN_PROCARGS2, (int) pid};
+  size_t            size1  = (size_t) argmax;
+  if (sysctl (mib1, 3, buffer.data (), &size1, NULL, 0) != 0) {
+    if (errno == 0) errno= EINVAL;
+    return NULL;
+  }
+  if (size1 < sizeof (int)) {
+    errno= EIO;
+    return NULL;
+  }
+  int   nargs= 0;
+  char* base = buffer.data ();
+  char* end  = base + size1;
+  memcpy (&nargs, base, sizeof (int));
+  char* cursor= base + sizeof (int);
+  if (cursor >= end) {
+    errno= EIO;
+    return NULL;
+  }
+  // 跳过 exe 路径与随后的 NUL 填充，定位到第一个参数。
+  size_t pathlen= strnlen (cursor, (size_t) (end - cursor));
+  cursor+= pathlen;
+  if (cursor < end) cursor++;
+  while (cursor < end && *cursor == '\0')
+    cursor++;
+  // 先收集参数区间，成功后再 cons 进 list。
+  std::vector<std::pair<const char*, size_t>> args;
+  char*                                       curr= cursor;
+  while (cursor < end && nargs > 0) {
+    if (*cursor == '\0') {
+      args.emplace_back (curr, (size_t) (cursor - curr));
+      cursor++;
+      curr= cursor;
+      nargs--;
+    }
+    else {
+      cursor++;
+    }
+  }
+  s7_pointer result= s7_nil (sc);
+  s7_int     loc   = s7_gc_protect (sc, result);
+  for (size_t i= args.size (); i > 0; i--) {
+    s7_pointer value= s7_make_string_with_length (sc, args[i - 1].first, args[i - 1].second);
     s7_int     vloc = s7_gc_protect (sc, value);
     result          = s7_cons (sc, value, result);
     s7_gc_unprotect_at (sc, vloc);
@@ -792,6 +1091,163 @@ win_cpu_times (s7_int pid, cpu_times& out, unsigned long& last_error) {
   out.system= filetime_seconds (kernel);
   return true;
 }
+
+// 系统级 CPU 累计时间（秒）：GetSystemTimes 返回 idle/kernel/user 三个 FILETIME。
+// total = idle + kernel + user（kernel 已含 idle，按 psutil 取 total=idle+kernel+user）。
+// 供 cpu-percent 采样差值。
+static bool
+win_system_cpu_times (double& total, double& idle) {
+  FILETIME idle_ft= {}, kernel_ft= {}, user_ft= {};
+  if (!GetSystemTimes (&idle_ft, &kernel_ft, &user_ft)) return false;
+  double idled= filetime_seconds (idle_ft);
+  double kern = filetime_seconds (kernel_ft);
+  double userd= filetime_seconds (user_ft);
+  total       = idled + kern + userd;
+  idle        = idled;
+  return true;
+}
+
+// 系统物理内存：total/available/used/free（字节）。GlobalMemoryStatusEx；
+// Windows 上 available 与 free 同义（与 psutil 一致）。
+static bool
+win_virtual_memory (uint64_t& total, uint64_t& available, uint64_t& used, uint64_t& free_bytes) {
+  MEMORYSTATUSEX stat= {};
+  stat.dwLength      = sizeof (stat);
+  if (!GlobalMemoryStatusEx (&stat)) return false;
+  total     = stat.ullTotalPhys;
+  available = stat.ullAvailPhys;
+  free_bytes= stat.ullAvailPhys;
+  used      = total > available ? total - available : 0;
+  return true;
+}
+
+// 系统交换分区：total/used/free（字节）。psutil 的 Windows 实现：
+// total = (CommitLimit - TotalPhysical) * page；used = CommitTotal*page - physical_used；
+// free = total - used。sin/sout 在 Windows 上恒为 0。
+static bool
+win_swap_memory (uint64_t& total, uint64_t& used, uint64_t& free, uint64_t& sin, uint64_t& sout) {
+  PERFORMANCE_INFORMATION perf= {};
+  perf.cb                     = sizeof (perf);
+  if (!GetPerformanceInfo (&perf, sizeof (perf))) return false;
+  uint64_t page        = (uint64_t) perf.PageSize;
+  uint64_t commit_limit= (uint64_t) perf.CommitLimit * page;
+  uint64_t commit_total= (uint64_t) perf.CommitTotal * page;
+  uint64_t physical    = (uint64_t) perf.PhysicalTotal * page;
+  // TotalPhysical 可能为 0（受限会话），回退到 GlobalMemoryStatusEx。
+  if (physical == 0) {
+    MEMORYSTATUSEX stat= {};
+    stat.dwLength      = sizeof (stat);
+    if (!GlobalMemoryStatusEx (&stat)) return false;
+    physical= stat.ullTotalPhys;
+  }
+  total              = commit_limit > physical ? commit_limit - physical : 0;
+  uint64_t total_used= commit_total > physical ? commit_total - physical : 0;
+  used               = total_used > total ? total : total_used;
+  free               = total > used ? total - used : 0;
+  sin                = 0;
+  sout               = 0;
+  return true;
+}
+
+// NtQueryInformationProcess 动态解析：避免链接 ntdll.lib，且仅本函数需要。
+// typedef 名字使用本地化别名，避免与 winternl.h 中可能存在的声明冲突。
+typedef LONG (NTAPI* pfn_NtQueryInformationProcess) (HANDLE, ULONG, PVOID, ULONG, PULONG);
+
+// 通过 PEB 读取进程命令行并解析为 UTF-8 字符串 list。
+// 受限进程（提权/跨用户）无法读取 PEB 时返回 NULL 并设置 last_error 为权限不足；
+// 仅在成功解析后才分配 s7 对象，失败路径不分配、不抛错。
+static s7_pointer
+win_cmdline (s7_scheme* sc, s7_int pid, unsigned long& last_error) {
+  last_error= ERROR_SUCCESS;
+  if (pid <= 0 || (uint64_t) pid > (std::numeric_limits<DWORD>::max) ()) {
+    last_error= ERROR_INVALID_PARAMETER;
+    return NULL;
+  }
+  HANDLE process= OpenProcess (PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, (DWORD) pid);
+  if (!process) {
+    last_error= GetLastError ();
+    return NULL;
+  }
+  HMODULE ntdll= GetModuleHandleW (L"ntdll.dll");
+  if (!ntdll) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return NULL;
+  }
+  auto NtQueryInformationProcess= (pfn_NtQueryInformationProcess) GetProcAddress (ntdll, "NtQueryInformationProcess");
+  if (!NtQueryInformationProcess) {
+    last_error= ERROR_PROC_NOT_FOUND;
+    CloseHandle (process);
+    return NULL;
+  }
+  PROCESS_BASIC_INFORMATION pbi          = {};
+  ULONG                     return_length= 0;
+  LONG status= NtQueryInformationProcess (process, ProcessBasicInformation, &pbi, sizeof (pbi), &return_length);
+  if (status < 0) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return NULL;
+  }
+  PEB    peb = {};
+  SIZE_T read= 0;
+  if (!ReadProcessMemory (process, pbi.PebBaseAddress, &peb, sizeof (peb), &read)) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return NULL;
+  }
+  RTL_USER_PROCESS_PARAMETERS params= {};
+  if (!ReadProcessMemory (process, peb.ProcessParameters, &params, sizeof (params), &read)) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return NULL;
+  }
+  // CommandLine.Length 为字节数（不含 NUL）。缓冲区放在堆上避免栈溢出。
+  USHORT bytes= params.CommandLine.Length;
+  if (bytes == 0) {
+    CloseHandle (process);
+    return s7_nil (sc);
+  }
+  std::vector<wchar_t> wide (bytes / sizeof (wchar_t) + 1);
+  if (!ReadProcessMemory (process, params.CommandLine.Buffer, wide.data (), bytes, &read)) {
+    last_error= GetLastError ();
+    CloseHandle (process);
+    return NULL;
+  }
+  CloseHandle (process);
+  wide[bytes / sizeof (wchar_t)]= L'\0';
+  int     argc                  = 0;
+  LPWSTR* argv                  = CommandLineToArgvW (wide.data (), &argc);
+  if (!argv) {
+    last_error= GetLastError ();
+    return NULL;
+  }
+  // 每个 argv 转 UTF-8。std::string 仅在本辅助函数内（不调用 s7_error）。
+  std::vector<std::string> utf8_args;
+  utf8_args.reserve (argc);
+  for (int i= 0; i < argc; i++) {
+    int len= WideCharToMultiByte (CP_UTF8, 0, argv[i], -1, NULL, 0, NULL, NULL);
+    if (len <= 0) {
+      LocalFree (argv);
+      last_error= GetLastError ();
+      return NULL;
+    }
+    std::string s (len, '\0');
+    WideCharToMultiByte (CP_UTF8, 0, argv[i], -1, &s[0], len, NULL, NULL);
+    if (len > 0) s.resize (len - 1); // 去掉结尾 NUL
+    utf8_args.push_back (std::move (s));
+  }
+  LocalFree (argv);
+  s7_pointer result= s7_nil (sc);
+  s7_int     loc   = s7_gc_protect (sc, result);
+  for (int i= (int) utf8_args.size () - 1; i >= 0; i--) {
+    s7_pointer value= s7_make_string (sc, utf8_args[i].c_str ());
+    s7_int     vloc = s7_gc_protect (sc, value);
+    result          = s7_cons (sc, value, result);
+    s7_gc_unprotect_at (sc, vloc);
+  }
+  s7_gc_unprotect_at (sc, loc);
+  return result;
+}
 #endif
 
 // 统一状态符号（对齐 psutil 语义）：running / sleeping / stopped / zombie / idle。
@@ -825,6 +1281,160 @@ f_boot_time (s7_scheme* sc, s7_pointer args) {
 #endif
 
   return s7_make_real (sc, boot_time);
+}
+
+// CPU 逻辑核数：tb_cpu_count() 跨平台；不可得返回 #f（对齐 psutil cpu_count() 返 None）。
+static s7_pointer
+f_cpu_count (s7_scheme* sc, s7_pointer args) {
+  tb_size_t count= tb_cpu_count ();
+  if (count == 0) return s7_make_boolean (sc, false);
+  return s7_make_integer (sc, (s7_int) count);
+}
+
+// 系统级 CPU 累计时间（秒）：返回 (total idle)，供 cpu-percent 两次采样差值计算。
+static s7_pointer
+f_system_cpu_times (s7_scheme* sc, s7_pointer args) {
+  double total= 0.0, idle= 0.0;
+#if defined(__linux__)
+  if (!linux_system_cpu_times (total, idle)) return system_error (sc, "cpu-times");
+#elif defined(__APPLE__)
+  if (!mac_system_cpu_times (total, idle)) return system_error (sc, "cpu-times");
+#elif defined(_WIN32)
+  if (!win_system_cpu_times (total, idle)) return system_error (sc, "cpu-times");
+#else
+  return system_error (sc, "cpu-times is unsupported on this platform");
+#endif
+  s7_pointer t     = s7_make_real (sc, total);
+  s7_pointer i     = s7_make_real (sc, idle);
+  s7_int     lt    = s7_gc_protect (sc, t);
+  s7_int     li    = s7_gc_protect (sc, i);
+  s7_pointer result= s7_list (sc, 2, t, i);
+  s7_gc_unprotect_at (sc, li);
+  s7_gc_unprotect_at (sc, lt);
+  return result;
+}
+
+// 系统物理内存：返回 (total available used free) 字节；percent 由 Scheme 侧算。
+static s7_pointer
+f_virtual_memory (s7_scheme* sc, s7_pointer args) {
+  uint64_t total= 0, available= 0, used= 0, free= 0;
+#if defined(__linux__)
+  if (!linux_virtual_memory (total, available, used, free)) return system_error (sc, "virtual-memory");
+#elif defined(__APPLE__)
+  if (!mac_virtual_memory (total, available, used, free)) return system_error (sc, "virtual-memory");
+#elif defined(_WIN32)
+  if (!win_virtual_memory (total, available, used, free)) return system_error (sc, "virtual-memory");
+#else
+  return system_error (sc, "virtual-memory is unsupported on this platform");
+#endif
+  s7_pointer v[4];
+  s7_int     l[4];
+  v[0]= s7_make_integer (sc, (s7_int) total);
+  v[1]= s7_make_integer (sc, (s7_int) available);
+  v[2]= s7_make_integer (sc, (s7_int) used);
+  v[3]= s7_make_integer (sc, (s7_int) free);
+  for (int k= 0; k < 4; k++)
+    l[k]= s7_gc_protect (sc, v[k]);
+  s7_pointer result= s7_list (sc, 4, v[0], v[1], v[2], v[3]);
+  for (int k= 3; k >= 0; k--)
+    s7_gc_unprotect_at (sc, l[k]);
+  return result;
+}
+
+// 系统交换分区：返回 (total used free sin sout) 字节；percent 由 Scheme 侧算。
+static s7_pointer
+f_swap_memory (s7_scheme* sc, s7_pointer args) {
+  uint64_t total= 0, used= 0, free= 0, sin= 0, sout= 0;
+#if defined(__linux__)
+  if (!linux_swap_memory (total, used, free, sin, sout)) return system_error (sc, "swap-memory");
+#elif defined(__APPLE__)
+  if (!mac_swap_memory (total, used, free, sin, sout)) return system_error (sc, "swap-memory");
+#elif defined(_WIN32)
+  if (!win_swap_memory (total, used, free, sin, sout)) return system_error (sc, "swap-memory");
+#else
+  return system_error (sc, "swap-memory is unsupported on this platform");
+#endif
+  s7_pointer v[5];
+  s7_int     l[5];
+  v[0]= s7_make_integer (sc, (s7_int) total);
+  v[1]= s7_make_integer (sc, (s7_int) used);
+  v[2]= s7_make_integer (sc, (s7_int) free);
+  v[3]= s7_make_integer (sc, (s7_int) sin);
+  v[4]= s7_make_integer (sc, (s7_int) sout);
+  for (int k= 0; k < 5; k++)
+    l[k]= s7_gc_protect (sc, v[k]);
+  s7_pointer result= s7_list (sc, 5, v[0], v[1], v[2], v[3], v[4]);
+  for (int k= 4; k >= 0; k--)
+    s7_gc_unprotect_at (sc, l[k]);
+  return result;
+}
+
+// 磁盘使用信息：返回 (total used free) 字节；percent 由 Scheme 侧算。
+// path 为路径字符串；非法类型报 type-error，不可访问报 os-error。
+static s7_pointer
+f_disk_usage (s7_scheme* sc, s7_pointer args) {
+  if (s7_is_null (sc, args)) {
+    return s7_error (sc, s7_make_symbol (sc, "type-error"),
+                     s7_list (sc, 1, s7_make_string (sc, "disk-usage: path must be a string")));
+  }
+  s7_pointer path_arg= s7_car (args);
+  if (!s7_is_string (path_arg)) {
+    char message[128];
+    snprintf (message, sizeof (message), "disk-usage: path must be a string");
+    return s7_error (sc, s7_make_symbol (sc, "type-error"), s7_list (sc, 2, s7_make_string (sc, message), path_arg));
+  }
+  const char* path = s7_string (path_arg);
+  uint64_t    total= 0, used= 0, free= 0;
+#if defined(__linux__) || defined(__APPLE__)
+  struct statvfs stat;
+  if (statvfs (path, &stat) != 0) {
+    return system_error (sc, "disk-usage");
+  }
+  total= (uint64_t) stat.f_blocks * (uint64_t) stat.f_frsize;
+  free = (uint64_t) stat.f_bavail * (uint64_t) stat.f_frsize;
+  used = total > free ? total - free : 0;
+#elif defined(_WIN32)
+  // 路径转宽字符。
+  int wlen= MultiByteToWideChar (CP_UTF8, 0, path, -1, NULL, 0);
+  if (wlen <= 0) return system_error (sc, "disk-usage");
+  std::vector<wchar_t> wpath (wlen);
+  MultiByteToWideChar (CP_UTF8, 0, path, -1, wpath.data (), wlen);
+  // 去末尾分隔符与文件名：GetDiskFreeSpaceExW 接受驱动器根或目录路径，
+  // 传入完整文件路径会失败，故截到最后一个分隔符取父目录。
+  while (wlen > 1 && (wpath[wlen - 2] == L'\\' || wpath[wlen - 2] == L'/')) {
+    wpath[wlen - 2]= L'\0';
+    wlen--;
+  }
+  int last_sep= -1;
+  for (int i= wlen - 2; i >= 0; i--) {
+    if (wpath[i] == L'\\' || wpath[i] == L'/') {
+      last_sep= i;
+      break;
+    }
+  }
+  if (last_sep > 0) wpath[last_sep]= L'\0';
+  else if (last_sep == 0) wpath[1]= L'\0';
+  ULARGE_INTEGER free_caller= {}, total_bytes= {}, free_bytes= {};
+  if (!GetDiskFreeSpaceExW (wpath.data (), &free_caller, &total_bytes, &free_bytes)) {
+    return system_error (sc, "disk-usage");
+  }
+  total= total_bytes.QuadPart;
+  free = free_caller.QuadPart;
+  used = total > free ? total - free : 0;
+#else
+  return system_error (sc, "disk-usage is unsupported on this platform");
+#endif
+  s7_pointer v[3];
+  s7_int     l[3];
+  v[0]= s7_make_integer (sc, (s7_int) total);
+  v[1]= s7_make_integer (sc, (s7_int) used);
+  v[2]= s7_make_integer (sc, (s7_int) free);
+  for (int k= 0; k < 3; k++)
+    l[k]= s7_gc_protect (sc, v[k]);
+  s7_pointer result= s7_list (sc, 3, v[0], v[1], v[2]);
+  for (int k= 2; k >= 0; k--)
+    s7_gc_unprotect_at (sc, l[k]);
+  return result;
 }
 
 static s7_pointer
@@ -1154,6 +1764,37 @@ f_process_children (s7_scheme* sc, s7_pointer args) {
 #endif
 }
 
+static s7_pointer
+f_process_cmdline (s7_scheme* sc, s7_pointer args) {
+  s7_int     pid= 0;
+  s7_pointer err= check_pid (sc, args, "process-cmdline", pid);
+  if (err) return err;
+#if defined(__linux__)
+  if (pid > std::numeric_limits<pid_t>::max ()) {
+    return error (sc, "process-not-found-error", "process-cmdline", pid);
+  }
+  s7_pointer result= linux_cmdline (sc, pid);
+  if (!result) return errno_error (sc, "process-cmdline", pid, errno);
+  return result;
+#elif defined(__APPLE__)
+  // 先探测进程存在性/权限；EINVAL（无权限或不存在）按存在性区分二者。
+  if (!mac_pid_exists (pid)) {
+    if (errno == EPERM || errno == EACCES) return error (sc, "permission-denied-error", "process-cmdline", pid);
+    return error (sc, "process-not-found-error", "process-cmdline", pid);
+  }
+  s7_pointer result= mac_cmdline (sc, pid);
+  if (!result) return errno_error (sc, "process-cmdline", pid, errno);
+  return result;
+#elif defined(_WIN32)
+  unsigned long last_error= ERROR_SUCCESS;
+  s7_pointer    result    = win_cmdline (sc, pid, last_error);
+  if (!result) return windows_error (sc, "process-cmdline", pid, last_error);
+  return result;
+#else
+  return error (sc, "os-error", "process-cmdline is unsupported on this platform", pid);
+#endif
+}
+
 } // namespace psutil
 
 void
@@ -1181,6 +1822,18 @@ glue_liii_psutil (s7_scheme* sc) {
                        psutil::f_process_num_threads, 0, 1);
   psutil::define_glue (sc, "g_process-children", "(g_process-children [pid]) => list of child pids",
                        psutil::f_process_children, 0, 1);
+  psutil::define_glue (sc, "g_process-cmdline", "(g_process-cmdline [pid]) => list of command-line argument strings",
+                       psutil::f_process_cmdline, 0, 1);
+  psutil::define_glue (sc, "g_cpu-count", "(g_cpu-count) => logical cpu count as integer, or #f if unavailable",
+                       psutil::f_cpu_count, 0, 0);
+  psutil::define_glue (sc, "g_system-cpu-times", "(g_system-cpu-times) => (total idle) seconds, system-wide cumulative",
+                       psutil::f_system_cpu_times, 0, 0);
+  psutil::define_glue (sc, "g_virtual-memory", "(g_virtual-memory) => (total available used free) bytes",
+                       psutil::f_virtual_memory, 0, 0);
+  psutil::define_glue (sc, "g_swap-memory", "(g_swap-memory) => (total used free sin sout) bytes",
+                       psutil::f_swap_memory, 0, 0);
+  psutil::define_glue (sc, "g_disk-usage", "(g_disk-usage path) => (total used free) bytes", psutil::f_disk_usage, 1,
+                       0);
 }
 
 } // namespace goldfish
