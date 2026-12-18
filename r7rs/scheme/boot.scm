@@ -79,6 +79,15 @@
     (error 'value-error "codepoint->utf8: codepoint out of Unicode range" codepoint)
   ) ;when
 
+  ;; 代理区码点 U+D800..U+DFFF 不是合法的 Unicode 标量值，UTF-8 不应为其
+  ;; 编码（utf8->codepoint-at 也会拒绝由此产生的序列）。
+  (when (and (>= codepoint 55296) (<= codepoint 57343))
+    (error 'value-error
+      "codepoint->utf8: surrogate code points are not Unicode scalar values"
+      codepoint
+    ) ;error
+  ) ;when
+
   (cond ((<= codepoint 127) (byte-vector codepoint))
 
         ((<= codepoint 2047)
