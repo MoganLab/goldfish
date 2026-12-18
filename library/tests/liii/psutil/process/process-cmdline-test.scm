@@ -34,6 +34,7 @@
 (import (liii check)
   (liii os)
   (liii string)
+  (liii time)
   (liii psutil)
   (liii subprocess)
   (srfi srfi-1)
@@ -76,10 +77,24 @@
        ) ;child
        (cpid (process-pid child))
       ) ;
-  (let ((args (process-cmdline cpid)))
-    (check-true (valid-cmdline? args))
-    ;; 命令行中至少应包含 marker 字样
-    (check-true (any (lambda (s) (string-contains s marker)) args))
+  ;; 子进程 spawn 后 exec 存在竞争窗口：Linux 上 /proc/<pid>/cmdline 在
+  ;; exec 完成前可能仍反映父进程，故有界轮询等待 marker 出现。
+  (let loop
+    ((retries 50))
+    (let ((args (process-cmdline cpid)))
+      (cond
+       ((and (valid-cmdline? args) (any (lambda (s) (string-contains s marker)) args))
+        (check-true (valid-cmdline? args))
+        (check-true #t)
+       ) ;
+       ((> retries 0) (sleep 0.05) (loop (- retries 1)))
+       (else
+         ;; 超时仍未观测到 marker，断言失败以暴露问题
+         (check-true (any (lambda (s) (string-contains s marker)) (process-cmdline cpid))
+         ) ;check-true
+       ) ;else
+      ) ;cond
+    ) ;let
   ) ;let
   (process-kill child)
   (process-wait child 5000)
