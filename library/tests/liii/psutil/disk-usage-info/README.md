@@ -18,10 +18,12 @@ gf doc liii/psutil/disk-usage-info "disk-usage-info"
 ## 函数分类索引
 
 ### 一、构造与谓词
+
 - `disk-usage-info` - 创建磁盘使用信息记录（percent 默认 #f）
 - `disk-usage-info?` - 判断对象是否为 disk-usage-info 记录
 
 ### 二、字段访问器
+
 - `disk-usage-info-total` - 读取磁盘总字节数
 - `disk-usage-info-used` - 读取已用磁盘字节数
 - `disk-usage-info-free` - 读取空闲磁盘字节数

@@ -28,18 +28,25 @@
 
 (let ((s (swap-memory)))
   (check-true (swap-memory-info? s))
-  (check-true (and (integer? (swap-memory-info-total s)) (exact? (swap-memory-info-total s))))
-  (check-true (and (integer? (swap-memory-info-used s)) (exact? (swap-memory-info-used s))))
-  (check-true (and (integer? (swap-memory-info-free s)) (exact? (swap-memory-info-free s))))
-  (check-true (and (integer? (swap-memory-info-sin s)) (exact? (swap-memory-info-sin s))))
-  (check-true (and (integer? (swap-memory-info-sout s)) (exact? (swap-memory-info-sout s))))
+  (check-true (and (integer? (swap-memory-info-total s)) (exact? (swap-memory-info-total s)))
+  ) ;check-true
+  (check-true (and (integer? (swap-memory-info-used s)) (exact? (swap-memory-info-used s)))
+  ) ;check-true
+  (check-true (and (integer? (swap-memory-info-free s)) (exact? (swap-memory-info-free s)))
+  ) ;check-true
+  (check-true (and (integer? (swap-memory-info-sin s)) (exact? (swap-memory-info-sin s)))
+  ) ;check-true
+  (check-true (and (integer? (swap-memory-info-sout s)) (exact? (swap-memory-info-sout s)))
+  ) ;check-true
   (check-true (real? (swap-memory-info-percent s)))
   (check-true (inexact? (swap-memory-info-percent s)))
   ;; used + free <= total；total 可能为 0（无交换分区）
   (check-true (<= (swap-memory-info-used s) (swap-memory-info-total s)))
   (check-true (<= (swap-memory-info-free s) (swap-memory-info-total s)))
   (check-true (and (>= (swap-memory-info-percent s) 0.0)
-                   (<= (swap-memory-info-percent s) 100.0)))
+                (<= (swap-memory-info-percent s) 100.0)
+              ) ;and
+  ) ;check-true
   ;; sin/sout 为非负整数
   (check-true (>= (swap-memory-info-sin s) 0))
   (check-true (>= (swap-memory-info-sout s) 0))

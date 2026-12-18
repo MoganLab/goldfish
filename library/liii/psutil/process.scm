@@ -23,7 +23,7 @@
   (export pid-exists? process-name process-exe process-ppid process-create-time
     process-status
   ) ;export
-  (export process-cmdline) ;export
+  (export process-cmdline)
   ;; process-info 聚合记录（与查询函数同居本库）
   (export process-info? process-info-pid process-info-name process-info-exe
     process-info-ppid process-info-create-time process-info-status

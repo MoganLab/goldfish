@@ -15,9 +15,9 @@
 ;;
 
 (define-library (liii psutil swap-memory-info)
-  (export swap-memory-info swap-memory-info?
-    swap-memory-info-total swap-memory-info-used swap-memory-info-free
-    swap-memory-info-percent swap-memory-info-sin swap-memory-info-sout
+  (export swap-memory-info swap-memory-info? swap-memory-info-total
+    swap-memory-info-used swap-memory-info-free swap-memory-info-percent
+    swap-memory-info-sin swap-memory-info-sout
   ) ;export
   (import (scheme base) (liii base))
   (begin

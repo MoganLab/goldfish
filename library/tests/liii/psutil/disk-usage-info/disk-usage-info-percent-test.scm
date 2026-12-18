@@ -20,14 +20,13 @@
 ;; type-error
 ;; info 不是 disk-usage-info 记录时抛出。
 
-(import (liii check)
-  (liii psutil)
-  (scheme process-context)
-) ;import
+(import (liii check) (liii psutil) (scheme process-context))
 
 (check-set-mode! 'report-failed)
 
-(let* ((info (disk-usage (car (command-line)))) (percent (disk-usage-info-percent info)))
+(let* ((info (disk-usage (car (command-line))))
+       (percent (disk-usage-info-percent info))
+      ) ;
   (check-true (real? percent))
   (check-true (inexact? percent))
   (check-true (>= percent 0.0))

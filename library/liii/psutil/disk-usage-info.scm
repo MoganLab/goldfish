@@ -15,9 +15,8 @@
 ;;
 
 (define-library (liii psutil disk-usage-info)
-  (export disk-usage-info disk-usage-info?
-    disk-usage-info-total disk-usage-info-used
-    disk-usage-info-free disk-usage-info-percent
+  (export disk-usage-info disk-usage-info? disk-usage-info-total
+    disk-usage-info-used disk-usage-info-free disk-usage-info-percent
   ) ;export
   (import (scheme base) (liii base))
   (begin

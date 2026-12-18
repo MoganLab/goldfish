@@ -25,15 +25,12 @@
 ;; os-error
 ;; 路径不存在或无法访问时抛出。
 
-(import (liii check)
-  (liii os)
-  (liii psutil)
-  (scheme process-context)
-) ;import
+(import (liii check) (liii os) (liii psutil) (scheme process-context))
 
 (check-set-mode! 'report-failed)
 
 ;; 取当前可执行文件路径（跨平台），用它所在磁盘作为测试目标
+
 (define (this-path)
   (car (command-line))
 ) ;define
@@ -71,7 +68,6 @@
 (check-catch 'type-error (disk-usage '()))
 
 ;; 不存在的根路径报 os-error（POSIX 根下不存在的绝对路径；Windows 不存在的盘符根）
-(check-catch 'os-error
-  (disk-usage "/no/such/absolute/path-99999/"))
+(check-catch 'os-error (disk-usage "/no/such/absolute/path-99999/"))
 
 (check-report)

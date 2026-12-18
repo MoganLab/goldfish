@@ -20,10 +20,7 @@
 ;; type-error
 ;; info 不是 disk-usage-info 记录时抛出。
 
-(import (liii check)
-  (liii psutil)
-  (scheme process-context)
-) ;import
+(import (liii check) (liii psutil) (scheme process-context))
 
 (check-set-mode! 'report-failed)
 

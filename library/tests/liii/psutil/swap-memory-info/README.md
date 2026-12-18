@@ -18,10 +18,12 @@ gf doc liii/psutil/swap-memory-info "swap-memory-info"
 ## 函数分类索引
 
 ### 一、构造与谓词
+
 - `swap-memory-info` - 创建交换分区信息记录（percent/sin/sout 默认 #f）
 - `swap-memory-info?` - 判断对象是否为 swap-memory-info 记录
 
 ### 二、字段访问器
+
 - `swap-memory-info-total` - 读取交换分区总字节数
 - `swap-memory-info-used` - 读取已用交换分区字节数
 - `swap-memory-info-free` - 读取空闲交换分区字节数

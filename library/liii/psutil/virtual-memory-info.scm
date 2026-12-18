@@ -15,10 +15,9 @@
 ;;
 
 (define-library (liii psutil virtual-memory-info)
-  (export virtual-memory-info virtual-memory-info?
-    virtual-memory-info-total virtual-memory-info-available
-    virtual-memory-info-used virtual-memory-info-free
-    virtual-memory-info-percent
+  (export virtual-memory-info virtual-memory-info? virtual-memory-info-total
+    virtual-memory-info-available virtual-memory-info-used
+    virtual-memory-info-free virtual-memory-info-percent
   ) ;export
   (import (scheme base) (liii base))
   (begin

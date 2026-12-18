@@ -18,10 +18,12 @@ gf doc liii/psutil/virtual-memory-info "virtual-memory-info"
 ## 函数分类索引
 
 ### 一、构造与谓词
+
 - `virtual-memory-info` - 创建物理内存信息记录（percent 默认 #f）
 - `virtual-memory-info?` - 判断对象是否为 virtual-memory-info 记录
 
 ### 二、字段访问器
+
 - `virtual-memory-info-total` - 读取物理内存总字节数
 - `virtual-memory-info-available` - 读取可用物理内存字节数
 - `virtual-memory-info-used` - 读取已用物理内存字节数

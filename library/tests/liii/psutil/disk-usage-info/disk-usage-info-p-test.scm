@@ -20,14 +20,13 @@
 ;; disk-usage-info 记录由 disk-usage 创建，
 ;; 其字段通过 disk-usage-info-total、disk-usage-info-used 等访问器读取。
 
-(import (liii check)
-  (liii psutil)
-  (scheme process-context)
-) ;import
+(import (liii check) (liii psutil) (scheme process-context))
 
 (check-set-mode! 'report-failed)
 
-(check-true (disk-usage-info? (disk-usage (car (command-line)))))
+(check-true
+  (disk-usage-info? (disk-usage (car (command-line))))
+) ;check-true
 (check-false (disk-usage-info? '()))
 (check-false (disk-usage-info? #f))
 (check-false (disk-usage-info? 42))

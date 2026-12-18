@@ -49,7 +49,8 @@
     (let loop
       ((rest args))
       (or (null? rest)
-        (and (string? (car rest)) (> (string-length (car rest)) 0) (loop (cdr rest))))
+        (and (string? (car rest)) (> (string-length (car rest)) 0) (loop (cdr rest)))
+      ) ;or
     ) ;let
   ) ;and
 ) ;define
@@ -67,18 +68,18 @@
 ;; spawn 一个带参数的子进程，验证其命令行能被观测到
 (let* ((gf (car (command-line)))
        (marker "cmdline-marker-12345")
-       (child (process-spawn (list gf "eval" (string-append "(import (liii time)) (display \"" marker "\") (sleep 30)"))))
+       (child (process-spawn (list gf
+                               "eval"
+                               (string-append "(import (liii time)) (display \"" marker "\") (sleep 30)")
+                             ) ;list
+              ) ;process-spawn
+       ) ;child
        (cpid (process-pid child))
       ) ;
   (let ((args (process-cmdline cpid)))
     (check-true (valid-cmdline? args))
     ;; 命令行中至少应包含 marker 字样
-    (check-true
-      (any
-        (lambda (s) (string-contains s marker))
-        args
-      ) ;any
-    ) ;check-true
+    (check-true (any (lambda (s) (string-contains s marker)) args))
   ) ;let
   (process-kill child)
   (process-wait child 5000)

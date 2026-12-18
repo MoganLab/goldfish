@@ -39,14 +39,14 @@
     process-info-cpu-times process-info-memory-info process-info-num-threads
   ) ;export
   ;; virtual-memory-info 记录
-  (export virtual-memory-info virtual-memory-info?
-    virtual-memory-info-total virtual-memory-info-available
-    virtual-memory-info-used virtual-memory-info-free virtual-memory-info-percent
+  (export virtual-memory-info virtual-memory-info? virtual-memory-info-total
+    virtual-memory-info-available virtual-memory-info-used
+    virtual-memory-info-free virtual-memory-info-percent
   ) ;export
   ;; swap-memory-info 记录
-  (export swap-memory-info swap-memory-info?
-    swap-memory-info-total swap-memory-info-used swap-memory-info-free
-    swap-memory-info-percent swap-memory-info-sin swap-memory-info-sout
+  (export swap-memory-info swap-memory-info? swap-memory-info-total
+    swap-memory-info-used swap-memory-info-free swap-memory-info-percent
+    swap-memory-info-sin swap-memory-info-sout
   ) ;export
   ;; disk-usage-info 记录
   (export disk-usage-info disk-usage-info? disk-usage-info-total

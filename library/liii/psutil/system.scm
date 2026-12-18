@@ -17,7 +17,7 @@
 (define-library (liii psutil system)
   ;; 系统信息
   (export boot-time cpu-count cpu-percent virtual-memory swap-memory)
-  (export disk-usage) ;export
+  (export disk-usage)
   (import (scheme base)
     (scheme cxr)
     (liii base)
@@ -61,9 +61,7 @@
               (set! %last-system-cpu-sample (cons total idle))
               (if (not prev)
                 0.0
-                (let ((total-delta (- total (car prev)))
-                       (idle-delta (- idle (cdr prev)))
-                      ) ;
+                (let ((total-delta (- total (car prev))) (idle-delta (- idle (cdr prev))))
                   (if (<= total-delta 0)
                     0.0
                     (let ((busy-delta (- total-delta idle-delta)))
@@ -83,10 +81,10 @@
     (define (virtual-memory)
       (let ((info (g_virtual-memory)))
         (let ((total (car info))
-               (available (cadr info))
-               (used (caddr info))
-               (free (cadddr info))
-              ) ;
+              (available (cadr info))
+              (used (caddr info))
+              (free (cadddr info))
+             ) ;
           (let ((percent (if (> total 0) (* 100.0 (/ (- total available) total)) 0.0)))
             (virtual-memory-info total available used free percent)
           ) ;let
@@ -99,11 +97,11 @@
     (define (swap-memory)
       (let ((info (g_swap-memory)))
         (let ((total (car info))
-               (used (cadr info))
-               (free (caddr info))
-               (sin (list-ref info 3))
-               (sout (list-ref info 4))
-              ) ;
+              (used (cadr info))
+              (free (caddr info))
+              (sin (list-ref info 3))
+              (sout (list-ref info 4))
+             ) ;
           (let ((percent (if (> total 0) (* 100.0 (/ used total)) 0.0)))
             (swap-memory-info total used free percent sin sout)
           ) ;let
@@ -119,10 +117,7 @@
         (type-error "disk-usage: path must be a string" path)
       ) ;unless
       (let ((info (g_disk-usage path)))
-        (let ((total (car info))
-               (used (cadr info))
-               (free (caddr info))
-              ) ;
+        (let ((total (car info)) (used (cadr info)) (free (caddr info)))
           (let ((percent (if (> total 0) (* 100.0 (/ used total)) 0.0)))
             (disk-usage-info total used free percent)
           ) ;let

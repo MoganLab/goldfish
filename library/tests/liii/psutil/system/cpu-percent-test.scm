@@ -53,7 +53,7 @@
         (loop (+ i 1) (and ok (<= 0.0 p 100.0)))
       ) ;let
     ) ;if
-  ) ;loop
+  ) ;let
 ) ;check-true
 
 ;; 非法 interval 报 type-error
