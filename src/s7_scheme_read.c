@@ -331,6 +331,13 @@ static s7_pointer file_read_name_or_sharp(s7_scheme *sc, s7_pointer port, bool a
 {
   int32_t c;
   s7_int i = 1;  /* sc->strbuf[0] has the first char of the string we're reading */
+  /* R7RS datum comment #;<datum>: ';' is a one-char dispatch (see string_read_sharp). */
+  if (sc->strbuf[0] == ';')
+    {
+      if (atom_case)
+	return(make_atom(sc, sc->strbuf, BASE_10, SYMBOL_OK, WITH_OVERFLOW_ERROR));
+      return(s7i_make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, port, true));
+    }
   do {
     c = fgetc(port_file(port)); /* might return EOF */
     if (c == '\n')
@@ -410,6 +417,15 @@ s7_pointer string_read_sharp(s7_scheme *sc, s7_pointer port)
    *   since a *#readers* function might want to get further input, we can't mess with the input even when it is otherwise safe
    */
   char *str = (char *)(port_data(port) + port_position(port));
+  /* R7RS datum comment #;<datum>: ';' is a one-char dispatch, never the start of a
+   *   sharp-name.  Stop here so the following datum (even an atom like #;a) is left
+   *   in the port for the *#readers* handler (or native #; support) to read.
+   */
+  if (sc->strbuf[0] == ';')
+    {
+      sc->strbuf[1] = '\0';
+      return(s7i_make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, port, true));
+    }
   if (char_ok_in_a_name[(uint8_t)*str])
     {
       s7_int k;

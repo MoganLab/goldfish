@@ -73046,7 +73046,17 @@ static s7_pointer read_expression(s7_scheme *sc)
 	  return(sc->value);
 
 	case token_sharp_const:
-	  return(port_read_sharp(current_input_port(sc))(sc, current_input_port(sc)));
+	  {
+	    s7_pointer sharp_value = port_read_sharp(current_input_port(sc))(sc, current_input_port(sc));
+	    if (sharp_value == sc->no_value)
+	      {
+		/* datum comment #;<datum>: the skipped datum was consumed by the
+		 *   sharp reader; read the next expression in its place. */
+		sc->tok = token(sc);
+		continue;
+	      }
+	    return(sharp_value);
+	  }
 
 	case token_dot:                                        /* (catch #t (lambda () (+ 1 . . )) (lambda args 'hiho)) */
 	  back_up_stack(sc);

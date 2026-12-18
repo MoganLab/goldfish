@@ -7,6 +7,13 @@
 ;; 注意：--mode=s7 不加载本文件，保持纯 s7 默认行为（#_quote）。
 (set! (*s7* 'symbol-quote?) #t)
 
+;; R7RS datum comment #;<datum>：注册 #; reader，读取并丢弃一个 datum。
+;; 配合 s7_scheme_read.c 中 string_read_sharp / file_read_name_or_sharp 对 ';' 的
+;; 单字符分隔，reader 收到的 name 恒为 ";"，其后 datum 留在端口由 (read) 消费。
+;; 返回 (values) 表示该 sharp 常量无值，read_sharp_const 据此继续读下一个 token。
+;; 注意：--mode=s7 不加载本文件，纯 s7 下 #; 不可用（与原行为一致）。
+(set! *#readers* (cons (cons #\; (lambda (s) (read) (values))) *#readers*))
+
 ;; [1147] 堆增长策略调优：
 ;; 1. gc-resize-heap-fraction 默认 0.8，即堆占用超过 20% 就翻倍，且堆只增
 ;;    不减；大量库 import 的瞬时峰值会把堆推到数倍于活跃集的大小，RSS 虚
