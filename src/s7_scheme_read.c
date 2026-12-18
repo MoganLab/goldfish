@@ -818,6 +818,7 @@ s7_pointer g_read_string(s7_scheme *sc, s7_pointer args)
   if (is_file_port(port))
     {
       const s7_int len = (s7_int)fread((void *)str_chars, 1, nchars, port_file(port));
+      if (len <= 0) return(eof_object); /* EOF before any bytes: match string/generic-port branches (the explicit nchars==0 case is handled above) */
       str_chars[len] = '\0';
       s7i_set_string_length(str, len);
 #if READ_STRING_LINE_NUMBERS
