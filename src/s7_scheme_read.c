@@ -55,6 +55,15 @@
 #ifndef port_input_function
   #define port_input_function(p)          port_port(p)->input_function
 #endif
+#ifndef port_utf8_buf
+  #define port_utf8_buf(p)              port_port(p)->utf8_buf
+#endif
+#ifndef port_buf_pos
+  #define port_buf_pos(p)               port_port(p)->buf_pos
+#endif
+#ifndef port_buf_len
+  #define port_buf_len(p)               port_port(p)->buf_len
+#endif
 #ifndef port_is_closed
   #define port_is_closed(p)               port_port(p)->is_closed
 #endif
@@ -140,6 +149,17 @@ int32_t file_read_char(s7_scheme *sc, s7_pointer port)
 
 int32_t function_read_char(s7_scheme *sc, s7_pointer port)
 {
+  /* read_character is byte-oriented: it must return EOF or a value in
+     0..255 so that callers can index chars[]. A function port's input
+     function may return any Unicode character (including astral ones
+     such as #\x1F600), so we UTF-8-encode such characters here and
+     hand their bytes back across successive calls via a small per-port
+     buffer. BMP characters (> 127) are also UTF-8-encoded so that the
+     bytes match what a real UTF-8 input stream would deliver; the R7RS
+     text-port contract is that read-char returns one byte character. */
+  if (port_buf_pos(port) < port_buf_len(port))
+    return((int32_t)port_utf8_buf(port)[port_buf_pos(port)++]);
+
   const s7_pointer result = (*(port_input_function(port)))(sc, S7_READ_CHAR, port);
   if (is_eof(result)) return(EOF);
   if (!is_character(result))          /* port_input_function might return some non-character */
@@ -151,7 +171,36 @@ int32_t function_read_char(s7_scheme *sc, s7_pointer port)
 	}
       s7i_error_nr(sc, sc->wrong_type_arg_symbol, s7i_set_elist_2(sc, s7i_wrap_string(sc, "input-function-port read-char returned: ~S", 42), result));
     }
-  return((int32_t)character(result));    /* kinda nutty -- we return chars[this] in g_read_char! */
+  uint32_t c = character(result);
+  if (c < 256) return((int32_t)c);    /* byte character: fast path */
+
+  /* astral / multi-byte: UTF-8-encode into the per-port buffer */
+  uint8_t *b = port_utf8_buf(port);
+  uint8_t n;
+  if (c <= 0x7FF)
+    {
+      b[0] = (uint8_t)(0xC0 | (c >> 6));
+      b[1] = (uint8_t)(0x80 | (c & 0x3F));
+      n = 2;
+    }
+  else if (c <= 0xFFFF)
+    {
+      b[0] = (uint8_t)(0xE0 | (c >> 12));
+      b[1] = (uint8_t)(0x80 | ((c >> 6) & 0x3F));
+      b[2] = (uint8_t)(0x80 | (c & 0x3F));
+      n = 3;
+    }
+  else
+    {
+      b[0] = (uint8_t)(0xF0 | (c >> 18));
+      b[1] = (uint8_t)(0x80 | ((c >> 12) & 0x3F));
+      b[2] = (uint8_t)(0x80 | ((c >> 6) & 0x3F));
+      b[3] = (uint8_t)(0x80 | (c & 0x3F));
+      n = 4;
+    }
+  port_buf_len(port) = n;
+  port_buf_pos(port) = 1;            /* return the first byte now */
+  return((int32_t)b[0]);
 }
 
 int32_t string_read_char(s7_scheme *sc, s7_pointer port)

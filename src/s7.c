@@ -632,6 +632,14 @@ typedef struct {
   const port_functions_t *pf;
   s7_pointer (*input_function)(s7_scheme *sc, s7_read_t read_choice, s7_pointer port);
   void (*output_function)(s7_scheme *sc, uint8_t c, s7_pointer port);
+  /* UTF-8 byte buffer for function ports whose input function returns
+     arbitrary Unicode scalar values (e.g. #\x1F600). read_character is
+     byte-oriented (int32_t, EOF or 0..255), so an astral character is
+     UTF-8-encoded here and its bytes returned across successive calls.
+     buf_len is the number of pending bytes; buf_pos is the next byte to
+     return (0 <= buf_pos <= buf_len <= 4). */
+  uint8_t utf8_buf[4];
+  uint8_t buf_pos, buf_len;
 } port_t;
 
 typedef enum {o_d_v, o_d_vd, o_d_vdd, o_d_vid, o_d_id, o_d_7pi, o_d_7pii, o_d_7piid,
@@ -3568,6 +3576,9 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define port_input_function(p)         port_port(p)->input_function
 #define port_string_or_function(p)     port_port(p)->orig_str
 #define port_set_string_or_function(p, S) port_port(p)->orig_str = S
+#define port_utf8_buf(p)              port_port(p)->utf8_buf
+#define port_buf_pos(p)               port_port(p)->buf_pos
+#define port_buf_len(p)               port_port(p)->buf_len
 
 #define current_input_port(Sc)         T_Pri(Sc->input_port)
 #define set_current_input_port(Sc, P)  Sc->input_port = T_Pri(P)
@@ -18848,6 +18859,8 @@ static void function_port_set_defaults(s7_pointer port)
   port_file_number(port) = 0;
   port_line_number(port) = 0;
   port_file(port) = NULL;
+  port_buf_pos(port) = 0;
+  port_buf_len(port) = 0;
 }
 
 s7_pointer s7_open_input_function(s7_scheme *sc, s7_pointer (*function)(s7_scheme *sc, s7_read_t read_choice, s7_pointer port))
