@@ -12,7 +12,23 @@
 ;; 单字符分隔，reader 收到的 name 恒为 ";"，其后 datum 留在端口由 (read) 消费。
 ;; 返回 (values) 表示该 sharp 常量无值，read_sharp_const 据此继续读下一个 token。
 ;; 注意：--mode=s7 不加载本文件，纯 s7 下 #; 不可用（与原行为一致）。
-(set! *#readers* (cons (cons #\; (lambda (s) (read) (values))) *#readers*))
+;; R7RS 7.1.1：被跳过的 datum 必须是完整的合法 datum，其后无 datum（端口
+;; 耗尽返回 #<eof>）时为 read-error。
+(set! *#readers*
+  (cons
+    (cons #\;
+      (lambda (s)
+        (let ((skipped (read)))
+          (when (eof-object? skipped)
+            (error 'read-error "#; datum comment: missing datum")
+          ) ;when
+          (values)
+        ) ;let
+      ) ;lambda
+    ) ;cons
+    *#readers*
+  ) ;cons
+) ;set!
 
 ;; [1147] 堆增长策略调优：
 ;; 1. gc-resize-heap-fraction 默认 0.8，即堆占用超过 20% 就翻倍，且堆只增

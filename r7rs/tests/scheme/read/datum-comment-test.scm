@@ -76,8 +76,11 @@
 (check-catch 'read-error (read (open-input-string "(#;x #;y . z)")))
 
 ;; --- 末尾无 datum 可吃 ---
-;; Chez 视为 read-error；Goldfish 的 #; reader 在端口耗尽时 (read) 返回 #<eof>，
-;; 故 #; 整体返回 #<eof>（与 R7RS 的 read-error 语义存在偏差，记录在此以固化现状）。
-(check-true (eof-object? (read (open-input-string "#;"))))
+;; R7RS 7.1.1 / Chez：#; 后无完整 datum（端口耗尽）时为 read-error。
+;; 之前 Goldfish 的 #; reader 丢弃 (read) 结果不检查 EOF，静默返回 #<eof>，
+;; 现已修正为 read-error。
+(check-catch 'read-error (read (open-input-string "#;")))
+;; 嵌套 #; 之后 EOF 同样为 read-error：#;#;a 后无 datum 可吃
+(check-catch 'read-error (read (open-input-string "#;#;a")))
 
 (check-report)
