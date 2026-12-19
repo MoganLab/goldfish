@@ -180,7 +180,7 @@
                 target-path
                 (begin
                   (when (file-exists? target-path)
-                    (remove target-path)
+                    (os-remove target-path)
                   ) ;when
                   #f
                 ) ;begin
@@ -224,7 +224,7 @@
             target-path
             (begin
               (when (file-exists? target-path)
-                (remove target-path)
+                (os-remove target-path)
               ) ;when
               #f
             ) ;begin
@@ -247,7 +247,7 @@
             target-path
             (begin
               (when (file-exists? target-path)
-                (remove target-path)
+                (os-remove target-path)
               ) ;when
               #f
             ) ;begin
@@ -281,7 +281,7 @@
           target-path
           (begin
             (when (file-exists? target-path)
-              (remove target-path)
+              (os-remove target-path)
             ) ;when
             #f
           ) ;begin

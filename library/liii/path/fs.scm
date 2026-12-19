@@ -163,7 +163,7 @@
 
     (define* (path-unlink p (missing-ok #f))
       (let ((s (path->string p)))
-        (cond ((file-exists? s) (remove s))
+        (cond ((file-exists? s) (os-remove s))
               (missing-ok #t)
               (else (error 'file-not-found-error (string-append "File not found: " s)))
         ) ;cond

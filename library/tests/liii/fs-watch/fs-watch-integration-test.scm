@@ -158,7 +158,7 @@
     ) ;let
     (set! %event-log '())
     ;; deleted：删除文件
-    (remove (string-append %test-dir (string (os-sep)) "probe-a.txt"))
+    (os-remove (string-append %test-dir (string (os-sep)) "probe-a.txt"))
     (let ((res
             (%poll-until
               (lambda (events)

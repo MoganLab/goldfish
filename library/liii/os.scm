@@ -1,6 +1,6 @@
 (define-library (liii os)
   (export os-arch os-type os-windows? os-linux? os-macos? os-temp-dir os-sep
-    pathsep os-call mkdir chdir rmdir remove rename getenv putenv unsetenv
+    pathsep os-call mkdir chdir rmdir os-remove rename getenv putenv unsetenv
     getcwd listdir access getlogin getpid isdir os-tty? console-kbhit?
     console-getch console-raw-mode! console-raw-mode-state os-terminal-size
     urandom
@@ -111,8 +111,8 @@
       (%check-dir-andthen path g_rmdir)
     ) ;define
 
-    (define (remove path)
-      (cond ((not (string? path)) (type-error "(remove path): path must be string"))
+    (define (os-remove path)
+      (cond ((not (string? path)) (type-error "(os-remove path): path must be string"))
             ((not (file-exists? path))
              (file-not-found-error (string-append "File not found: " path))
             ) ;

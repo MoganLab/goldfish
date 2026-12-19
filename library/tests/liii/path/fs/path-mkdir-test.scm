@@ -37,7 +37,7 @@
       (for-each
         (lambda (e)
           (let ((full (path-join d e)))
-            (if (path-dir? full) (rmdir-rec full) (remove (path->string full)))
+            (if (path-dir? full) (rmdir-rec full) (os-remove (path->string full)))
           ) ;let
         ) ;lambda
         (vector->list (path-list d))
