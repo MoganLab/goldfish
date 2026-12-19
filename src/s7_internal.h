@@ -650,6 +650,9 @@ typedef struct {
   const port_functions_t *pf;
   s7_pointer (*input_function)(s7_scheme *sc, s7_read_t read_choice, s7_pointer port);
   void (*output_function)(s7_scheme *sc, uint8_t c, s7_pointer port);
+  /* UTF-8 byte buffer for function ports returning astral characters. */
+  uint8_t utf8_buf[4];
+  uint8_t buf_pos, buf_len;
 } port_t;
 
 typedef enum {o_d_v, o_d_vd, o_d_vdd, o_d_vid, o_d_id, o_d_7pi, o_d_7pii, o_d_7piid,

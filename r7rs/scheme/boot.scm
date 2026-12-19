@@ -7,6 +7,29 @@
 ;; 注意：--mode=s7 不加载本文件，保持纯 s7 默认行为（#_quote）。
 (set! (*s7* 'symbol-quote?) #t)
 
+;; R7RS datum comment #;<datum>：注册 #; reader，读取并丢弃一个 datum。
+;; 配合 s7_scheme_read.c 中 string_read_sharp / file_read_name_or_sharp 对 ';' 的
+;; 单字符分隔，reader 收到的 name 恒为 ";"，其后 datum 留在端口由 (read) 消费。
+;; 返回 (values) 表示该 sharp 常量无值，read_sharp_const 据此继续读下一个 token。
+;; 注意：--mode=s7 不加载本文件，纯 s7 下 #; 不可用（与原行为一致）。
+;; R7RS 7.1.1：被跳过的 datum 必须是完整的合法 datum，其后无 datum（端口
+;; 耗尽返回 #<eof>）时为 read-error。
+(set! *#readers*
+  (cons
+    (cons #\;
+      (lambda (s)
+        (let ((skipped (read)))
+          (when (eof-object? skipped)
+            (error 'read-error "#; datum comment: missing datum")
+          ) ;when
+          (values)
+        ) ;let
+      ) ;lambda
+    ) ;cons
+    *#readers*
+  ) ;cons
+) ;set!
+
 ;; [1147] 堆增长策略调优：
 ;; 1. gc-resize-heap-fraction 默认 0.8，即堆占用超过 20% 就翻倍，且堆只增
 ;;    不减；大量库 import 的瞬时峰值会把堆推到数倍于活跃集的大小，RSS 虚
@@ -70,6 +93,15 @@
 
   (when (or (< codepoint 0) (> codepoint 1114111))
     (error 'value-error "codepoint->utf8: codepoint out of Unicode range" codepoint)
+  ) ;when
+
+  ;; 代理区码点 U+D800..U+DFFF 不是合法的 Unicode 标量值，UTF-8 不应为其
+  ;; 编码（utf8->codepoint-at 也会拒绝由此产生的序列）。
+  (when (and (>= codepoint 55296) (<= codepoint 57343))
+    (error 'value-error
+      "codepoint->utf8: surrogate code points are not Unicode scalar values"
+      codepoint
+    ) ;error
   ) ;when
 
   (cond ((<= codepoint 127) (byte-vector codepoint))

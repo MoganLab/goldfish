@@ -53,4 +53,49 @@
   (check-catch 'type-error (read-char p))
 ) ;let
 
+;; function-port 返回 astral 字符 (#\x1F600) 时，按 UTF-8 编码逐字节返回
+;; （见 AGENTS.md「字符与字符串的 Unicode 设计」：string 层按字节字符计数，
+;;   astral 字符进入 string 时按其 UTF-8 编码展开为 4 个字节字符）
+(let* ((n 0)
+       (p
+         (open-input-function (lambda (choice) (set! n (+ n 1)) (if (<= n 1) #\x1F600 (eof-object)))
+         ) ;open-input-function
+       ) ;p
+      ) ;
+  (check (char->integer (read-char p)) => 240)
+  (check (char->integer (read-char p)) => 159)
+  (check (char->integer (read-char p)) => 152)
+  (check (char->integer (read-char p)) => 128)
+  (check (eof-object? (read-char p)) => #t)
+) ;let*
+
+;; function-port 返回 BMP 字符 (码点 256 = Ā) 时，按 UTF-8 两字节返回
+(let* ((n 0)
+       (p
+         (open-input-function (lambda (choice)
+                                (set! n (+ n 1))
+                                (if (<= n 1) (integer->char 256) (eof-object))
+                              ) ;lambda
+         ) ;open-input-function
+       ) ;p
+      ) ;
+  (check (char->integer (read-char p)) => 196)
+  (check (char->integer (read-char p)) => 128)
+  (check (eof-object? (read-char p)) => #t)
+) ;let*
+
+;; function-port 返回代理区码点 (U+D800) 时，拒绝并报 out-of-range 错误
+;; （代理区不是合法 Unicode 标量值，与 codepoint->utf8 行为一致）
+(let* ((n 0)
+       (p
+         (open-input-function (lambda (choice)
+                                (set! n (+ n 1))
+                                (if (<= n 1) (integer->char 55296) (eof-object))
+                              ) ;lambda
+         ) ;open-input-function
+       ) ;p
+      ) ;
+  (check-catch 'out-of-range (read-char p))
+) ;let*
+
 (check-report)

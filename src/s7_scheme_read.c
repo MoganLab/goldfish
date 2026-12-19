@@ -55,6 +55,15 @@
 #ifndef port_input_function
   #define port_input_function(p)          port_port(p)->input_function
 #endif
+#ifndef port_utf8_buf
+  #define port_utf8_buf(p)              port_port(p)->utf8_buf
+#endif
+#ifndef port_buf_pos
+  #define port_buf_pos(p)               port_port(p)->buf_pos
+#endif
+#ifndef port_buf_len
+  #define port_buf_len(p)               port_port(p)->buf_len
+#endif
 #ifndef port_is_closed
   #define port_is_closed(p)               port_port(p)->is_closed
 #endif
@@ -140,6 +149,17 @@ int32_t file_read_char(s7_scheme *sc, s7_pointer port)
 
 int32_t function_read_char(s7_scheme *sc, s7_pointer port)
 {
+  /* read_character is byte-oriented: it must return EOF or a value in
+     0..255 so that callers can index chars[]. A function port's input
+     function may return any Unicode character (including astral ones
+     such as #\x1F600), so we UTF-8-encode such characters here and
+     hand their bytes back across successive calls via a small per-port
+     buffer. BMP characters (> 127) are also UTF-8-encoded so that the
+     bytes match what a real UTF-8 input stream would deliver; the R7RS
+     text-port contract is that read-char returns one byte character. */
+  if (port_buf_pos(port) < port_buf_len(port))
+    return((int32_t)port_utf8_buf(port)[port_buf_pos(port)++]);
+
   const s7_pointer result = (*(port_input_function(port)))(sc, S7_READ_CHAR, port);
   if (is_eof(result)) return(EOF);
   if (!is_character(result))          /* port_input_function might return some non-character */
@@ -151,7 +171,42 @@ int32_t function_read_char(s7_scheme *sc, s7_pointer port)
 	}
       s7i_error_nr(sc, sc->wrong_type_arg_symbol, s7i_set_elist_2(sc, s7i_wrap_string(sc, "input-function-port read-char returned: ~S", 42), result));
     }
-  return((int32_t)character(result));    /* kinda nutty -- we return chars[this] in g_read_char! */
+  uint32_t c = character(result);
+  if (c < 256) return((int32_t)c);    /* byte character: fast path */
+
+  /* Surrogate code points U+D800..U+DFFF are not Unicode scalar values and
+     must not be UTF-8-encoded (utf8->codepoint-at would reject the resulting
+     3-byte sequence). Match codepoint->utf8 and reject them here. */
+  if (c >= 0xD800 && c <= 0xDFFF)
+    s7_out_of_range_error(sc, "read-char", 1, result, "input-function-port read-char returned a surrogate code point");
+
+  /* astral / multi-byte: UTF-8-encode into the per-port buffer */
+  uint8_t *b = port_utf8_buf(port);
+  uint8_t n;
+  if (c <= 0x7FF)
+    {
+      b[0] = (uint8_t)(0xC0 | (c >> 6));
+      b[1] = (uint8_t)(0x80 | (c & 0x3F));
+      n = 2;
+    }
+  else if (c <= 0xFFFF)
+    {
+      b[0] = (uint8_t)(0xE0 | (c >> 12));
+      b[1] = (uint8_t)(0x80 | ((c >> 6) & 0x3F));
+      b[2] = (uint8_t)(0x80 | (c & 0x3F));
+      n = 3;
+    }
+  else
+    {
+      b[0] = (uint8_t)(0xF0 | (c >> 18));
+      b[1] = (uint8_t)(0x80 | ((c >> 12) & 0x3F));
+      b[2] = (uint8_t)(0x80 | ((c >> 6) & 0x3F));
+      b[3] = (uint8_t)(0x80 | (c & 0x3F));
+      n = 4;
+    }
+  port_buf_len(port) = n;
+  port_buf_pos(port) = 1;            /* return the first byte now */
+  return((int32_t)b[0]);
 }
 
 int32_t string_read_char(s7_scheme *sc, s7_pointer port)
@@ -331,6 +386,13 @@ static s7_pointer file_read_name_or_sharp(s7_scheme *sc, s7_pointer port, bool a
 {
   int32_t c;
   s7_int i = 1;  /* sc->strbuf[0] has the first char of the string we're reading */
+  /* R7RS datum comment #;<datum>: ';' is a one-char dispatch (see string_read_sharp). */
+  if (sc->strbuf[0] == ';')
+    {
+      if (atom_case)
+	return(make_atom(sc, sc->strbuf, BASE_10, SYMBOL_OK, WITH_OVERFLOW_ERROR));
+      return(s7i_make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, port, true));
+    }
   do {
     c = fgetc(port_file(port)); /* might return EOF */
     if (c == '\n')
@@ -410,6 +472,15 @@ s7_pointer string_read_sharp(s7_scheme *sc, s7_pointer port)
    *   since a *#readers* function might want to get further input, we can't mess with the input even when it is otherwise safe
    */
   char *str = (char *)(port_data(port) + port_position(port));
+  /* R7RS datum comment #;<datum>: ';' is a one-char dispatch, never the start of a
+   *   sharp-name.  Stop here so the following datum (even an atom like #;a) is left
+   *   in the port for the *#readers* handler (or native #; support) to read.
+   */
+  if (sc->strbuf[0] == ';')
+    {
+      sc->strbuf[1] = '\0';
+      return(s7i_make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, port, true));
+    }
   if (char_ok_in_a_name[(uint8_t)*str])
     {
       s7_int k;
@@ -753,6 +824,7 @@ s7_pointer g_read_string(s7_scheme *sc, s7_pointer args)
   if (is_file_port(port))
     {
       const s7_int len = (s7_int)fread((void *)str_chars, 1, nchars, port_file(port));
+      if (len <= 0) return(eof_object); /* EOF before any bytes: match string/generic-port branches (the explicit nchars==0 case is handled above) */
       str_chars[len] = '\0';
       s7i_set_string_length(str, len);
 #if READ_STRING_LINE_NUMBERS

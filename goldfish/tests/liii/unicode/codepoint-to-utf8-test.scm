@@ -69,4 +69,11 @@
 (check-catch 'type-error (codepoint->utf8 "not-an-integer"))
 (check-catch 'type-error (codepoint->utf8 #\A))
 
+;; 错误处理：代理区码点 U+D800..U+DFFF 不是合法的 Unicode 标量值
+(check-catch 'value-error (codepoint->utf8 55296))
+(check-catch 'value-error (codepoint->utf8 57343))
+;; 代理区边界：U+D7FF 与 U+E000 合法
+(check (codepoint->utf8 55295) => #u8(237 159 191))
+(check (codepoint->utf8 57344) => #u8(238 128 128))
+
 (check-report)
