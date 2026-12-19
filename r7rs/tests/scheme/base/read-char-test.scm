@@ -84,4 +84,18 @@
   (check (eof-object? (read-char p)) => #t)
 ) ;let*
 
+;; function-port 返回代理区码点 (U+D800) 时，拒绝并报 out-of-range 错误
+;; （代理区不是合法 Unicode 标量值，与 codepoint->utf8 行为一致）
+(let* ((n 0)
+       (p
+         (open-input-function (lambda (choice)
+                                (set! n (+ n 1))
+                                (if (<= n 1) (integer->char 55296) (eof-object))
+                              ) ;lambda
+         ) ;open-input-function
+       ) ;p
+      ) ;
+  (check-catch 'out-of-range (read-char p))
+) ;let*
+
 (check-report)

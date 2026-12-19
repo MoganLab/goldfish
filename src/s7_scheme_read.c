@@ -174,6 +174,12 @@ int32_t function_read_char(s7_scheme *sc, s7_pointer port)
   uint32_t c = character(result);
   if (c < 256) return((int32_t)c);    /* byte character: fast path */
 
+  /* Surrogate code points U+D800..U+DFFF are not Unicode scalar values and
+     must not be UTF-8-encoded (utf8->codepoint-at would reject the resulting
+     3-byte sequence). Match codepoint->utf8 and reject them here. */
+  if (c >= 0xD800 && c <= 0xDFFF)
+    s7_out_of_range_error(sc, "read-char", 1, result, "input-function-port read-char returned a surrogate code point");
+
   /* astral / multi-byte: UTF-8-encode into the per-port buffer */
   uint8_t *b = port_utf8_buf(port);
   uint8_t n;
