@@ -48,7 +48,7 @@
     (check (cadr (cdr res)) => "(display \"hello\")\\n(next line)")
     (check (caddr (cdr res)) => "foo\\\\bar")
   ) ;let
-  (remove tmp)
+  (os-remove tmp)
 ) ;let*
 
 ;; 文件不存在
@@ -76,7 +76,7 @@
     (check (car res) => 2)
     (check (length (cdr res)) => 2)
   ) ;let
-  (remove tmp)
+  (os-remove tmp)
 ) ;let*
 
 (check-report)

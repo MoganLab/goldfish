@@ -50,7 +50,7 @@
   ;; 验证目标文件存在
   (check-true (file-exists? dst-file))
   ;; 清理
-  (remove dst-file)
+  (os-remove dst-file)
 ) ;let*
 
 ;; ; 测试 rename 错误情况
@@ -69,8 +69,8 @@
   ;; 目标文件已存在时应抛出 file-exists-error
   (check-catch 'file-exists-error (rename src-file dst-file))
   ;; 清理
-  (remove src-file)
-  (remove dst-file)
+  (os-remove src-file)
+  (os-remove dst-file)
 ) ;let*
 
 ;; ; 测试目录重命名

@@ -41,7 +41,7 @@
               ) ;result
              ) ;
           (when (file-exists? tmp-file)
-            (remove tmp-file)
+            (os-remove tmp-file)
           ) ;when
           result
         ) ;let

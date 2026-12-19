@@ -40,12 +40,12 @@
         (if (zero? exit-code)
           (let* ((port (open-input-file tmp-file)) (branch (read-line port)))
             (close-input-port port)
-            (remove tmp-file)
+            (os-remove tmp-file)
             branch
           ) ;let*
           (begin
             (when (file-exists? tmp-file)
-              (remove tmp-file)
+              (os-remove tmp-file)
             ) ;when
             #f
           ) ;begin
@@ -65,7 +65,7 @@
              (exit-code (os-call cmd))
             ) ;
         (when (file-exists? tmp-file)
-          (remove tmp-file)
+          (os-remove tmp-file)
         ) ;when
         (zero? exit-code)
       ) ;let*

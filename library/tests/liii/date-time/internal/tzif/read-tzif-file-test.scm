@@ -64,7 +64,7 @@
       (check (vector-length transitions) => 1)
     ) ;lambda
   ) ;call-with-values
-  (remove tmp-path)
+  (os-remove tmp-path)
 ) ;let-values
 
 (check-report)
