@@ -117,10 +117,9 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
   if (s7_is_pair (s7_cdr (args))) {
     s7_pointer timeout_arg= s7_cadr (args);
     if (!s7_is_integer (timeout_arg)) {
-      return s7_error (sc, s7_make_symbol (sc, "type-error"),
-                       s7_list (sc, 2,
-                                s7_make_string (sc, "file-lock-acquire: timeout-ms must be an integer"),
-                                timeout_arg));
+      return s7_error (
+          sc, s7_make_symbol (sc, "type-error"),
+          s7_list (sc, 2, s7_make_string (sc, "file-lock-acquire: timeout-ms must be an integer"), timeout_arg));
     }
     timeout_ms= s7_integer (timeout_arg);
     if (timeout_ms < 0) {
@@ -218,15 +217,14 @@ static s7_pointer
 f_file_lock_release (s7_scheme* sc, s7_pointer args) {
   s7_pointer lock_arg= s7_car (args);
   if (!file_lock_handle_p (lock_arg)) {
-    return s7_error (sc, s7_make_symbol (sc, "type-error"),
-                     s7_list (sc, 2,
-                              s7_make_string (sc, "file-lock-release!: argument must be a lock handle"), lock_arg));
+    return s7_error (
+        sc, s7_make_symbol (sc, "type-error"),
+        s7_list (sc, 2, s7_make_string (sc, "file-lock-release!: argument must be a lock handle"), lock_arg));
   }
   FileLockHandle* lock= file_lock_handle_value (lock_arg);
   if (lock == nullptr || !lock->locked) return s7_unspecified (sc);
 #ifdef __EMSCRIPTEN__
-  return file_lock_os_error (sc, "file-lock-release!: operating-system locks are unavailable on WebAssembly",
-                             ENOSYS);
+  return file_lock_os_error (sc, "file-lock-release!: operating-system locks are unavailable on WebAssembly", ENOSYS);
 #else
 #ifdef TB_CONFIG_OS_WINDOWS
   if (!UnlockFileEx (lock->file, 0, 1, 0, &lock->overlapped)) {
@@ -265,15 +263,13 @@ f_file_lock_write_metadata (s7_scheme* sc, s7_pointer args) {
   if (!file_lock_handle_p (lock_arg)) {
     return s7_error (
         sc, s7_make_symbol (sc, "type-error"),
-        s7_list (sc, 2,
-                 s7_make_string (sc, "g_file_lock_write-metadata: argument must be a lock handle"), lock_arg));
+        s7_list (sc, 2, s7_make_string (sc, "g_file_lock_write-metadata: argument must be a lock handle"), lock_arg));
   }
   s7_pointer content_arg= s7_cadr (args);
   if (!s7_is_string (content_arg)) {
     return s7_error (
         sc, s7_make_symbol (sc, "type-error"),
-        s7_list (sc, 2,
-                 s7_make_string (sc, "g_file_lock_write-metadata: content must be a string"), content_arg));
+        s7_list (sc, 2, s7_make_string (sc, "g_file_lock_write-metadata: content must be a string"), content_arg));
   }
   FileLockHandle* lock= file_lock_handle_value (lock_arg);
   if (lock == nullptr || !lock->locked) {
@@ -373,8 +369,7 @@ f_file_lock_read_metadata (s7_scheme* sc, s7_pointer args) {
   }
 #endif
   while (length < sizeof (content) - 1) {
-    ssize_t count= pread (fd, content + length, sizeof (content) - 1 - length,
-                          static_cast<off_t> (length + 1));
+    ssize_t count= pread (fd, content + length, sizeof (content) - 1 - length, static_cast<off_t> (length + 1));
     if (count < 0 && errno == EINTR) continue;
     if (count < 0) {
       int error_code= errno;
@@ -428,10 +423,10 @@ glue_liii_file_lock (s7_scheme* sc) {
   glue_define (sc, "g_file_lock?", "(g_file_lock? obj) => boolean", f_file_lock_p, 1, 0);
   glue_define (sc, "g_file_lock_acquire", "(g_file_lock_acquire path [timeout-ms]) => lock-handle or #f",
                f_file_lock_acquire, 1, 1);
-  glue_define (sc, "g_file_lock_release!", "(g_file_lock_release! lock-handle) => unspecified",
-               f_file_lock_release, 1, 0);
-  glue_define (sc, "g_file_lock_write-metadata",
-               "(g_file_lock_write-metadata lock-handle content) => unspecified", f_file_lock_write_metadata, 2, 0);
+  glue_define (sc, "g_file_lock_release!", "(g_file_lock_release! lock-handle) => unspecified", f_file_lock_release, 1,
+               0);
+  glue_define (sc, "g_file_lock_write-metadata", "(g_file_lock_write-metadata lock-handle content) => unspecified",
+               f_file_lock_write_metadata, 2, 0);
   glue_define (sc, "g_file_lock_read_metadata", "(g_file_lock_read_metadata path) => string or #f",
                f_file_lock_read_metadata, 1, 0);
   glue_define (sc, "g_file_lock_hostname", "(g_file_lock_hostname) => string", f_file_lock_hostname, 0, 0);
