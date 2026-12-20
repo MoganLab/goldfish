@@ -14,8 +14,7 @@
 ;; lock handle; raises file-lock-timeout when held beyond the timeout.
 
 (import (liii check)
-  (liii error)
-  (liii flock)
+  (liii file-lock)
   (liii os)
   (liii path)
   (liii string)
@@ -36,18 +35,30 @@
 
 (define (lock-code data-dir action)
   (if (eq? action 'hold)
-    (string-append "(import (liii flock) (liii time)) "
+    (string-append "(import (liii file-lock) (liii time)) "
       "(let ((lock (take-process-lock \"server\" "
       (scheme-string data-dir)
       "))) (display \"ready\") (newline) (flush-output-port) (sleep 60))"
     ) ;string-append
-    (string-append "(import (liii flock)) "
-      "(let ((lock (flock-file "
+    (string-append "(import (liii file-lock)) "
+      "(let ((lock (file-lock-acquire "
       (scheme-string (path->string (path-join data-dir "server.lock")))
-      "))) (if lock (begin (display \"locked\") (newline) (flock-release! lock)) "
+      "))) (if lock (begin (display \"locked\") (newline) (file-lock-release! lock)) "
       "(begin (display \"busy\") (newline))))"
     ) ;string-append
   ) ;if
+) ;define
+
+(define (timeout-code data-dir timeout-ms)
+  (string-append "(import (liii error) (liii file-lock)) "
+    "(catch #t "
+    "(lambda () (take-process-lock \"server\" "
+    (scheme-string data-dir)
+    " "
+    (number->string timeout-ms)
+    ") (display \"unexpected-success\")) "
+    "(lambda (tag . info) (display (catch-error->string tag info))))"
+  ) ;string-append
 ) ;define
 
 (define (goldfish-command)
@@ -81,60 +92,69 @@
   ) ;let
 ) ;define
 
-(define (capture-error proc)
-  (catch #t
-    (lambda () (proc) #f)
-    (lambda (tag . info) (catch-error->string tag info))
-  ) ;catch
+(define (run-timeout-attempt data-dir timeout-ms)
+  (let ((proc (process-spawn (list (goldfish-command) "eval" (timeout-code data-dir timeout-ms))
+                :stdout 'pipe
+                :stderr 'pipe
+              ) ;process-spawn
+        ) ;proc
+       ) ;
+    (let ((result (process-read-line proc :stream 'stdout)))
+      (check (process-wait proc 5000) => 0)
+      (process-close proc)
+      result
+    ) ;let
+  ) ;let
 ) ;define
 
 (with-temp-dir
   (lambda (data-dir)
     (let* ((lock-path (path->string (path-join data-dir "direct.lock")))
-           (lock (flock-file lock-path))
+           (lock (file-lock-acquire lock-path))
           ) ;
       (check (not (not lock)) => #t)
-      (check-false (flock-file lock-path))
-      (flock-release! lock)
-      (flock-release! lock)
-      (let ((again (flock-file lock-path)))
+      (check-false (file-lock-acquire lock-path))
+      (file-lock-release! lock)
+      (file-lock-release! lock)
+      (let ((again (file-lock-acquire lock-path)))
         (check (not (not again)) => #t)
-        (flock-release! again)
+        (file-lock-release! again)
       ) ;let
     ) ;let*
 
     (let* ((lock (take-process-lock "server" data-dir))
            (lock-path (path-join data-dir "server.lock"))
-           (metadata-lines (string-split (path-read-text lock-path) #\newline))
+           (metadata-lines (string-split (g_file_lock_read_metadata (path->string lock-path)) #\newline)
+           ) ;metadata-lines
           ) ;
-      (check-false (flock-file (path->string lock-path) 10))
+      (check-false (file-lock-acquire (path->string lock-path) 10))
       (check (car metadata-lines) => (number->string (getpid)))
       (check-true (not (string-null? (cadr metadata-lines))))
       (check-true (not (string-null? (caddr metadata-lines))))
       (check (run-attempt data-dir) => "busy")
-      (let ((error-text (capture-error (lambda () (take-process-lock "server" data-dir 20)))
-            ) ;error-text
-           ) ;
-        (check-true (string-contains? error-text (number->string (getpid))))
-      ) ;let
-      (flock-release! lock)
+      (file-lock-release! lock)
       (check (run-attempt data-dir) => "locked")
     ) ;let*
 
     (let* ((holder (start-holder data-dir)))
+      (check (run-attempt data-dir) => "busy")
+      (check-true (string-contains? (run-timeout-attempt data-dir 20)
+                    (number->string (process-pid holder))
+                  ) ;string-contains?
+      ) ;check-true
       (process-kill holder)
       (process-wait holder 5000)
       (process-close holder)
       (check (run-attempt data-dir) => "locked")
     ) ;let*
   ) ;lambda
-  "goldfish-flock-test-"
+  "goldfish-file-lock-test-"
 ) ;with-temp-dir
 
-(check-catch 'type-error (flock-file 42))
-(check-catch 'type-error (flock-file "x" "bad"))
-(check-catch 'value-error (flock-file "x" -1))
-(check-catch 'type-error (flock-release! #f))
+(check-catch 'type-error (file-lock-acquire 42))
+(check-catch 'type-error (file-lock-acquire "x" "bad"))
+(check-catch 'value-error (file-lock-acquire "x" -1))
+(check-catch 'type-error (file-lock-release! #f))
 (check-catch 'type-error (take-process-lock 42 "dir"))
 (check-catch 'type-error (take-process-lock "a/b" "dir"))
 (check-catch 'value-error (take-process-lock "server" "dir" -1))

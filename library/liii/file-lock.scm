@@ -1,7 +1,6 @@
-(define-library (liii flock)
-  (export flock-file flock-release! take-process-lock)
+(define-library (liii file-lock)
+  (export file-lock-acquire file-lock-release! take-process-lock)
   (import (scheme base)
-    (scheme file)
     (scheme time)
     (liii base)
     (liii error)
@@ -24,33 +23,34 @@
 
     (define (%validate-path path)
       (unless (string? path)
-        (type-error "flock-file: path must be a string")
+        (type-error "file-lock-acquire: path must be a string")
       ) ;unless
     ) ;define
 
-    (define* (flock-file path (timeout-ms 0))
+    (define* (file-lock-acquire path (timeout-ms 0))
       (%validate-path path)
-      (%validate-timeout "flock-file" timeout-ms)
-      (g_flock-file path timeout-ms)
+      (%validate-timeout "file-lock-acquire" timeout-ms)
+      (g_file_lock_acquire path timeout-ms)
     ) ;define*
 
-    (define (flock-release! lock-handle)
-      (unless (g_flock? lock-handle)
-        (type-error "flock-release!: argument must be a lock handle")
+    (define (file-lock-release! lock-handle)
+      (unless (g_file_lock? lock-handle)
+        (type-error "file-lock-release!: argument must be a lock handle")
       ) ;unless
-      (g_flock-release! lock-handle)
+      (g_file_lock_release! lock-handle)
     ) ;define
 
     (define (%lock-holder-pid lock-path)
-      (and (file-exists? lock-path)
-        (call-with-input-file lock-path
-          (lambda (port)
-            (let ((pid (catch #t (lambda () (read port)) (lambda args #f))))
-              (and (exact-integer? pid) (> pid 0) pid)
-            ) ;let
-          ) ;lambda
-        ) ;call-with-input-file
-      ) ;and
+      (let ((metadata (g_file_lock_read_metadata lock-path)))
+        (and (string? metadata)
+          (let ((pid
+                  (catch #t (lambda () (read (open-input-string metadata))) (lambda args #f))
+                ) ;pid
+               ) ;
+            (and (exact-integer? pid) (> pid 0) pid)
+          ) ;let
+        ) ;and
+      ) ;let
     ) ;define
 
     (define (%lock-holder-pid-after-wait lock-path)
@@ -63,15 +63,15 @@
     ) ;define
 
     (define (%lock-metadata-write lock)
-      (g_flock-write-metadata lock
+      (g_file_lock_write-metadata lock
         (string-append (number->string (getpid))
           "\n"
-          (g_flock-hostname)
+          (g_file_lock_hostname)
           "\n"
           (number->string (current-second))
           "\n"
         ) ;string-append
-      ) ;g_flock-write-metadata
+      ) ;g_file_lock_write-metadata
     ) ;define
 
     (define (%valid-lock-name? name)
@@ -91,12 +91,12 @@
       ) ;unless
       (let* ((lock-path (path->string (path-join data-dir (string-append name ".lock")))))
         (%validate-timeout "take-process-lock" timeout-ms)
-        (let ((lock (flock-file lock-path timeout-ms)))
+        (let ((lock (file-lock-acquire lock-path timeout-ms)))
           (if lock
-            (guard (condition (else (flock-release! lock) (raise condition)))
-              (%lock-metadata-write lock)
-              lock
-            ) ;guard
+            (catch #t
+              (lambda () (%lock-metadata-write lock) lock)
+              (lambda (tag . info) (file-lock-release! lock) (apply error (cons tag info)))
+            ) ;catch
             (let ((pid (%lock-holder-pid-after-wait lock-path)))
               (error 'file-lock-timeout
                 (string-append "take-process-lock: timed out waiting for "
