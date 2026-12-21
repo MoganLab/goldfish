@@ -165,17 +165,20 @@
       ) ;or
     ) ;define
 
-    ;; 数字开头后跟 "数字*. / )" 形式列表标记
+    ;; 数字开头后跟 "数字*. / )" 形式列表标记。
+    ;; 与正向解析（ordered-list-marker-index）对齐：标记字符 . 或 ) 之后
+    ;; 必须是空白或行尾，否则只是普通标点（如 1.1、12)item）不应转义。
     (define (starts-with-list-marker? str)
       (let ((len (string-length str)))
         (let loop
           ((i 0))
           (cond ((>= i len) #f)
-                ((char-numeric? (string-ref str i)) (loop (+ i 1)))
-                ((and (< i len)
+                ((and (< i 9) (char-numeric? (string-ref str i))) (loop (+ i 1)))
+                ((and (> i 0)
+                   (< i len)
                    (or (char=? (string-ref str i) #\.) (char=? (string-ref str i) #\)))
+                   (or (= (+ i 1) len) (char-whitespace? (string-ref str (+ i 1))))
                  ) ;and
-                 (> i 0)
                 ) ;
                 (else #f)
           ) ;cond
