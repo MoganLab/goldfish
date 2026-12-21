@@ -1,5 +1,5 @@
 ;; gfproject-check-goldfish-version!
-;; 运行期检查当前 Goldfish 版本是否满足 gfproject.json 声明的 goldfish_version。
+;; 运行期检查当前 Goldfish 版本是否满足 gfproject.json 声明的 goldfish-version。
 ;;
 ;; 语法
 ;; ----
@@ -39,7 +39,7 @@
 ) ;check
 (check (gfproject-check-goldfish-version! #f #f) => #t)
 ;; null 视为缺省
-(check (gfproject-check-goldfish-version! (string->json "{\"goldfish_version\":null}")
+(check (gfproject-check-goldfish-version! (string->json "{\"goldfish-version\":null}")
          "test"
        ) ;gfproject-check-goldfish-version!
   =>
@@ -48,21 +48,21 @@
 
 ;; 当前版本满足时返回 #t（精确匹配与区间均覆盖）
 (let ((current (version)))
-  (check (gfproject-check-goldfish-version! (string->json (string-append "{\"goldfish_version\":\"" current "\"}"))
+  (check (gfproject-check-goldfish-version! (string->json (string-append "{\"goldfish-version\":\"" current "\"}"))
            "test"
          ) ;gfproject-check-goldfish-version!
     =>
     #t
   ) ;check
   ;; 区间包含当前版本
-  (check (gfproject-check-goldfish-version! (string->json (string-append "{\"goldfish_version\":\">=18.0.0, <999.0.0\"}"))
+  (check (gfproject-check-goldfish-version! (string->json (string-append "{\"goldfish-version\":\">=18.0.0, <999.0.0\"}"))
            "test"
          ) ;gfproject-check-goldfish-version!
     =>
     #t
   ) ;check
   ;; 单个下限
-  (check (gfproject-check-goldfish-version! (string->json (string-append "{\"goldfish_version\":\">=18.0.0\"}"))
+  (check (gfproject-check-goldfish-version! (string->json (string-append "{\"goldfish-version\":\">=18.0.0\"}"))
            "test"
          ) ;gfproject-check-goldfish-version!
     =>
@@ -72,18 +72,18 @@
 
 ;; 不满足时报 value-error
 (check-catch 'value-error
-  (gfproject-check-goldfish-version! (string->json "{\"goldfish_version\":\"99.0.0\"}")
+  (gfproject-check-goldfish-version! (string->json "{\"goldfish-version\":\"99.0.0\"}")
     "/path/to/gfproject.json"
   ) ;gfproject-check-goldfish-version!
 ) ;check-catch
 (check-catch 'value-error
-  (gfproject-check-goldfish-version! (string->json "{\"goldfish_version\":\">=999.0.0\"}")
+  (gfproject-check-goldfish-version! (string->json "{\"goldfish-version\":\">=999.0.0\"}")
     "demo@liii"
   ) ;gfproject-check-goldfish-version!
 ) ;check-catch
 ;; 范围上界低于当前版本
 (check-catch 'value-error
-  (gfproject-check-goldfish-version! (string->json "{\"goldfish_version\":\"<1.0.0\"}")
+  (gfproject-check-goldfish-version! (string->json "{\"goldfish-version\":\"<1.0.0\"}")
     "low-bound-project"
   ) ;gfproject-check-goldfish-version!
 ) ;check-catch
@@ -91,7 +91,7 @@
 ;; 错误信息包含来源标签、要求范围与当前版本
 (let ((current (version)))
   (check-catch 'value-error
-    (gfproject-check-goldfish-version! (string->json "{\"goldfish_version\":\"99.0.0\"}")
+    (gfproject-check-goldfish-version! (string->json "{\"goldfish-version\":\"99.0.0\"}")
       "/path/to/gfproject.json"
     ) ;gfproject-check-goldfish-version!
   ) ;check-catch

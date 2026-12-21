@@ -1,5 +1,5 @@
 ;; gfproject-check-local-project!
-;; 检查当前项目本地 gfproject.json 的 goldfish_version 字段。
+;; 检查当前项目本地 gfproject.json 的 goldfish-version 字段。
 ;;
 ;; 语法
 ;; ----
@@ -52,7 +52,7 @@
   ) ;lambda
 ) ;with-temp-dir
 
-;; 有 gfproject.json 但无 goldfish_version：通过
+;; 有 gfproject.json 但无 goldfish-version：通过
 (with-temp-dir
   (lambda (dir)
     (path-write-text (path-join dir "gfproject.json")
@@ -63,22 +63,22 @@
   ) ;lambda
 ) ;with-temp-dir
 
-;; goldfish_version 满足当前版本：通过
+;; goldfish-version 满足当前版本：通过
 (with-temp-dir
   (lambda (dir)
     (path-write-text (path-join dir "gfproject.json")
-      (string-append "{\"goldfish_version\":\"" (version) "\"}"))
+      (string-append "{\"goldfish-version\":\"" (version) "\"}"))
     (chdir (path->string dir))
     (check (gfproject-check-local-project!) => #t)
     (chdir orig-cwd)
   ) ;lambda
 ) ;with-temp-dir
 
-;; goldfish_version 不满足：抛 value-error
+;; goldfish-version 不满足：抛 value-error
 (with-temp-dir
   (lambda (dir)
     (path-write-text (path-join dir "gfproject.json")
-      "{\"goldfish_version\":\"99.0.0\"}")
+      "{\"goldfish-version\":\"99.0.0\"}")
     (chdir (path->string dir))
     (check-catch 'value-error (gfproject-check-local-project!))
     (chdir orig-cwd)

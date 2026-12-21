@@ -1315,7 +1315,7 @@ f_library_file (s7_scheme* sc, s7_pointer args) {
   return s7_make_string (sc, path.c_str ());
 }
 
-// 从 s7 错误端口字符串中提取 goldfish_version 门禁的可读消息。
+// 从 s7 错误端口字符串中提取 goldfish-version 门禁的可读消息。
 // errmsg 形如 ";value-error (\"/path requires Goldfish version X, but current version is Y\")\n..."。
 // 命中时返回 "<path> requires Goldfish version ..."，否则返回空串。
 static string
@@ -1366,7 +1366,7 @@ goldfish_run_tool (s7_scheme* sc, const char* gf_lib, const string& command, con
     if (gc_loc != -1) s7_gc_unprotect_at (sc, gc_loc);
     return static_cast<int> (s7_integer (result));
   }
-  // 工具加载/运行抛出 Scheme 错误（如 goldfish_version 不兼容）时，
+  // 工具加载/运行抛出 Scheme 错误（如 goldfish-version 不兼容）时，
   // s7_call 返回错误对象；优先以简洁形式打印版本门禁消息，
   // 其余错误回退到完整 s7 错误渲染，并返回退出码 1。
   errmsg         = s7_get_output_string (sc, s7_current_error_port (sc));

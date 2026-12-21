@@ -296,12 +296,12 @@
   ) ;let*
 ) ;let
 
-;; 11. 待安装包声明不兼容的 goldfish_version 时拒绝安装：
+;; 11. 待安装包声明不兼容的 goldfish-version 时拒绝安装：
 ;;     抛 value-error，不写入用户配置与锁文件。
 (let ((bad-proj (path-join base "bad-proj")))
   (write-text (path-join bad-proj "gfproject.json")
     (string-append "{\"package\":{\"name\":\"demo\",\"organization\":\"liii\"},"
-      "\"goldfish_version\":\"99.0.0\"}"
+      "\"goldfish-version\":\"99.0.0\"}"
     ) ;string-append
   ) ;write-text
   ;; 记录安装前用户配置与锁文件状态

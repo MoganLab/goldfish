@@ -313,7 +313,7 @@
                   ) ;
               (%check-identity requested-id package)
               (%check-source-conflict config id kind source ref force?)
-              ;; 安装前检查待安装包自身 gfproject.json 声明的 goldfish_version；
+              ;; 安装前检查待安装包自身 gfproject.json 声明的 goldfish-version；
               ;; 不兼容时抛 value-error，不写入用户配置与锁文件。
               (gfproject-check-goldfish-version! pkg-config
                 (path->string (path-join dir "gfproject.json"))
