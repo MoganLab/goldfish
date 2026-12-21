@@ -64,12 +64,18 @@
     ;; 按行首规则转义，防止 === / --- 被识别为下划线。
     (define (render-heading node)
       (let* ((level (heading-level (car node)))
-             (lines (render-paragraph-inlines (cdr node)))
+             (children (cdr node))
+             ;; 先按 ATX 首行非块首渲染（首行位于 "# " 之后，不转义块首标记）。
+             ;; 若结果为多行且级别允许 setext，首行实际处于块首，
+             ;; 需重新按块首转义（防止 ===/---/列表/引用被重新识别）。
+             (lines (render-paragraph-inlines children #f))
             ) ;
         (cond
          ((and (> level 0) (<= level 2) (> (length lines) 1))
-          ;; setext：内容行 + 下划线
-          (append lines (list (if (= level 1) "===" "---")))
+          ;; setext：首行处于块首，重新按块首转义后追加下划线
+          (append (render-paragraph-inlines children #t)
+            (list (if (= level 1) "===" "---"))
+          ) ;append
          ) ;
          ((and (> level 0) (<= level 2) (null? lines))
           (list (string-append (make-string level #\#) " "))

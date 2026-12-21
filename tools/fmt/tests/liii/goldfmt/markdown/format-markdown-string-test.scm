@@ -42,4 +42,25 @@
 (check (format-markdown-string "") => "")
 (check-true (procedure? format-markdown-string))
 
+;; 行首 “数字.数字” 不是有序列表标记，往返后应保持原样（不转义为 1\.1）
+
+(define numeric-dot "1.1\n")
+(check (format-markdown-string numeric-dot) => numeric-dot)
+;; 幂等：再次格式化不变化
+(check (format-markdown-string (format-markdown-string numeric-dot))
+  =>
+  numeric-dot
+) ;check
+;; 多个数字点号连续也保持原样
+(check (format-markdown-string "1.2.3\n") => "1.2.3\n")
+;; 超过 9 位数字不是有序列表标记，保持原样
+(check (format-markdown-string "1234567890. text\n") => "1234567890. text\n")
+;; ATX 标题内容中的有序列表形态不转义（首行位于 "# " 之后，非块首）
+
+(define atx-heading "## 1. title\n")
+(check (format-markdown-string atx-heading) => atx-heading)
+(check (format-markdown-string "# - item\n") => "# - item\n")
+;; > 是 CommonMark 通用转义字符，标题内仍转义
+(check (format-markdown-string "# > quote\n") => "# \\> quote\n")
+
 (check-report)

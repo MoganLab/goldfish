@@ -72,9 +72,17 @@
     ;; 贯穿 prev 状态以检测相邻强调定界冲突；line-start 上下文持续到
     ;; 第一个非空渲染片段（空串项不消耗行首状态）。换行后 prev 与
     ;; line-start 均重置。
-    (define (render-paragraph-inlines items)
-      (string-split-lines (apply string-append (%render-paragraph-loop items #t '() ""))
-      ) ;string-split-lines
+    ;; first-line-start?：首行是否处于块首（需块首转义）。段落与 setext 标题
+    ;; 首行处于真实块首，传 #t；ATX 标题首行位于 "# " 之后，不是块首，传 #f，
+    ;; 避免标题内容中的 1. / - / > 等被当作列表/引用标记转义。换行后的续行
+    ;; 仍是真实行首，%render-paragraph-loop 会重置为 #t，不受此参数影响。
+    (define (render-paragraph-inlines items . maybe-first-line-start?)
+      (let ((first-line-start? (if (null? maybe-first-line-start?) #t (car maybe-first-line-start?))
+            ) ;first-line-start?
+           ) ;
+        (string-split-lines (apply string-append (%render-paragraph-loop items first-line-start? '() ""))
+        ) ;string-split-lines
+      ) ;let
     ) ;define
 
     ;; 段落状态循环：返回反向的渲染片段列表。line-start? 上下文与 prev
