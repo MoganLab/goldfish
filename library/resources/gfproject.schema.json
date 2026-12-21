@@ -11,6 +11,10 @@
     "package": {
       "$ref": "#/$defs/package"
     },
+    "goldfish_version": {
+      "type": "string",
+      "description": "Supported Goldfish version range. A bare version means exact match; comparators (>, >=, <, <=, =) and comma-separated AND conditions are allowed, e.g. >=18.11.0, <19.0.0."
+    },
     "domains": {
       "type": "object",
       "additionalProperties": {

@@ -1315,6 +1315,34 @@ f_library_file (s7_scheme* sc, s7_pointer args) {
   return s7_make_string (sc, path.c_str ());
 }
 
+// 从 s7 错误端口字符串中提取 goldfish_version 门禁的可读消息。
+// errmsg 形如 ";value-error (\"/path requires Goldfish version X, but current version is Y\")\n..."。
+// 命中时返回 "<path> requires Goldfish version ..."，否则返回空串。
+static string
+goldfish_extract_version_gate_message (const char* errmsg) {
+  if ((!errmsg) || (!*errmsg)) return "";
+  string s  = errmsg;
+  size_t pos= s.find ("requires Goldfish version");
+  if (pos == string::npos) return "";
+  // 向前回退到行首（跳过可能的 ';' 注释前缀与 'value-error (' 前缀）。
+  size_t line_start= s.rfind ('\n', pos);
+  line_start       = (line_start == string::npos) ? 0 : line_start + 1;
+  // 从行首截取到该行结束。
+  size_t line_end= s.find ('\n', pos);
+  if (line_end == string::npos) line_end= s.size ();
+  string line= s.substr (line_start, line_end - line_start);
+  // 去除 s7 打印前缀 ';'、condition 名与外层括号/引号。
+  size_t lp= line.find ('(');
+  if (lp != string::npos) line= line.substr (lp + 1);
+  if (!line.empty () && line.back () == ')') line.pop_back ();
+  if (!line.empty () && line.front () == '"') line= line.substr (1);
+  if (!line.empty () && line.back () == '"') line.pop_back ();
+  // 去除前导空白与 ';'。
+  size_t first= line.find_first_not_of ("; \t");
+  if (first != string::npos) line= line.substr (first);
+  return line;
+}
+
 static int
 goldfish_run_tool (s7_scheme* sc, const char* gf_lib, const string& command, const char*& errmsg, s7_pointer old_port,
                    int gc_loc, bool prefer_user= false) {
@@ -1338,7 +1366,21 @@ goldfish_run_tool (s7_scheme* sc, const char* gf_lib, const string& command, con
     if (gc_loc != -1) s7_gc_unprotect_at (sc, gc_loc);
     return static_cast<int> (s7_integer (result));
   }
-  return -1;
+  // 工具加载/运行抛出 Scheme 错误（如 goldfish_version 不兼容）时，
+  // s7_call 返回错误对象；优先以简洁形式打印版本门禁消息，
+  // 其余错误回退到完整 s7 错误渲染，并返回退出码 1。
+  errmsg         = s7_get_output_string (sc, s7_current_error_port (sc));
+  string gate_msg= goldfish_extract_version_gate_message (errmsg);
+  if (!gate_msg.empty ()) {
+    std::cerr << gate_msg << std::endl;
+  }
+  else {
+    goldfish_print_scheme_error_message (sc, errmsg);
+  };
+  s7_close_output_port (sc, s7_current_error_port (sc));
+  s7_set_current_error_port (sc, old_port);
+  if (gc_loc != -1) s7_gc_unprotect_at (sc, gc_loc);
+  return 1;
 }
 
 static string
