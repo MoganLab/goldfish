@@ -17,7 +17,7 @@
 (define-library (liii semver)
   (import (scheme base) (liii ascii) (liii string))
   (export semver-clean semver-parse semver-valid? semver-compare semver>?
-    semver<? semver=? semver>=? semver<=?
+    semver<? semver=? semver>=? semver<=? semver-range-valid? semver-satisfies?
   ) ;export
   (begin
 
@@ -206,6 +206,109 @@
     (define semver=? (make-version-predicate =))
     (define semver>=? (make-version-predicate >=))
     (define semver<=? (make-version-predicate <=))
+
+    ;; 解析单个条件，返回 (cons op version-string) 或 #f（空条件）。
+    ;; 支持运算符 >、>=、<、<=、=；裸版本视为 =（精确匹配）。
+    ;; 运算符与版本之间允许空白，版本串交由 semver-parse 清理前导 v/V。
+    (define (parse-condition cond-str)
+      (let ((s (string-trim-both cond-str)))
+        (if (string-null? s)
+          #f
+          (let ((c0 (string-ref s 0)) (len (string-length s)))
+            (cond
+             ((char=? c0 #\>)
+              (if (and (> len 1) (char=? (string-ref s 1) #\=))
+                (let ((v (string-trim-both (substring s 2 len))))
+                  (and (not (string-null? v)) (cons '>= v))
+                ) ;let
+                (let ((v (string-trim-both (substring s 1 len))))
+                  (and (not (string-null? v)) (cons '> v))
+                ) ;let
+              ) ;if
+             ) ;
+             ((char=? c0 #\<)
+              (if (and (> len 1) (char=? (string-ref s 1) #\=))
+                (let ((v (string-trim-both (substring s 2 len))))
+                  (and (not (string-null? v)) (cons '<= v))
+                ) ;let
+                (let ((v (string-trim-both (substring s 1 len))))
+                  (and (not (string-null? v)) (cons '< v))
+                ) ;let
+              ) ;if
+             ) ;
+             ((char=? c0 #\=)
+              (let ((v (string-trim-both (substring s 1 len))))
+                (and (not (string-null? v)) (cons '= v))
+              ) ;let
+             ) ;
+             ;; 裸版本：等价于精确匹配，前导空白已由 string-trim-both 剥离
+             (else (cons '= s))
+            ) ;cond
+          ) ;let
+        ) ;if
+      ) ;let
+    ) ;define
+
+    ;; 按逗号拆分范围，逐条件解析；任一条件非法（含空条件）则整体返回 #f。
+    (define (parse-range range)
+      (if (not (string? range))
+        #f
+        (let loop
+          ((parts (string-split range #\,)) (acc '()))
+          (if (null? parts)
+            (reverse acc)
+            (let ((c (parse-condition (car parts))))
+              (and c (loop (cdr parts) (cons c acc)))
+            ) ;let
+          ) ;if
+        ) ;let
+      ) ;if
+    ) ;define
+
+    ;; 判断单个条件是否成立；版本非法或比较不可比时返回 #f
+    (define (satisfies-cond version spec)
+      (let ((op (car spec)) (v (cdr spec)))
+        (let ((cmp (semver-compare version v)))
+          (and cmp
+            (cond ((eq? op '>=) (>= cmp 0))
+                  ((eq? op '<=) (<= cmp 0))
+                  ((eq? op '>) (> cmp 0))
+                  ((eq? op '<) (< cmp 0))
+                  ((eq? op '=) (= cmp 0))
+                  (else #f)
+            ) ;cond
+          ) ;and
+        ) ;let
+      ) ;let
+    ) ;define
+
+    ;; 判断版本范围字符串是否合法：非空、可解析，且每个版本均为合法 semver。
+    ;; 多条件以英文逗号分隔，条件之间为 AND 关系。
+    (define (semver-range-valid? range)
+      (let ((conds (parse-range range)))
+        (and conds
+          (not (null? conds))
+          (let loop
+            ((rest conds))
+            (if (null? rest) #t (and (semver-valid? (cdr (car rest))) (loop (cdr rest))))
+          ) ;let
+        ) ;and
+      ) ;let
+    ) ;define
+
+    ;; 判断 version 是否满足 range 的全部条件。
+    ;; range 非法、version 非法或任一条件不成立时返回 #f；满足则返回 #t。
+    (define (semver-satisfies? version range)
+      (let ((conds (parse-range range)))
+        (and conds
+          (semver-valid? version)
+          (let loop
+            ((rest conds))
+            (if (null? rest) #t (and (satisfies-cond version (car rest)) (loop (cdr rest))))
+          ) ;let
+        ) ;and
+      ) ;let
+    ) ;define
 
   ) ;begin
 ) ;define-library

@@ -14,6 +14,7 @@ gf doc liii/gfproject/external
 
 - `(liii gfproject config)` - 配置读取与合并：`gfproject-root`、`gfproject-load-config`、`gfproject-deep-merge` 等
 - `(liii gfproject package)` - 包元数据解析：`json->gfproject-package`、`gfproject-package-id` 等；JSON Schema 见 `library/resources/gfproject.schema.json`
+- `(liii gfproject version)` - 运行期版本检查：`gfproject-goldfish-version`、`gfproject-check-goldfish-version!`
 - `(liii gfproject tools)` - 工具注册解析与执行：`gfproject-resolve-tool`、`gfproject-prepare-and-run-tool` 等
 - `(liii gfproject default)` - 无参数 `gf` 的默认工具加载：`gfproject-run-default-tool` 仅使用用户级注册
 - `(liii gfproject external)` - 外部项目加载：`gfproject-find-project-root`、`gfproject-external-project-load-path!`
@@ -24,11 +25,11 @@ gf doc liii/gfproject/external
 
 `gfproject.json` 分三层，`tools` 按 `lib -> user -> local` 深度合并：
 
-| 层级 | 路径 | 作用 |
-| --- | --- | --- |
-| 内置层 | Goldfish 安装目录 / 仓库根 | 内置工具与内置 domains |
-| 用户层 | `~/.gf/gfproject.json` | 用户全局注册的外部工具 |
-| 项目层 | 当前项目根 | 项目自己的工具与 domains |
+| 层级   | 路径                       | 作用                     |
+| ------ | -------------------------- | ------------------------ |
+| 内置层 | Goldfish 安装目录 / 仓库根 | 内置工具与内置 domains   |
+| 用户层 | `~/.gf/gfproject.json`     | 用户全局注册的外部工具   |
+| 项目层 | 当前项目根                 | 项目自己的工具与 domains |
 
 - 显式命令解析时，项目层覆盖用户层；内置工具名始终优先（同名自定义注册会被忽略并提示）。
 - 无参数 `gf` 默认启动 `pi` 时只使用用户级注册，不受当前项目覆盖；未注册时提示用 `gf get` 安装 gfcode。

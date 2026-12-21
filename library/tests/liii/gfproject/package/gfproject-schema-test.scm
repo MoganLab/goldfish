@@ -21,14 +21,19 @@
 ;; boolean
 ;; 配置满足 Schema 返回 #t，否则返回 #f。
 
-(import (liii check) (liii gfproject package) (liii json)
-  (liii json schema) (liii os) (liii path)
+(import (liii check)
+  (liii gfproject package)
+  (liii json)
+  (liii json schema)
+  (liii os)
+  (liii path)
 ) ;import
 
 (check-set-mode! 'report-failed)
 
 ;; 本文件直接通过 bin/gf library/tests/... 从仓库根执行，
 ;; 不依赖 gf test 按加载根重定位项目根的行为。
+
 (define project-root
   (let ((cwd (path (getcwd))))
     (if (path-file? (path-join cwd "library" "resources" "gfproject.schema.json"))
@@ -37,34 +42,37 @@
     ) ;if
   ) ;let
 ) ;define
+
 (define schema-path
-  (path->string
-    (path-join project-root "library" "resources" "gfproject.schema.json")
+  (path->string (path-join project-root "library" "resources" "gfproject.schema.json")
   ) ;path->string
 ) ;define
+
 (define schema (string->json (path-read-text schema-path)))
 
 ;; 当前内置 JSON Schema 后端没有正则引擎，会将 pattern 作为注解忽略。
 ;; 测试用等价的 anyOf 补全该校验；Schema 文件仍采用标准 pattern，
 ;; 并由标准 Draft 2020-12 校验器验证其实际语义。
+
 (define (name-part-schema min-length)
   `(("type" . "string")
     ("minLength" . ,min-length)
-    ("not" . (("pattern" . "[^a-z0-9_-]")))
-  ) ;quasiquote
+    ("not" ("pattern" . "[^a-z0-9_-]")))
 ) ;define
+
 (define portable-schema
-  (json-set schema "$defs"
-    (json-set (json-ref schema "$defs") "packageNamePart"
+  (json-set schema
+    "$defs"
+    (json-set (json-ref schema "$defs")
+      "packageNamePart"
       `(("type" . "string")
-        ("anyOf" . ,(vector (name-part-schema 1) (name-part-schema 2)))
-      ) ;quasiquote
+        ("anyOf" . ,(vector (name-part-schema 1) (name-part-schema 2))))
     ) ;json-set
   ) ;json-set
 ) ;define
-(define config-path
-  (path->string (path-join project-root "gfproject.json"))
-) ;define
+
+(define config-path (path->string (path-join project-root "gfproject.json")))
+
 (define config (string->json (path-read-text config-path)))
 
 ;; Schema 自身合法，Goldfish 项目配置通过校验
@@ -78,42 +86,42 @@
 ) ;let
 
 ;; 无 package 的旧项目继续有效
-(check-true
-  (json-schema-valid?
-    (string->json
-      "{\"domains\":{\"app\":{\"root\":\"app/\",\"depends-on\":[\"lib\"],\"mode\":\"r7rs\"}},\"tools\":{\"run\":{\"description\":{\"en_US\":\"Run\"}}}}"
-    ) ;string->json
-    schema
-  ) ;json-schema-valid?
+(check-true (json-schema-valid? (string->json "{\"domains\":{\"app\":{\"root\":\"app/\",\"depends-on\":[\"lib\"],\"mode\":\"r7rs\"}},\"tools\":{\"run\":{\"description\":{\"en_US\":\"Run\"}}}}"
+                                ) ;string->json
+              schema
+            ) ;json-schema-valid?
 ) ;check-true
 
 ;; 合法 package 名称允许小写字母、数字、连字符与下划线
-(check-true
-  (json-schema-valid?
-    (string->json
-      "{\"package\":{\"name\":\"my-package_2\",\"organization\":\"liii-labs\",\"description\":\"Demo\"}}"
-    ) ;string->json
-    schema
-  ) ;json-schema-valid?
+(check-true (json-schema-valid? (string->json "{\"package\":{\"name\":\"my-package_2\",\"organization\":\"liii-labs\",\"description\":\"Demo\"}}"
+                                ) ;string->json
+              schema
+            ) ;json-schema-valid?
 ) ;check-true
 
 ;; version 字符串可选字段合法
-(check-true
-  (json-schema-valid?
-    (string->json
-      "{\"package\":{\"name\":\"pi\",\"organization\":\"liii\",\"version\":\"2026.11.24\"}}"
-    ) ;string->json
-    schema
-  ) ;json-schema-valid?
+(check-true (json-schema-valid? (string->json "{\"package\":{\"name\":\"pi\",\"organization\":\"liii\",\"version\":\"2026.11.24\"}}"
+                                ) ;string->json
+              schema
+            ) ;json-schema-valid?
 ) ;check-true
+
+;; 顶层 goldfish_version 可选字符串字段合法
+(check-true (json-schema-valid? (string->json "{\"goldfish_version\":\">=18.11.0, <19.0.0\"}")
+              schema
+            ) ;json-schema-valid?
+) ;check-true
+(check-true (json-schema-valid? (string->json "{\"goldfish_version\":\"18.11.83\"}") schema)
+) ;check-true
+(check-false (json-schema-valid? (string->json "{\"goldfish_version\":18}") schema)
+) ;check-false
 
 ;; package 非法实例
 (for-each
   (lambda (text)
     (check-false (json-schema-valid? (string->json text) portable-schema))
   ) ;lambda
-  '("{\"package\":1}"
-    "{\"package\":{\"name\":\"lang\"}}"
+  '("{\"package\":1}" "{\"package\":{\"name\":\"lang\"}}"
     "{\"package\":{\"organization\":\"liii\"}}"
     "{\"package\":{\"name\":\"\",\"organization\":\"liii\"}}"
     "{\"package\":{\"name\":\"Lang\",\"organization\":\"liii\"}}"

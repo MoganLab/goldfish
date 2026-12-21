@@ -17,11 +17,11 @@ Scheme `import`、domains 或工具加载行为。
 }
 ```
 
-| 字段 | 必需 | 说明 |
-| --- | --- | --- |
-| `name` | 是 | 包名，匹配 `^[a-z][a-z0-9_-]*$` |
-| `organization` | 是 | 发布组织，匹配 `^[a-z][a-z0-9_-]*$` |
-| `description` | 否 | 简短描述，省略时解析为空字符串 |
+| 字段           | 必需 | 说明                                |
+| -------------- | ---- | ----------------------------------- |
+| `name`         | 是   | 包名，匹配 `^[a-z][a-z0-9_-]*$`     |
+| `organization` | 是   | 发布组织，匹配 `^[a-z][a-z0-9_-]*$` |
+| `description`  | 否   | 简短描述，省略时解析为空字符串      |
 
 包标识的展示形式为 `name@organization`。Goldfish 是 `lang@liii`，Pi coding agent 是
 `pi@liii`。包名与仓库目录名、Scheme library 名及工具命令名互不推导。
@@ -33,6 +33,38 @@ Scheme `import`、domains 或工具加载行为。
 
 `domains` 描述项目内部板块及其加载根，`depends-on` 表示内部 domain 依赖；`tools` 注册
 `gf` 子命令。两者的既有语义保持不变。顶层允许扩展字段，以便后续配置演进。
+
+## goldfish\_version
+
+`goldfish_version` 是可选的顶层字段，声明当前项目支持的 Goldfish 版本范围。省略时不限制
+版本；声明后，运行项目命令、加载外部工具与 `gf get` 安装包时会检查当前 Goldfish 版本，
+不在范围内则报错并停止，`gf help` 与 `gf version` 不受限。检查只覆盖单一配置文件自身的声明，
+不继承内置层或用户层的版本限制。
+
+范围语义由 `(liii semver)` 提供的 `semver-range-valid?` / `semver-satisfies?` 解释，
+支持运算符 `>`、`>=`、`<`、`<=`、`=` 与裸版本（精确匹配）；多个条件以英文逗号 `,` 分隔，
+条件之间为 AND（同时满足）关系，运算符与版本之间允许空白。
+
+```json
+"goldfish_version": ">=18.11.0, <19.0.0"
+```
+
+| 写法                   | 含义         |
+| ---------------------- | ------------ |
+| `"18.11.83"`           | 精确匹配     |
+| `"=18.11.83"`          | 精确匹配     |
+| `">=18.11.0"`          | 最低支持版本 |
+| `"<19.0.0"`            | 低于指定版本 |
+| `">=18.11.0, <19.0.0"` | 左闭右开区间 |
+
+不兼容时输出形如：
+
+```text
+/path/to/gfproject.json requires Goldfish version >=18.11.0, <19.0.0, but current version is 19.0.0.
+```
+
+读取与检查接口见 `(liii gfproject version)` 的 `gfproject-goldfish-version` 与
+`gfproject-check-goldfish-version!`。
 
 完整结构及字段约束以 `library/resources/gfproject.schema.json` 为准。
 

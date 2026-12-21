@@ -27,29 +27,17 @@
     (liii gfproject config)
     (liii gfproject external)
     (liii gfproject get store)
+    (liii gfproject version)
   ) ;import
-  (export gfproject-find-tool-root
-    gfproject-resolve-tool
-    gfproject-resolve-tool-bundle
-    gfproject-prepare-and-run-tool %gfproject-prepare-and-run-tool
-    gfproject-run-tool
-    gfproject-expand-tools-dir
-    gfproject-parse-import-spec
-    gfproject-find-project-root
-    gfproject-tool-conflict?
-    gfproject-error->string
-    gfproject-tool-base-dir
-    ;; re-export 自 (liii gfproject config)，保持旧 API 兼容
-    gfproject-root
-    gfproject-get-gf-lib
-    gfproject-find-lib-path
-    gfproject-find-local-path
-    gfproject-find-user-path
-    gfproject-extract-tools
-    gfproject-deep-merge
-    gfproject-load-config-bundle
-    gfproject-load-config
-    bundle-ref
+  (export gfproject-find-tool-root gfproject-resolve-tool
+    gfproject-resolve-tool-bundle gfproject-prepare-and-run-tool
+    %gfproject-prepare-and-run-tool gfproject-run-tool
+    gfproject-expand-tools-dir gfproject-parse-import-spec
+    gfproject-find-project-root gfproject-tool-conflict? gfproject-error->string
+    gfproject-tool-base-dir gfproject-root gfproject-get-gf-lib
+    gfproject-find-lib-path gfproject-find-local-path gfproject-find-user-path
+    gfproject-extract-tools gfproject-deep-merge gfproject-load-config-bundle
+    gfproject-load-config bundle-ref
   ) ;export
   (begin
 
@@ -58,9 +46,8 @@
       (catch-error->string #f info)
     ) ;define
 
-    ;; (gfproject-expand-tools-dir dir [base-dir])
-    ;; base-dir 为 #f 时保持旧行为（相对项目根/cwd）；否则相对 base-dir 展开。
-    ;; 用户层配置的 tools_dir 以 ~/.gf 为基准，项目层以项目根为基准。
+    ;; (gfproject-expand-tools-dir dir [base-dir]) base-dir 为 #f 时相对项目根/cwd；
+    ;; 否则相对 base-dir 展开；用户层以 ~/.gf 为基准，项目层以项目根为基准。
     (define (gfproject-expand-tools-dir dir . rest)
       (let* ((base-dir (if (pair? rest) (car rest) #f)) (p (path-expanduser dir)))
         (path->string
@@ -164,8 +151,8 @@
       ) ;let
     ) ;define
 
-    ;; ; [1131] 内置工具隔离：用户/本地注册与内置注册表重名且来源不同时判定冲突；
-    ;; ; 仓库内开发时 lib_path 与 local_path 指向同一文件，不算冲突。
+    ;; ; [1131] 内置工具隔离：用户/本地注册与内置重名且来源不同时判冲突；
+    ;; ; 仓库内开发时 lib_path 与 local_path 同一文件不算冲突。
     (define (%gfproject-same-source? a b)
       (and a
         b
@@ -197,7 +184,7 @@
     ) ;define
 
     ;; ; 冲突提示：内置插件不受用户/本地同名注册影响，提示后继续用内置实现。
-    ;; ; 直写 *stderr*：工具 main 可能直接 (exit)，捕获 port 中的提示会丢失
+    ;; ; 直写 *stderr*：工具 main 可能直接 (exit)，捕获 port 中的提示会丢失。
     (define (gfproject--warn-tool-conflict command bundle)
       (let ((p (if (defined? '*stderr*) *stderr* (current-error-port)))
             (lib-path (bundle-ref bundle "lib_path"))
@@ -220,8 +207,7 @@
       ) ;let
     ) ;define
 
-    ;; ; 在 rootlet 中执行 (import <import-spec>)，成功返回 #f，
-    ;; ; 失败返回错误描述字符串
+    ;; ; 在 rootlet 中执行 (import <import-spec>)，成功返回 #f，失败返回错误描述字符串。
     (define (gfproject--try-import import-spec)
       (catch #t
         (lambda () (eval `(import ,import-spec) (rootlet)) #f)
@@ -229,8 +215,7 @@
       ) ;catch
     ) ;define
 
-    ;; ; 调用已加载工具的 main 过程；返回整数退出码，
-    ;; ; rootlet 中没有可调用的 main 时返回 #f
+    ;; ; 调用已加载工具的 main 过程；返回整数退出码，无 main 时返回 #f。
     (define (gfproject--invoke-main)
       (let ((main-proc
               (catch #t (lambda () (eval 'main (rootlet))) (lambda (tag info) #f))
@@ -333,11 +318,10 @@
                   ) ;fail
                   (begin
                     (set! *load-path* (cons tool-root *load-path*))
-                    ;; 外部项目：注入其项目根与全部 domain 根
-                    (if (or has-tools-dir? package-root)
+                    (when (or has-tools-dir? package-root)
                       (gfproject-external-project-load-path! tool-root)
-                      #f
-                    ) ;if
+                      (gfproject-check-tool-project! tool-root)
+                    ) ;when
                     (gfproject--run-loaded-tool (gfproject-parse-import-spec org module) fail)
                   ) ;begin
                 ) ;if
@@ -349,6 +333,9 @@
     ) ;define
 
     (define (gfproject-run-tool command . opt-gf-lib)
+      (unless (member command '("help" "version"))
+        (gfproject-check-local-project!)
+      ) ;unless
       (let ((bundle (apply gfproject-resolve-tool-bundle command opt-gf-lib)))
         (cond ((not bundle) #f)
               ;; ; [1131] 内置插件隔离：用户/本地重名时提示并强制使用内置实现
@@ -361,7 +348,7 @@
       ) ;let
     ) ;define
 
-    ;; ; force-lib? 为 #t 时跳过用户/本地配置，直接用内置（lib 侧）配置执行
+    ;; ; force-lib? 为 #t 时跳过用户/本地配置，直接用内置（lib 侧）配置执行。
     (define (gfproject--dispatch-tool command bundle opt-gf-lib force-lib?)
       (let* ((gf-lib (gfproject--opt-gf-lib opt-gf-lib))
              (has-local? (bundle-ref bundle "has-local-override"))

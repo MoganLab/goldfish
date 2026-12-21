@@ -146,15 +146,13 @@
       (let ((base (gfproject-deep-merge lib-tools user-tools)))
         (if (equal? local-tools '(()))
           base
-          (let loop ((keys (json-keys local-tools)) (acc base))
+          (let loop
+            ((keys (json-keys local-tools)) (acc base))
             (if (null? keys)
               acc
               (let* ((k (car keys)) (v (json-ref local-tools k)))
                 (loop (cdr keys)
-                  (if (json-contains-key? acc k)
-                    (json-set acc k v)
-                    (json-push acc k v)
-                  ) ;if
+                  (if (json-contains-key? acc k) (json-set acc k v) (json-push acc k v))
                 ) ;loop
               ) ;let*
             ) ;if
@@ -177,8 +175,7 @@
              ;; local 层显式注册的工具整体覆盖低层条目，不逐键合并——
              ;; 否则本仓库用 tools_dir 开发时，user 层的 package 字段会残留，
              ;; 导致 gf <tool> 误走缓存包而非本仓库代码。
-             (merged-tools (%merge-tools-local-override lib-tools user-tools local-tools)
-             ) ;merged-tools
+             (merged-tools (%merge-tools-local-override lib-tools user-tools local-tools))
              (lib-domains (gfproject-extract-domains lib-config))
              (user-domains (gfproject-extract-domains user-config))
              (local-domains (gfproject-extract-domains local-config))

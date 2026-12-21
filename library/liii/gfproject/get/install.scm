@@ -30,6 +30,7 @@
     (liii string)
     (liii gfproject config)
     (liii gfproject package)
+    (liii gfproject version)
     (liii gfproject get source)
     (liii gfproject get store)
     (liii gfproject get fetch)
@@ -305,12 +306,18 @@
           (lambda ()
             (let* ((pkg+config (get-read-project-package dir))
                    (package (car pkg+config))
+                   (pkg-config (cdr pkg+config))
                    (id (gfproject-package-id package))
                    (config-path (path-join (get-user-dir) "gfproject.json"))
                    (config (get-read-json config-path))
                   ) ;
               (%check-identity requested-id package)
               (%check-source-conflict config id kind source ref force?)
+              ;; 安装前检查待安装包自身 gfproject.json 声明的 goldfish_version；
+              ;; 不兼容时抛 value-error，不写入用户配置与锁文件。
+              (gfproject-check-goldfish-version! pkg-config
+                (path->string (path-join dir "gfproject.json"))
+              ) ;gfproject-check-goldfish-version!
               (let* ((root (if (eq? kind 'path) dir (%install-tree tmp package resolved-ref)))
                      (config (get-json-set config
                                "depends"

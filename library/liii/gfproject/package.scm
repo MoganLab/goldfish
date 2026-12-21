@@ -93,10 +93,7 @@
 
     ;; version 可选；缺省返回 #f，非字符串时报错。
     (define (%package-version package)
-      (let ((value (if (json-contains-key? package "version")
-                     (json-ref package "version")
-                     'null
-                   ) ;if
+      (let ((value (if (json-contains-key? package "version") (json-ref package "version") 'null)
             ) ;value
            ) ;
         (cond ((json-null? value) #f)
