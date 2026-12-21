@@ -106,14 +106,14 @@
             ) ;json-schema-valid?
 ) ;check-true
 
-;; 顶层 goldfish_version 可选字符串字段合法
-(check-true (json-schema-valid? (string->json "{\"goldfish_version\":\">=18.11.0, <19.0.0\"}")
+;; 顶层 goldfish-version 可选字符串字段合法
+(check-true (json-schema-valid? (string->json "{\"goldfish-version\":\">=18.11.0, <19.0.0\"}")
               schema
             ) ;json-schema-valid?
 ) ;check-true
-(check-true (json-schema-valid? (string->json "{\"goldfish_version\":\"18.11.83\"}") schema)
+(check-true (json-schema-valid? (string->json "{\"goldfish-version\":\"18.11.83\"}") schema)
 ) ;check-true
-(check-false (json-schema-valid? (string->json "{\"goldfish_version\":18}") schema)
+(check-false (json-schema-valid? (string->json "{\"goldfish-version\":18}") schema)
 ) ;check-false
 
 ;; package 非法实例

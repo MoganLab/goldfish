@@ -1,5 +1,5 @@
 ;; gfproject-check-tool-project!
-;; 检查 tool-root 所属外部/已安装项目 gfproject.json 的 goldfish_version 字段。
+;; 检查 tool-root 所属外部/已安装项目 gfproject.json 的 goldfish-version 字段。
 ;;
 ;; 语法
 ;; ----
@@ -56,7 +56,7 @@
   ) ;lambda
 ) ;with-temp-dir
 
-;; 外部项目无 goldfish_version：通过
+;; 外部项目无 goldfish-version：通过
 (with-temp-dir
   (lambda (base)
     (let ((tool-root (path-join base "ext" "foo")))
@@ -67,26 +67,26 @@
   ) ;lambda
 ) ;with-temp-dir
 
-;; 外部项目 goldfish_version 满足：通过
+;; 外部项目 goldfish-version 满足：通过
 (with-temp-dir
   (lambda (base)
     (let ((tool-root (path-join base "ext" "foo")))
       (path-mkdir tool-root #t #t)
       (path-write-text (path-join base "ext" "gfproject.json")
-        (string-append "{\"goldfish_version\":\"" (version) "\"}")
+        (string-append "{\"goldfish-version\":\"" (version) "\"}")
       ) ;path-write-text
       (check (gfproject-check-tool-project! (path->string tool-root)) => #t)
     ) ;let
   ) ;lambda
 ) ;with-temp-dir
 
-;; 外部项目 goldfish_version 不满足：抛 value-error
+;; 外部项目 goldfish-version 不满足：抛 value-error
 (with-temp-dir
   (lambda (base)
     (let ((tool-root (path-join base "ext" "foo")))
       (path-mkdir tool-root #t #t)
       (path-write-text (path-join base "ext" "gfproject.json")
-        "{\"goldfish_version\":\"99.0.0\"}"
+        "{\"goldfish-version\":\"99.0.0\"}"
       ) ;path-write-text
       (check-catch 'value-error
         (gfproject-check-tool-project! (path->string tool-root))
@@ -101,7 +101,7 @@
     (let ((tool-root (path-join base "ext" "foo")))
       (path-mkdir tool-root #t #t)
       (path-write-text (path-join base "ext" "gfproject.json")
-        "{\"goldfish_version\":\"~1.0.0\"}"
+        "{\"goldfish-version\":\"~1.0.0\"}"
       ) ;path-write-text
       (check-catch 'value-error
         (gfproject-check-tool-project! (path->string tool-root))
@@ -111,7 +111,7 @@
 ) ;with-temp-dir
 
 ;; 用户级注册表 ~/.gf/gfproject.json 不是项目声明：当 tool-root 向上
-;; 定位到的 gfproject.json 正是用户配置时，其 goldfish_version 不门禁。
+;; 定位到的 gfproject.json 正是用户配置时，其 goldfish-version 不门禁。
 ;; 构造隔离 HOME，在其 .gf 下放声明不兼容版本的 gfproject.json 与工具目录，
 ;; 验证检查通过。
 (let* ((base
@@ -128,7 +128,7 @@
   (path-mkdir tool-root #t #t)
   ;; 用户配置声明不兼容版本；tool-root 位于其下，向上定位到用户配置目录
   (path-write-text (path-join gf-dir "gfproject.json")
-    "{\"goldfish_version\":\"99.0.0\"}"
+    "{\"goldfish-version\":\"99.0.0\"}"
   ) ;path-write-text
   (putenv "HOME" (path->string home-dir))
   (when (os-windows?)

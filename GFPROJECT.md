@@ -34,9 +34,9 @@ Scheme `import`、domains 或工具加载行为。
 `domains` 描述项目内部板块及其加载根，`depends-on` 表示内部 domain 依赖；`tools` 注册
 `gf` 子命令。两者的既有语义保持不变。顶层允许扩展字段，以便后续配置演进。
 
-## goldfish\_version
+## goldfish-version
 
-`goldfish_version` 是可选的顶层字段，声明当前项目支持的 Goldfish 版本范围。省略时不限制
+`goldfish-version` 是可选的顶层字段，声明当前项目支持的 Goldfish 版本范围。省略时不限制
 版本；声明后，运行项目命令、加载外部工具与 `gf get` 安装包时会检查当前 Goldfish 版本，
 不在范围内则报错并停止，`gf help` 与 `gf version` 不受限。检查只覆盖单一配置文件自身的声明，
 不继承内置层或用户层的版本限制。
@@ -46,7 +46,7 @@ Scheme `import`、domains 或工具加载行为。
 条件之间为 AND（同时满足）关系，运算符与版本之间允许空白。
 
 ```json
-"goldfish_version": ">=18.11.0, <19.0.0"
+"goldfish-version": ">=18.11.0, <19.0.0"
 ```
 
 | 写法                   | 含义         |

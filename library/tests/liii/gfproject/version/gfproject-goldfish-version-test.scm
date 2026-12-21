@@ -1,5 +1,5 @@
 ;; gfproject-goldfish-version
-;; 读取 gfproject.json 顶层 goldfish_version 字段。
+;; 读取 gfproject.json 顶层 goldfish-version 字段。
 ;;
 ;; 语法
 ;; ----
@@ -33,36 +33,36 @@
 (check (gfproject-goldfish-version (string->json "{\"domains\":{}}")) => #f)
 (check (gfproject-goldfish-version #f) => #f)
 ;; null 视为缺省
-(check (gfproject-goldfish-version (string->json "{\"goldfish_version\":null}"))
+(check (gfproject-goldfish-version (string->json "{\"goldfish-version\":null}"))
   =>
   #f
 ) ;check
 
 ;; 合法范围字符串原样返回（裸版本视为精确匹配）
-(check (gfproject-goldfish-version (string->json "{\"goldfish_version\":\"18.11.83\"}")
+(check (gfproject-goldfish-version (string->json "{\"goldfish-version\":\"18.11.83\"}")
        ) ;gfproject-goldfish-version
   =>
   "18.11.83"
 ) ;check
-(check (gfproject-goldfish-version (string->json "{\"goldfish_version\":\"v18.11.83\"}")
+(check (gfproject-goldfish-version (string->json "{\"goldfish-version\":\"v18.11.83\"}")
        ) ;gfproject-goldfish-version
   =>
   "v18.11.83"
 ) ;check
 ;; 多条件区间
-(check (gfproject-goldfish-version (string->json "{\"goldfish_version\":\">=18.11.0, <19.0.0\"}")
+(check (gfproject-goldfish-version (string->json "{\"goldfish-version\":\">=18.11.0, <19.0.0\"}")
        ) ;gfproject-goldfish-version
   =>
   ">=18.11.0, <19.0.0"
 ) ;check
 ;; 单个比较运算符
-(check (gfproject-goldfish-version (string->json "{\"goldfish_version\":\">=18.11.0\"}")
+(check (gfproject-goldfish-version (string->json "{\"goldfish-version\":\">=18.11.0\"}")
        ) ;gfproject-goldfish-version
   =>
   ">=18.11.0"
 ) ;check
 ;; 逗号两侧允许空白
-(check (gfproject-goldfish-version (string->json "{\"goldfish_version\":\">= 18.11.0 , < 19.0.0\"}")
+(check (gfproject-goldfish-version (string->json "{\"goldfish-version\":\">= 18.11.0 , < 19.0.0\"}")
        ) ;gfproject-goldfish-version
   =>
   ">= 18.11.0 , < 19.0.0"
@@ -70,35 +70,35 @@
 
 ;; 非字符串报 type-error
 (check-catch 'type-error
-  (gfproject-goldfish-version (string->json "{\"goldfish_version\":18}"))
+  (gfproject-goldfish-version (string->json "{\"goldfish-version\":18}"))
 ) ;check-catch
 (check-catch 'type-error
-  (gfproject-goldfish-version (string->json "{\"goldfish_version\":true}"))
+  (gfproject-goldfish-version (string->json "{\"goldfish-version\":true}"))
 ) ;check-catch
 (check-catch 'type-error
-  (gfproject-goldfish-version (string->json "{\"goldfish_version\":[\"18.11.83\"]}")
+  (gfproject-goldfish-version (string->json "{\"goldfish-version\":[\"18.11.83\"]}")
   ) ;gfproject-goldfish-version
 ) ;check-catch
 
 ;; 非法范围表达式报 value-error
 (check-catch 'value-error
-  (gfproject-goldfish-version (string->json "{\"goldfish_version\":\"\"}"))
+  (gfproject-goldfish-version (string->json "{\"goldfish-version\":\"\"}"))
 ) ;check-catch
 (check-catch 'value-error
-  (gfproject-goldfish-version (string->json "{\"goldfish_version\":\"  \"}"))
+  (gfproject-goldfish-version (string->json "{\"goldfish-version\":\"  \"}"))
 ) ;check-catch
 (check-catch 'value-error
-  (gfproject-goldfish-version (string->json "{\"goldfish_version\":\"~1.0.0\"}"))
+  (gfproject-goldfish-version (string->json "{\"goldfish-version\":\"~1.0.0\"}"))
 ) ;check-catch
 (check-catch 'value-error
-  (gfproject-goldfish-version (string->json "{\"goldfish_version\":\">=abc\"}"))
+  (gfproject-goldfish-version (string->json "{\"goldfish-version\":\">=abc\"}"))
 ) ;check-catch
 (check-catch 'value-error
-  (gfproject-goldfish-version (string->json "{\"goldfish_version\":\">=18.11.0,\"}")
+  (gfproject-goldfish-version (string->json "{\"goldfish-version\":\">=18.11.0,\"}")
   ) ;gfproject-goldfish-version
 ) ;check-catch
 (check-catch 'value-error
-  (gfproject-goldfish-version (string->json "{\"goldfish_version\":\"18.11.0.0\"}")
+  (gfproject-goldfish-version (string->json "{\"goldfish-version\":\"18.11.0.0\"}")
   ) ;gfproject-goldfish-version
 ) ;check-catch
 
