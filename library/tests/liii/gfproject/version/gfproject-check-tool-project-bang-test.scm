@@ -34,14 +34,17 @@
 (define orig-cwd (getcwd))
 
 (define (with-temp-dir proc)
-  (let* ((base (path-join (path-temp-dir)
-                (string-append "gf-ver-tool-" (number->string (getpid))))
-         )) ;base
+  (let* ((base
+           (path-join (path-temp-dir)
+             (string-append "gf-ver-tool-" (number->string (getpid)))
+           ) ;path-join
+         ) ;base
+        ) ;
     (path-mkdir base #t #t)
     (proc base)
     (rmtree (path->string base) #t)
   ) ;let*
-) ;with-temp-dir
+) ;define
 
 ;; tool-root 不在含 gfproject.json 的目录树中：返回 #t
 (with-temp-dir
@@ -58,8 +61,7 @@
   (lambda (base)
     (let ((tool-root (path-join base "ext" "foo")))
       (path-mkdir tool-root #t #t)
-      (path-write-text (path-join base "ext" "gfproject.json")
-        "{\"domains\":{}}")
+      (path-write-text (path-join base "ext" "gfproject.json") "{\"domains\":{}}")
       (check (gfproject-check-tool-project! (path->string tool-root)) => #t)
     ) ;let
   ) ;lambda
@@ -71,7 +73,8 @@
     (let ((tool-root (path-join base "ext" "foo")))
       (path-mkdir tool-root #t #t)
       (path-write-text (path-join base "ext" "gfproject.json")
-        (string-append "{\"goldfish_version\":\"" (version) "\"}"))
+        (string-append "{\"goldfish_version\":\"" (version) "\"}")
+      ) ;path-write-text
       (check (gfproject-check-tool-project! (path->string tool-root)) => #t)
     ) ;let
   ) ;lambda
@@ -83,9 +86,11 @@
     (let ((tool-root (path-join base "ext" "foo")))
       (path-mkdir tool-root #t #t)
       (path-write-text (path-join base "ext" "gfproject.json")
-        "{\"goldfish_version\":\"99.0.0\"}")
+        "{\"goldfish_version\":\"99.0.0\"}"
+      ) ;path-write-text
       (check-catch 'value-error
-        (gfproject-check-tool-project! (path->string tool-root)))
+        (gfproject-check-tool-project! (path->string tool-root))
+      ) ;check-catch
     ) ;let
   ) ;lambda
 ) ;with-temp-dir
@@ -96,12 +101,47 @@
     (let ((tool-root (path-join base "ext" "foo")))
       (path-mkdir tool-root #t #t)
       (path-write-text (path-join base "ext" "gfproject.json")
-        "{\"goldfish_version\":\"~1.0.0\"}")
+        "{\"goldfish_version\":\"~1.0.0\"}"
+      ) ;path-write-text
       (check-catch 'value-error
-        (gfproject-check-tool-project! (path->string tool-root)))
+        (gfproject-check-tool-project! (path->string tool-root))
+      ) ;check-catch
     ) ;let
   ) ;lambda
 ) ;with-temp-dir
+
+;; 用户级注册表 ~/.gf/gfproject.json 不是项目声明：当 tool-root 向上
+;; 定位到的 gfproject.json 正是用户配置时，其 goldfish_version 不门禁。
+;; 构造隔离 HOME，在其 .gf 下放声明不兼容版本的 gfproject.json 与工具目录，
+;; 验证检查通过。
+(let* ((base
+         (path-join (path-temp-dir)
+           (string-append "gf-ver-tool-user-" (number->string (getpid)))
+         ) ;path-join
+       ) ;base
+       (home-dir (path-join base "home"))
+       (gf-dir (path-join home-dir ".gf"))
+       (tool-root (path-join gf-dir "tools" "foo"))
+       (orig-home (getenv "HOME"))
+       (orig-profile (getenv "USERPROFILE"))
+      ) ;
+  (path-mkdir tool-root #t #t)
+  ;; 用户配置声明不兼容版本；tool-root 位于其下，向上定位到用户配置目录
+  (path-write-text (path-join gf-dir "gfproject.json")
+    "{\"goldfish_version\":\"99.0.0\"}"
+  ) ;path-write-text
+  (putenv "HOME" (path->string home-dir))
+  (when (os-windows?)
+    (putenv "USERPROFILE" (path->string home-dir))
+  ) ;when
+  (check (gfproject-check-tool-project! (path->string tool-root)) => #t)
+  ;; 还原环境并清理
+  (if orig-home (putenv "HOME" orig-home) (unsetenv "HOME"))
+  (when (os-windows?)
+    (if orig-profile (putenv "USERPROFILE" orig-profile) (unsetenv "USERPROFILE"))
+  ) ;when
+  (rmtree (path->string base) #t)
+) ;let*
 
 (chdir orig-cwd)
 

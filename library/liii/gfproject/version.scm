@@ -96,14 +96,22 @@
 
     ;; 检查 tool-root 所属外部/已安装项目 gfproject.json 的 goldfish_version。
     ;; tool-root 无法定位到项目根时（如内置工具目录）返回 #t，不报错。
+    ;; 用户级注册表 ~/.gf/gfproject.json 不是项目声明，其 goldfish_version
+    ;; 不作为工具门禁；当向上定位到的项目根就是用户配置目录时跳过检查。
     (define (gfproject-check-tool-project! tool-root)
       (let ((ext-root (gfproject-find-project-root tool-root)))
         (if (not ext-root)
           #t
-          (let ((cfg-path (path-join ext-root "gfproject.json")))
-            (gfproject-check-goldfish-version! (gfproject-read-file cfg-path)
-              (path->string cfg-path)
-            ) ;gfproject-check-goldfish-version!
+          (let ((user-path (gfproject-find-user-path)))
+            (if (and user-path
+                     (string=? ext-root (path->string (path-parent (path user-path)))))
+              #t
+              (let ((cfg-path (path-join ext-root "gfproject.json")))
+                (gfproject-check-goldfish-version! (gfproject-read-file cfg-path)
+                  (path->string cfg-path)
+                ) ;gfproject-check-goldfish-version!
+              ) ;let
+            ) ;if
           ) ;let
         ) ;if
       ) ;let
