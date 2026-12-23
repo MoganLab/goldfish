@@ -83,6 +83,10 @@
       {
         "path": "bignum/tests/liii/bignum/square-scheme-base-test.scm",
         "reason": "验证 +bignum 模式下显式 (import (scheme base)) 的回归，刻意只导入标准 R7RS 库而不引入 (liii check)"
+      },
+      {
+        "path": "bignum/tests/liii/bignum/exact-integer-sqrt-scheme-base-test.scm",
+        "reason": "验证 +bignum 模式下显式 (import (scheme base)) 的回归，刻意只导入标准 R7RS 库而不引入 (liii check)"
       }
     ],
     "define-record-type": [
