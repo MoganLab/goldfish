@@ -12467,8 +12467,10 @@ static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with
 	    {
 	      buf[0] = '#';
 	      memcpy(buf + 1, name, nlen + 1);
+	      /* 传递外层 radix（如 #x#i10 中 #i 继承 #x 的 16），
+		 * 而非硬编码 10，否则嵌套前缀的进制信息会丢失。 */
 	      result = s7_apply_function(sc, sc->bignum_from_string_fn,
-					 set_plist_2(sc, s7_make_string(sc, buf), make_integer(sc, 10)));
+					 set_plist_2(sc, s7_make_string(sc, buf), make_integer(sc, radix)));
 	      free(buf);
 	    }
 	  if ((error_if_bad_number) && (result == sc->F))
