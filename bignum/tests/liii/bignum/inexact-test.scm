@@ -19,5 +19,10 @@
 
 (check (inexact? (inexact (expt 10 30))) => #t)
 (check (inexact 3) => 3.0)
+(check (inexact 0) => 0.0)
+(check (inexact -1) => -1.0)
+(check (inexact 3.) => 3.)
+(check (inexact (/ 6 4)) => 1.5)
+(check (inexact? (inexact (expt 2 1000))) => #t)
 
 (check-report)
