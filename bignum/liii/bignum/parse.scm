@@ -282,6 +282,27 @@
   ) ;cond
 ) ;define
 
+;;; 判断 body 是否为非精确形式：含小数点或指数标记（e/E/s/S/f/F/d/D/l/L）。
+;;; 按 R7RS 6.2.1，此类字面量默认为 inexact，除非显式带 #e 前缀。
+
+(define (bn:inexact-form? s)
+  (let ((n (string-length s)))
+    (let loop
+      ((i 0))
+      (if (native:= i n)
+        #f
+        (let ((c (string-ref s i)))
+          (if (or (char=? c #\.) (memv c '(#\e #\E #\s #\S #\f #\F #\d #\D #\l
+                                           #\L)))
+            #t
+            (loop (native:+ i 1))
+          ) ;if
+        ) ;let
+      ) ;if
+    ) ;let
+  ) ;let
+) ;define
+
 (define (bn:string->number str . rest)
   (let ((default-radix (if (null? rest) 10 (car rest))))
     (let-values (((exactness radix body) (bn:parse-prefixes str default-radix)))
@@ -302,6 +323,11 @@
              (or (bn:parse-exact-decimal body) (apply native:string->number str rest))
             ) ;
             ((apply native:string->number str rest) => (lambda (v) v))
+            ((and (not (eq? exactness 'exact)) (native:= radix 10) (bn:inexact-form? body))
+             (let ((v (bn:parse-exact-decimal body)))
+               (if v (bn:inexact v) #f)
+             ) ;let
+            ) ;
             ((native:= radix 10)
              (bn:apply-exactness (bn:parse-exact-decimal body) exactness)
             ) ;
@@ -325,6 +351,11 @@
            (or (bn:apply-exactness (native:string->number body r) exactness)
              (bn:apply-exactness (bn:parse-exact-decimal body) exactness)
            ) ;or
+          ) ;
+          ((and (not exactness) (native:= r 10) (bn:inexact-form? body))
+           (let ((v (bn:parse-exact-decimal body)))
+             (if v (bn:inexact v) #f)
+           ) ;let
           ) ;
           ((and (not exactness) (native:= r 10)) (bn:parse-exact-decimal body))
           (else #f)
