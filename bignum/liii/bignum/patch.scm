@@ -29,6 +29,7 @@
         (let-set! base-env 'exact-integer? bn:exact-integer?)
         (let-set! base-env 'square bn:square)
         (let-set! base-env 'exact-integer-sqrt bn:exact-integer-sqrt)
+        (let-set! base-env 'inexact bn:inexact)
       ) ;when
     ) ;let
   ) ;when
