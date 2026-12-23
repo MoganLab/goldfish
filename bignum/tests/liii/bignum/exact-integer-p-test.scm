@@ -19,5 +19,12 @@
 
 (check (exact-integer? (expt 10 30)) => #t)
 (check (exact-integer? 1.0) => #f)
+(check (exact-integer? 0) => #t)
+(check (exact-integer? -1) => #t)
+(check (exact-integer? 1/2) => #f)
+(check (exact-integer? (expt 2 63)) => #t)
+(check (exact-integer? (expt 2 119)) => #t)
+(check (exact-integer? (- (expt 2 140))) => #t)
+(check (exact-integer? "123") => #f)
 
 (check-report)

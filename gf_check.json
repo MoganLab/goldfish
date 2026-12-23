@@ -75,6 +75,10 @@
       {
         "path": "library/tests/srfi/srfi-64/",
         "reason": "SRFI-64 单元测试使用 (srfi srfi-64) 自身而非 (liii check)，不以 (check-report) 结尾"
+      },
+      {
+        "path": "bignum/tests/liii/bignum/exact-integer-scheme-base-test.scm",
+        "reason": "验证 +bignum 模式下显式 (import (scheme base)) 的回归，刻意只导入标准 R7RS 库而不引入 (liii check)"
       }
     ],
     "define-record-type": [
@@ -86,6 +90,7 @@
     "no-glue": [
       "bench/",
       "r7rs/scheme/boot.scm",
+      "bignum/liii/bignum/patch.scm",
       "goldfish/srfi/srfi-13.scm",
       "tests/"
     ],

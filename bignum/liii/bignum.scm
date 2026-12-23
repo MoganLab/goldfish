@@ -40,7 +40,7 @@
 
   (include "bignum/native.scm" "bignum/convert.scm" "bignum/rat.scm"
     "bignum/complex.scm" "bignum/arithmetic.scm" "bignum/integer.scm"
-    "bignum/parse.scm" "bignum/extra.scm"
+    "bignum/parse.scm" "bignum/extra.scm" "bignum/patch.scm"
   ) ;include
 
   (begin
@@ -390,5 +390,10 @@
         bn:write-bignum
       ) ;s7-set-bignum-hooks!
     ) ;when
+
+    ;;; 适配 (scheme base) 导出环境：见 bignum/patch.scm。+bignum 模式下用户脚本
+    ;; 可能显式 (import (scheme base))，s7 import 后导入覆盖先前绑定，会重新引入
+    ;; 原生数值过程而遮蔽 bignum 实现；patch 模块按函数替换为 bignum 版本。
+    (bn:patch-scheme-base!)
   ) ;begin
 ) ;define-library
