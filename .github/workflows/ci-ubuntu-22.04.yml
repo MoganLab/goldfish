@@ -3,6 +3,7 @@ on:
   push:
     branches: [ main ]
     paths:
+      - 'bignum/**'
       - 'goldfish/**'
       - 'json/**'
       - 'library/**'
@@ -18,6 +19,7 @@ on:
   pull_request:
     branches: [ main ]
     paths:
+      - 'bignum/**'
       - 'goldfish/**'
       - 'json/**'
       - 'library/**'
@@ -97,6 +99,8 @@ jobs:
               - 'library/**'
             cmark:
               - 'cmark/**'
+            bignum:
+              - 'bignum/**'
             tui:
               - 'tui/**'
             tools_shared:
@@ -133,6 +137,9 @@ jobs:
       - name: run cmark tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.cmark == 'true'
         run: bin/gf test cmark/tests/
+      - name: run bignum tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.bignum == 'true'
+        run: bin/gf test bignum/tests/
       - name: run tui tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tui == 'true'
         run: bin/gf test tui/tests/
