@@ -19,12 +19,16 @@
 ) ;define
 
 (define (bn:exact-integer-sqrt n)
-  (if (bigint? n)
-    (let-values (((s r) (bigint-sqrt-and-remainder n)))
-      (values (bn:demote-bigint s) (bn:demote-bigint r))
-    ) ;let-values
-    (native:exact-integer-sqrt n)
-  ) ;if
+  (cond ((not (bn:exact-integer? n))
+         (error 'type-error "n must be an exact non-negative integer" n)
+        ) ;
+        ((bn:negative? n) (error 'value-error "n must be non-negative" n))
+        (else
+          (let-values (((s r) (bigint-sqrt-and-remainder (bn:to-bigint n))))
+            (values (bn:demote-bigint s) (bn:demote-bigint r))
+          ) ;let-values
+        ) ;else
+  ) ;cond
 ) ;define
 
 (define (bn:floor-quotient x y)
