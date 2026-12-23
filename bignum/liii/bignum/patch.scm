@@ -27,6 +27,7 @@
     (let ((base-env (g_library-ref '(scheme base))))
       (when base-env
         (let-set! base-env 'exact-integer? bn:exact-integer?)
+        (let-set! base-env 'square bn:square)
       ) ;when
     ) ;let
   ) ;when
