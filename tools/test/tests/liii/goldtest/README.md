@@ -55,3 +55,18 @@ gf doc liii/goldtest "函数名"
 
 - `run-goldtest` - 执行测试主流程
 - `main` - 命令行入口
+
+## 执行流程
+
+`run-goldtest` 的执行顺序：
+
+1. 解析原始参数，必要时切换到 `tests/` 所在的父目录。
+2. 计算 `--all` / `--changed-since` / `-j` / `--force` / `--clear-cache` /
+   `--verbose` 等选项。
+3. 若 `--clear-cache`，清空测试缓存目录后输出提示。
+4. 按路由结果（非 main 分支默认 `--changed-since=main`）确定 `final-since` 与
+   `need-run-all`，再聚合全部 domain 的测试文件并筛选。
+5. 单个测试文件目标（`arg-type` 为 `file`）会自动绕过缓存读取、每次真实执行，
+   成功后仍写缓存以供后续批量运行命中。
+6. 调用 `execute-tests`：`jobs > 1` 走并行，否则串行折叠；最终由 `display-summary`
+   输出统计并按失败数退出（非零返回 `-1`）。

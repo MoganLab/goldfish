@@ -43,9 +43,30 @@ Action Cache Key 由解释器二进制哈希、测试文件哈希、tools 内部
 
 ### 缓存读写
 
-- `test-cache-base-dir` - 缓存根目录（~/.cache/goldfish/test/<version>/）
+- `test-cache-base-dir` - 缓存根目录（\~/.cache/goldfish/test/<version>/）
 - `test-cache-path` - 由 Key 计算分片缓存文件路径
 - `test-cache-hit?` - 检查缓存是否命中
 - `test-cache-touch!` - 创建缓存条目（空文件）
 - `test-cache-record!` - 按退出码记录缓存（失败绝不缓存）
 - `test-cache-clear!` - 清空测试缓存目录
+
+## Cache Key 组成
+
+`compute-test-action-key` 是纯函数，按四因子拼接后取 SHA-256：
+
+1. **bin-hash**：`executable` 文件内容的 SHA-256（进程内缓存，见 `%get-bin-hash`）。
+2. **test-file-hash**：`<规范路径>:<文件内容SHA-256>`。规范路径由
+   `%canonical-test-id` 将相对路径转为 `cwd` 下的绝对路径，防止不同项目间
+   同名相对路径碰撞。
+3. **tools-deps-hash**：对 `find-test-dependencies` 返回的全部依赖文件内容
+   计算确定性串联指纹（每行 `<path>=<sha256>\n`），见 `compute-tools-deps-hash`；
+   单文件哈希按路径进程内缓存（`%cached-file-sha256`）。
+4. **argv-flags**：执行参数标志（`-m`、`-I` 等 domain 执行参数）。
+
+## 缓存策略
+
+- 缓存根目录：`~/.cache/goldfish/test/<version>/`（`test-cache-base-dir`）。
+- 分片路径：`<base-dir>/<前2位hash>/<剩余62位hash>`（`test-cache-path`）。
+- 仅 `exit-code == 0` 时持久化（`test-cache-record!`）；失败时若存在旧缓存条目
+  则删除，绝不缓存失败结果。
+- 命中判定基于空文件存在性（`test-cache-hit?`）。

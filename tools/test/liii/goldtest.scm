@@ -203,8 +203,6 @@
                (arg-type (car parsed))
                (arg-value (cdr parsed))
               ) ;
-          ;; 单个测试文件目标：跳过缓存读取，每次真实执行；
-          ;; 成功后仍写缓存（供后续批量运行命中）
           (set-test-cache-force! (or force? (eq? arg-type 'file)))
           (if (and clear-cache? (not arg-type) (not changed-since) (not all-mode))
             (exit 0)

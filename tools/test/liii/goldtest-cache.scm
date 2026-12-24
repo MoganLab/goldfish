@@ -35,7 +35,6 @@
   ) ;export
   (begin
 
-    ;; 判断给定测试文件路径是否属于 tools/ 目录（保留导出以兼容历史调用）
     (define (tools-test-path? path)
       (cond ((not (string? path)) #f)
             ((string-starts? path "tools/") #t)
@@ -85,7 +84,6 @@
       ) ;if
     ) ;define
 
-    ;; 对依赖列表中的文件内容计算确定性串联指纹
     (define (compute-tools-deps-hash deps)
       (if (null? deps)
         (sha256 "")
@@ -101,7 +99,6 @@
       ) ;if
     ) ;define
 
-    ;; 规范化测试文件绝对路径（防止不同项目同名相对路径碰撞）
     (define (%canonical-test-id test-file)
       (let ((p (path test-file)))
         (if (path-absolute? p)
@@ -111,7 +108,6 @@
       ) ;let
     ) ;define
 
-    ;; 纯函数：根据四大因子计算 Action Cache Key
     (define (compute-test-action-key bin-hash test-file-hash tools-deps-hash argv-flags)
       (sha256 (string-append bin-hash ":" test-file-hash ":" tools-deps-hash ":" argv-flags)
       ) ;sha256
@@ -128,7 +124,6 @@
       *cached-bin-hash*
     ) ;define
 
-    ;; 综合计算单测试文件的 Action Key
     (define (test-action-key test-file . maybe-flags)
       (let* ((bin-hash (%get-bin-hash))
              (file-hash (if (file-exists? test-file) (sha256-by-file test-file) ""))
@@ -142,12 +137,10 @@
       ) ;let*
     ) ;define
 
-    ;; 缓存根目录：~/.cache/goldfish/test/<version>/
     (define (test-cache-base-dir)
       (goldtool-cache-base-dir "test")
     ) ;define
 
-    ;; 缓存文件路径：<base-dir>/<前2位hash>/<剩余62位hash>
     (define (test-cache-path key)
       (let ((prefix (substring key 0 2))
             (rest (substring key 2))
@@ -157,17 +150,14 @@
       ) ;let
     ) ;define
 
-    ;; 检查缓存是否命中
     (define (test-cache-hit? path)
       (goldtool-cache-hit? path)
     ) ;define
 
-    ;; 写入缓存（创建空文件）
     (define (test-cache-touch! path)
       (goldtool-cache-touch path)
     ) ;define
 
-    ;; 根据退出码记录缓存（仅 exit-code==0 时持久化，失败绝不缓存）
     (define (test-cache-record! path exit-code)
       (if (zero? exit-code)
         (test-cache-touch! path)
@@ -177,7 +167,6 @@
       ) ;if
     ) ;define
 
-    ;; 递归删除目录辅助函数
     (define (%rmdir-rec d)
       (when (path-dir? (path d))
         (let ((entries (path-list (path d))))
@@ -197,7 +186,6 @@
       ) ;when
     ) ;define
 
-    ;; 清理测试缓存目录
     (define (test-cache-clear!)
       (let ((base (test-cache-base-dir)))
         (when (path-dir? (path base))

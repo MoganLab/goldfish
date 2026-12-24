@@ -14,11 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; 测试报告渲染：失败日志回显、失败行打印、捕获输出尾部转储与
-;; Summary 汇总统计（含 cached 命中数展示）。
-;; 注意：%report-test-failure 会经 (liii par) 跨 (liii go) worker
-;; 会话执行，其自由符号必须是本库或主库导出绑定。
-
 (define-library (liii goldtest-runner-report)
   (import (scheme base)
     (scheme file)
@@ -35,7 +30,6 @@
   ) ;export
   (begin
 
-    ;; 缓存命中统计（主会话使用；worker 侧命中数经结果列表统计）
     (define *cached-count* 0)
 
     (define (cached-count-reset!)
@@ -79,7 +73,6 @@
       ) ;map
     ) ;define
 
-    ;; 汇总（逐文件结果已在运行时即时打印，此处只输出统计与失败清单）
     (define (display-summary test-results)
       (let* ((total (length test-results))
              (passed
@@ -115,7 +108,6 @@
       ) ;let*
     ) ;define
 
-    ;; 统计缓存命中次数：由主会话在收集并行结果后调用
     (define (%count-cached-results raw-results)
       (count
         (lambda (r)
@@ -125,8 +117,6 @@
       ) ;count
     ) ;define
 
-    ;; 打印单文件失败行与捕获输出尾部（导出以便 worker 会话可见）
-    ;; verbose? 为 #t 时不截断输出尾部；rerun 为可直接复制的重跑命令
     (define (%report-test-failure . args)
       (let* ((n (length args))
              (verbose? (and (>= n 6) (list-ref args 5)))
@@ -138,8 +128,6 @@
              (code (if p5 (caddr base) (cadr base)))
              (out (if p5 (cadddr base) (caddr base)))
              (err (if p5 (car (cddddr base)) (cadddr base)))
-             ;; -1 仅表示已确认的执行超时；-2 为子进程启动失败（C++ 层
-             ;; 在 stderr 给出原因），不得误报为 "timeout Ns, killed"。
              (reason
                (cond ((= code -1) (string-append " (timeout " (number->string tmo) "s, killed)\n"))
                      ((= code -2) (string-append " (spawn failed)\n"))
@@ -154,9 +142,6 @@
       ) ;let*
     ) ;define
 
-    ;; 打印捕获文本的末尾若干行（供失败诊断；导出以便 worker 会话可见）
-    ;; 默认只显示末尾 20 行；verbose? 为 #t 时不截断。发生截断且提供
-    ;; rerun 命令时，提示可复制重跑以查看完整输出。
     (define (%dump-captured-tail label text . opts)
       (let ((verbose? (and (pair? opts) (car opts)))
             (rerun
@@ -196,7 +181,6 @@
       ) ;let
     ) ;define
 
-    ;; 将路径中的家目录前缀压缩为 ~（便于复制命令行；不使用 $ 变量）
     (define (%shorten-home path)
       (let ((home (getenv "HOME")))
         (if
@@ -210,7 +194,6 @@
       ) ;let
     ) ;define
 
-    ;; 生成可直接复制运行的单行命令：cd <cwd> && <cmd>（cwd 用 ~ 缩写）
     (define (%runnable-line cwd cmd)
       (if (and (string? cwd) (> (string-length cwd) 0))
         (string-append "cd " (%shorten-home cwd) " && " cmd)
@@ -218,8 +201,6 @@
       ) ;if
     ) ;define
 
-    ;; 重跑路径：cwd 相对 project-root 的域目录 + tests 下相对路径；
-    ;; 无法推导时回退原始 test-file
     (define (%rerun-test-path project-root cwd run-file fallback)
       (let* ((cwd-norm (string-replace (string-trim-right cwd #\/) "\\" "/"))
              (prefix (string-append project-root "/"))
@@ -233,7 +214,6 @@
       ) ;let*
     ) ;define
 
-    ;; 并行模式单文件进度前缀：  [idx/total] file ...
     (define (%progress-prefix idx total test-file)
       (string-append "  ["
         (number->string (+ idx 1))
@@ -250,7 +230,6 @@
       (flush-output-port (current-output-port))
     ) ;define
 
-    ;; 索引化任务向量：元素为 (list idx file)，供并行闭包携带序号
     (define (%build-indexed-vec test-files)
       (list->vector
         (let loop
