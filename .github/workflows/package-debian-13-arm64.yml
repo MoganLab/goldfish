@@ -57,18 +57,21 @@ jobs:
           pkg-config \
           devscripts \
           debhelper \
-          ninja-build
+          ninja-build \
+          libcurl4-openssl-dev \
+          libssl-dev
         # 见 package.yml package-debian job 说明：镜像预装 /usr/bin/cmake 缺共享库，
         # 用 trixie 主仓库 cmake（3.31.6，依赖声明完整）覆盖它
         apt-get install -y cmake
         apt-get install -y -t trixie-backports xmake
 
-    - name: Assert Debian on ARM64
+    - name: Assert Debian 13 on ARM64
       run: |
         set -e
         . /etc/os-release
         echo "ID=$ID VERSION_ID=$VERSION_ID PRETTY_NAME=$PRETTY_NAME"
         test "$ID" = debian
+        test "$VERSION_ID" = "13"
         arch="$(uname -m)"
         echo "uname -m: $arch"
         test "$arch" = aarch64
@@ -117,30 +120,15 @@ jobs:
           ${{ env.XMAKE_GLOBALDIR }}/.xmake/packages
         key: debian-13-arm64-xrepo-${{ hashFiles('**/xmake.lua') }}
 
-    - name: Fetch xmake deb template
-      run: |
-        TEMPLATE_ROOT=.tmp/xpack-deb-template/debian
-        BASE_URL=https://raw.githubusercontent.com/xmake-io/xmake/v3.0.8/xmake/scripts/xpack/deb/debian
-
-        mkdir -p "$TEMPLATE_ROOT/source"
-        curl -fsSL "$BASE_URL/README.Debian" -o "$TEMPLATE_ROOT/README.Debian"
-        curl -fsSL "$BASE_URL/changelog" -o "$TEMPLATE_ROOT/changelog"
-        curl -fsSL "$BASE_URL/control" -o "$TEMPLATE_ROOT/control"
-        curl -fsSL "$BASE_URL/copyright" -o "$TEMPLATE_ROOT/copyright"
-        curl -fsSL "$BASE_URL/rules" -o "$TEMPLATE_ROOT/rules"
-        curl -fsSL "$BASE_URL/source/format" -o "$TEMPLATE_ROOT/source/format"
-        sed -i '2a export XMAKE_ROOT=y' "$TEMPLATE_ROOT/rules"
-        # dpkg-buildpackage 会清洗环境变量，在 rules 里显式固定包缓存目录，
-        # 复用 xrepo 缓存并保证 rules 内重建时能找到已装依赖
-        sed -i "2a export XMAKE_GLOBALDIR=${XMAKE_GLOBALDIR}" "$TEMPLATE_ROOT/rules"
-        chmod +x "$TEMPLATE_ROOT/rules"
-
     - name: Config and Build
       run: |
-        sed -i 's|"deb", "rpm", "srpm"|"deb"|g' xmake.lua
-        sed -i '/set_formats("deb")/a\        set_specfile(".tmp/xpack-deb-template/debian")' xmake.lua
-        xmake config -vyD -o tmp/build
+        xmake config -vyD -o tmp/build -m release
         xmake build goldfish
+        ldd bin/gf
+        ldd bin/gf | grep 'libcurl\.so\.4 =>'
+        ldd bin/gf | grep 'libssl\.so\.3 =>'
+        ldd bin/gf | grep 'libcrypto\.so\.3 =>'
+        ! ldd bin/gf | grep 'not found'
 
     - name: Build function doc index
       run: ./bin/gf doc --build-json
@@ -175,7 +163,8 @@ jobs:
                 ver=$(echo "$info" | grep "^Version" | cut -d' ' -f2- || echo "")
                 arch=$(echo "$info" | grep "^Architecture" | cut -d' ' -f2- || echo "")
 
-                echo "| Debian 13 ARM64 | \`$(basename "$deb")\` | $size | $ver | $arch |" >> $GITHUB_STEP_SUMMARY
+                bytes=$(stat -c %s "$deb")
+                echo "| Debian 13 ARM64 | \`$(basename "$deb")\` | $size ($bytes 字节) | $ver | $arch |" >> $GITHUB_STEP_SUMMARY
             fi
         done
 
