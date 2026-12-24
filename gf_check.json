@@ -103,8 +103,7 @@
       "demo/",
       "goldfish/",
       "library/",
-      "r7rs/",
-      "tools/windows-tz/"
+      "r7rs/"
     ],
     "define-record-type": [
       {
