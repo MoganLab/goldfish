@@ -104,18 +104,10 @@
       "goldfish/",
       "library/",
       "r7rs/",
-      "tests/",
       "tools/doc/",
-      "tools/fix/",
       "tools/fmt/",
       "tools/get/",
-      "tools/json/",
-      "tools/pi/",
-      "tools/pr/",
       "tools/remove/",
-      "tools/repl/",
-      "tools/source/",
-      "tools/version/",
       "tools/windows-tz/"
     ],
     "define-record-type": [
