@@ -135,7 +135,6 @@
       ) ;memq
     ) ;define
 
-    ;; Return (loop-name bindings body) only for ordinary binding lists.
     (define (%let-parts form)
       (and (list? form)
         (pair? (cdr form))

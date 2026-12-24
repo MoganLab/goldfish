@@ -149,7 +149,6 @@
       ) ;string-append
     ) ;define
 
-    ;; cap 下实际展示的违规条数（不含汇总行）
     (define (%count-shown violations cap)
       (let ((total (vector-length violations)))
         (let loop
@@ -171,7 +170,6 @@
     ) ;define
 
     (define (violation-report-lines violations cap)
-      "将违规向量转为展示行：cap 为正整数时同一规则最多展示 cap 条，\n超出部分汇总为一行提示；cap 为 #f 时不封顶全部展示。"
       (let ((total (vector-length violations)))
         (let loop
           ((i 0) (cur-rule #f) (shown 0) (hidden 0) (acc '()))
@@ -199,7 +197,6 @@
     ) ;define
 
     (define (violation-display-hint violations cap)
-      "生成封顶截断时的提示行；未截断或未封顶（cap 为 #f）时返回 #f。"
       (if (not cap)
         #f
         (let* ((total (vector-length violations)) (shown (%count-shown violations cap)))

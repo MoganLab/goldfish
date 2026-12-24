@@ -13,17 +13,14 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint liii goldcheck no-glue) - (liii goldcheck no-glue) 的类型接口
 
 (define-library (hint liii goldcheck no-glue)
   (import (scheme base))
   (export hint-liii/goldcheck/no-glue)
   (begin
 
-    ;; check-no-glue : (string? -> list?)
     (define hint-check-no-glue '((string? -> list?)))
 
-    ;; check-no-glue-duplicates : (list? -> list?)
     (define hint-check-no-glue-duplicates '((list? -> list?)))
 
     (define (hint-liii/goldcheck/no-glue name)

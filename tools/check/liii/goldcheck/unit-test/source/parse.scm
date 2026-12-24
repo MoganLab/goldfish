@@ -188,9 +188,6 @@
                ) ;if
              ) ;let
             ) ;
-            ;; 库体顶层可以直接书写定义形式（等价于隐式 begin 的一部分），
-            ;; 例如 (define-library (x) (export a) (import ...) (define a 1))。
-            ;; 若不识别这类定义，导出符号会被误判为「重导出」。
             (else (extract-form-definitions decl))
       ) ;cond
     ) ;define
@@ -308,10 +305,6 @@
       ) ;let
     ) ;define
 
-    ;; 解析结果缓存：同一文件的库结构会被重导出检查反复解析，
-    ;; 命中缓存可避免重复读文件。用 assoc-list 而非 hash-table：
-    ;; 库结构中不含 #f 元素，assoc+string=? 查重不会歧义，且 assoc-list
-    ;; 是纯 pair 结构，对 worker 会话序列化安全。
     (define *struct-cache* '())
 
     (define (parse-library-structure source-path)
@@ -327,8 +320,6 @@
     ) ;define
 
     (define (lib-spec->relative-source-path spec)
-      ;; 库标识符 -> 板块内相对源码路径（如 (scheme base) -> "scheme/base.scm"）。
-      ;; 板块根目录由调用方按 r7rs/ goldfish/ library/ 依次尝试。
       (string-append (string-join (map symbol->string spec) "/") ".scm")
     ) ;define
 

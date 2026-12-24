@@ -115,7 +115,6 @@
         acc
       ) ;if
     ) ;define
-    ;; define-record-type 规则的内容哈希版本号
     (define %record-type-check-version 1)
 
     (define (check-file-rule-record-export file-path cfg acc)
@@ -147,7 +146,6 @@
       ) ;if
     ) ;define
     (define (check-file file-path cfg)
-      "检查单个文件是否违反启用的度量规则。"
       (let* ((acc1 (check-file-rule-lines file-path cfg '()))
              (acc2 (check-file-rule-depth file-path cfg acc1))
              (acc3 (check-file-rule-record-export file-path cfg acc2))
@@ -167,7 +165,6 @@
       ) ;let*
     ) ;define
 
-    ;; 规则启用且未豁免的目标文件（no-glue/unit-test 共用）
     (define (rule-files-in cfg rule file-vector)
       (filter
         (lambda (f) (not (file-excluded? f (check-rule-excludes cfg rule))))
@@ -176,7 +173,6 @@
     ) ;define
 
     (define (check-files file-vector cfg)
-      "检查文件向量并行执行单文件规则，并检查跨文件 no-glue 唯一归属。"
       (let* ((cfg-text (if cfg (json->string cfg) ""))
              (violations
                (vector-concatenate
@@ -208,7 +204,6 @@
                      (list->vector
                        (filter-excluded-violations
                          (filter (lambda (v) (member (cadr v) (vector->list file-vector) string=?))
-                           ;; 跳过单文件路径已查的 hint，避免重复报告
                            (check-type-hint-except (vector->list file-vector))
                          ) ;filter
                          excludes
@@ -226,9 +221,6 @@
                  (let* ((excludes (check-rule-excludes cfg "unit-test"))
                         (files (rule-files-in cfg "unit-test" file-vector))
                        ) ;
-                   ;; 目录级检查推导出的违规路径（缺失的 README.md、缺失的
-                   ;; 单测文件等）同样要受排除项约束，否则按目录排除的豁免
-                   ;; 配置对目录级检查无效
                    (vector-append violations
                      (list->vector (filter-excluded-violations (check-unit-test-dirs files) excludes)
                      ) ;list->vector
@@ -254,11 +246,9 @@
     ) ;define
 
     (define (run-rule-check files cfg rule-name)
-      "执行单个规则检查，返回 (rule-name ok? elapsed violations)。"
       (let ((single-cfg (single-rule-config cfg rule-name %all-rule-names))
             (limit (cond ((string=? rule-name "max-file-lines") (check-rule-limit cfg rule-name))
                          ((string=? rule-name "max-tree-depth") (check-rule-limit cfg rule-name))
-                         ;; 内容哈希缓存键段：无阈值规则用 0 占位
                          ((string=? rule-name "define-record-type") %record-type-check-version)
                          ((string=? rule-name "no-crlf") 0)
                          ((string=? rule-name "no-glue") #f)
@@ -303,7 +293,6 @@
     ) ;define
 
     (define (only-rule-result parser cfg only files)
-      ;; no-crlf 按配置展开；no-glue 增量时需全仓分析后再按目标过滤
       (let* ((rule-files (if (string=? only "no-crlf") (resolve-no-crlf-files parser cfg) files)
              ) ;rule-files
              (incremental-global? (and (string=? only "no-glue") (parser 'changed-since)))

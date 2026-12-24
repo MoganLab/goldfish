@@ -14,17 +14,14 @@
 ;; under the License.
 ;;
 
-;; (hint liii goldcheck no-comment) - (liii goldcheck no-comment) 的类型接口
 
 (define-library (hint liii goldcheck no-comment)
   (import (scheme base))
   (export hint-liii/goldcheck/no-comment)
   (begin
 
-    ;; check-no-comment : (string? -> list?)
     (define hint-check-no-comment '((string? -> list?)))
 
-    ;; source-file? : (string? -> boolean?)
     (define hint-source-file? '((string? -> boolean?)))
 
     (define (hint-liii/goldcheck/no-comment name)

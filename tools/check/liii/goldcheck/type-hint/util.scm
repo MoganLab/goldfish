@@ -14,7 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; type-hint 规则的基础工具函数。
 
 (define-library (liii goldcheck type-hint util)
   (import (scheme base) (liii string))

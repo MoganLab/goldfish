@@ -14,10 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; 文件级静态检查（spec 8.4 最小子集）：
-;; 用原库 import 依赖的 hint 建立类型环境，检查函数体内过程调用的
-;; 实参类型冲突。字面量与调用返回值参与推导，无法确定的记 unknown，
-;; unknown 不报。只有确定的类型冲突才报告。
 
 (define-library (liii goldcheck type-hint infer)
   (import (scheme base)
@@ -38,12 +34,6 @@
   (export check-infer check-file-infer walk-bodies)
   (begin
 
-    ;; ---------- 环境与检查 ----------
-
-    ;; let 绑定列表 -> 局部类型绑定表
-    ;; 绑定形如 (name value)：name 取 (car b)，value 取 (cadr b)。
-    ;; sequential? 为 #t（let*）时按顺序推导，后面的绑定可见前面的结果；
-    ;; 否则（普通 let、命名 let）为并行语义，只能看到外层的 locals。
     (define (let-bindings bindings env locals sequential?)
       (let loop
         ((bs bindings) (acc locals))
@@ -61,11 +51,6 @@
       ) ;let
     ) ;define
 
-    ;; when/unless 形式：when 的 body 按 test 为真收窄；
-    ;; unless 的 body 按 test 为假（不收窄，保守）检查，但
-    ;; unless 常用作前置校验（body 为 error/return），其后的
-    ;; 序列代码按 test 全部成立收窄——这由 walk-body-seq 处理。
-    ;; 返回 (violations . 收窄后 locals) 供序列传播。
     (define (walk-when-unless rel expr env locals acc head)
       (let* ((test (cadr expr))
              (body (cddr expr))
@@ -80,8 +65,6 @@
       ) ;let*
     ) ;define
 
-    ;; unless body 是否全部为退出控制（error/exit/返回）：
-    ;; 前置校验惯用法，后续序列代码处于测试成立的分支
     (define (unless-exits? body)
       (and (pair? body)
         (pair? (car body))
@@ -89,7 +72,6 @@
       ) ;and
     ) ;define
 
-    ;; 遍历 let 绑定的初始值表达式列表
     (define (walk-let-inits rel bindings env locals acc)
       (let loop
         ((bs bindings) (a acc))
@@ -102,7 +84,6 @@
       ) ;let
     ) ;define
 
-    ;; let 形式：绑定局部类型后在体内继续检查
     (define (walk-let rel expr env locals acc sequential?)
       (let* ((raw (cadr expr))
              (named? (and (symbol? raw) (pair? (cdr expr))))
@@ -115,7 +96,6 @@
       ) ;let*
     ) ;define
 
-    ;; 递归遍历表达式，对环境内函数的调用做实参类型检查
     (define (walk rel expr env locals acc)
       (if (not (pair? expr))
         acc
@@ -131,8 +111,6 @@
                 ((eq? (car expr) 'if) (walk-if walk rel expr env locals acc1))
                 ((eq? (car expr) 'and) (walk-and walk rel expr env locals acc1))
                 ((eq? (car expr) 'cond) (walk-cond walk walk-body rel expr env locals acc1))
-                ;; when/unless 的 body 位于 test 的真/假分支，
-                ;; 收窄信息由序列层（walk-body）传播，此处取违规部分
                 ((memq (car expr) '(when unless))
                  (car (walk-when-unless rel expr env locals acc1 (car expr)))
                 ) ;
@@ -143,8 +121,6 @@
                  (walk-let rel expr env locals acc #t)
                 ) ;
                 (else
-                  ;; 源码中可能存在非严格尾（如宏模板的点对
-                  ;; (a . rest)），cdr 不是 pair 时停止迭代
                   (let loop
                     ((l expr) (a acc1))
                     (if (not (pair? l)) a (loop (cdr l) (walk rel (car l) env locals a)))
@@ -155,8 +131,6 @@
       ) ;if
     ) ;define
 
-    ;; 遍历表达式序列；非 pair 尾停止（同 walk 的点对防护）。
-    ;; (unless <test> (error ...)) 前置校验之后的表达式按 test 成立收窄。
     (define (walk-body rel exprs env locals acc)
       (let loop
         ((l exprs) (ls locals) (a acc))
@@ -169,8 +143,6 @@
       ) ;let
     ) ;define
 
-    ;; 单个表达式 -> (acc . 收窄后 locals)：when/unless 返回收窄信息，
-    ;; 其余形式 locals 不变
     (define (walk-expr rel e env locals acc)
       (if (and (pair? e) (memq (car e) '(when unless)))
         (walk-when-unless rel e env locals acc (car e))
@@ -178,7 +150,6 @@
       ) ;if
     ) ;define
 
-    ;; 数量匹配的候选签名
     (define (arity-match-sigs sigs nargs)
       (filter
         (lambda (s) (let ((p (signature-parts s))) (and p (= (length (car p)) nargs))))
@@ -186,21 +157,16 @@
       ) ;filter
     ) ;define
 
-    ;; 签名第 idx（从 1 计）个参数类型；无签名部分时 any?
     (define (sig-param-type s idx)
       (let ((p (signature-parts s)))
         (if p (list-ref (car p) (- idx 1)) 'any?)
       ) ;let
     ) ;define
 
-    ;; 保留第 idx 参数可接受 ti 的候选
     (define (pos-accept-sigs cands idx ti)
       (filter (lambda (s) (%accepts? (sig-param-type s idx) ti)) cands)
     ) ;define
 
-    ;; 关键字参数调用：实参与形参的位置对应关系不确定
-    ;; （define* 的可选参数既可按位置传入，也可按关键字传入），
-    ;; 保守跳过实参类型检查，避免误报。
     (define (call-has-keyword? expr)
       (and (proper-list? (cdr expr))
         (let loop
@@ -213,7 +179,6 @@
       ) ;and
     ) ;define
 
-    ;; 构造一条实参类型冲突违规：定位到最小责任表达式（spec 8.8）
     (define (arg-violation rel line f i expected-type ti arg)
       (list 'type-hint
         rel
@@ -232,7 +197,6 @@
     ) ;define
 
     (define (check-call rel expr env locals acc)
-      ;; 点对尾的调用形式（如宏模板 ((< . gens) ...)）不做检查
       (if
         (or (not (proper-list? (cdr expr)))
           (inline-assq-access? expr)
@@ -264,7 +228,6 @@
       ) ;if
     ) ;define
 
-    ;; 遍历单个 define 的体表达式列表
     (define (walk-bodies orig-rel bodies env acc)
       (let loop
         ((bs bodies) (a acc))
@@ -276,7 +239,6 @@
       (walk orig-rel body env '() acc)
     ) ;define
 
-    ;; 逐 define 遍历函数体，收集实参类型冲突
     (define (walk-defines rel ds env acc)
       (let loop
         ((rest ds) (a acc))
@@ -311,10 +273,6 @@
       ) ;let
     ) ;define
 
-    ;; 任意源码文件的检查入口（spec 8.3/8.4）：
-    ;; 按文件 import 建立类型环境，检查全部 define 的函数体。
-    ;; hint 库自身与已有对应 hint 的原库由 check-infer 覆盖，这里跳过
-    ;; 以免重复报告；本地 define 的名字从环境中剔除（定义遮蔽导入）。
     (define (%import-env info)
       (let* ((env (build-import-env (lib-imports info)))
              (own-names (map def-name (lib-defines info)))
@@ -327,7 +285,6 @@
     ) ;define
 
     (define (check-file-infer file)
-      "按 import 依赖的 hint 检查任意 define-library 源码文件。"
       (let ((info (cached-library-info file)))
         (if (not info)
           '()

@@ -35,7 +35,6 @@
   (begin
 
     (define (defining-library-test-dir-relative cand-path spec)
-      ;; 符号定义库对应的测试目录（相对仓库根）；无法定位时退回按库标识符拼接。
       (let* ((norm-cand (normalize-sep cand-path))
              (dir (find-test-dir-for-source cand-path))
              (fallback
@@ -148,7 +147,6 @@
       ) ;let
     ) ;define
 
-    ;; 延迟绑定 find-test-dir-for-library-source 避免循环依赖
     (define *find-test-dir-ref* #f)
 
     (define (set-find-test-dir-fn! fn)
@@ -159,7 +157,6 @@
       (if *find-test-dir-ref* (*find-test-dir-ref* src-path) #f)
     ) ;define
 
-    ;; 延迟绑定 exported-name->test-stem 避免循环依赖
     (define *exported-name->test-stem-ref* #f)
 
     (define (set-exported-name-to-test-stem-fn! fn)
@@ -208,9 +205,6 @@
       ) ;let*
     ) ;define
 
-    ;; 直接在 C 层实现的导出名（s7 内置函数/宏，如 (scheme file) 的
-    ;; open-input-file）绑定在 rootlet 顶层环境中，不属于重导出，
-    ;; 其单元测试允许留在当前库目录。
     (define (c-implemented-name? name)
       (catch #t
         (lambda () (defined? (string->symbol name) (rootlet)))

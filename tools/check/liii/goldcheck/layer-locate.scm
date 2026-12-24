@@ -28,12 +28,10 @@
   ) ;export
   (begin
 
-    ;; 家族前缀继承："liii goldfmt" 登记则 "liii goldfmt xxx" 同层
     (define (%lib-under? name lib)
       (or (string=? name lib) (string-starts? lib (string-append name " ")))
     ) ;define
 
-    ;; pattern 匹配特异性：3 = 精确，2 = 家族前缀，1 = 尾通配（"liii *"），#f = 不匹配
     (define (%pattern-rank pattern lib)
       (cond ((string=? pattern lib) 3)
             ((string-starts? lib (string-append pattern " ")) 2)
@@ -47,7 +45,6 @@
       ) ;cond
     ) ;define
 
-    ;; 在层序中找 pattern 匹配特异性为 rank 的首层，返回 (layer . idx) 或 #f
     (define (%locate-layer layers lib rank idx)
       (if (null? layers)
         #f
@@ -99,8 +96,6 @@
       ) ;let*
     ) ;define
 
-    ;; 穷举匹配：按特异性（精确 > 家族前缀 > 尾通配）三轮扫描，
-    ;; 库名在域表中首个命中的 (domain layer idx)
     (define (%locate domains lib)
       (let loop-rank
         ((ranks '(3 2 1)))
@@ -131,7 +126,6 @@
       ) ;let
     ) ;define
 
-    ;; 在指定域内找库名所在层（家族前缀继承），返回 (layer . idx) 或 #f
     (define (%locate-layer-in domains domain lib)
       (let loop
         ((layers (domain-layers-of domain)) (idx 0))
@@ -186,7 +180,6 @@
     ) ;define
 
     (define (%domain-for-path domains path)
-      "按 root 段序列在路径段中的位置定位文件所属域。"
       (let ((segs (string-split (normalize-sep path) "/")))
         (let loop
           ((rest domains))

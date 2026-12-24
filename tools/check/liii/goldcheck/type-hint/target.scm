@@ -14,10 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; 目标文件（单文件/目录检查）与 hint 库集合的关联分析：
-;; - check-dep-hints：import 闭包中各依赖库 hint 的结构校验（第二层）；
-;; - reachable-hint-files：检查目标时实际加载类型环境的 hint 集合，
-;;   用于状态行按需显示。
 
 (define-library (liii goldcheck type-hint target)
   (import (scheme base)
@@ -37,9 +33,6 @@
   (export check-dep-hints reachable-hint-files)
   (begin
 
-    ;; 源码文件的板块 hint 根：路径含 r7rs/ goldfish/ library/ 段时，
-    ;; 取该段同级 hint 目录（与 hint 库的源码根推导互逆）；
-    ;; fixture（tests/resources/.../goldfish/liii）同样适用。
     (define (board-hint-root-of-file file)
       (let loop
         ((pre '()) (rest (split-slash (normalize-sep file))))
@@ -52,8 +45,6 @@
       ) ;let
     ) ;define
 
-    ;; 依赖库的 hint 结构违规 -> 归属被查文件的违规：
-    ;; 行号取被查文件的 define-library 行，消息内嵌来源 hint 文件位置
     (define (dep-violations file hf vs)
       (let ((rel-file (relativize-path file)) (rel-hint (relativize-path hf)))
         (map
@@ -75,10 +66,6 @@
       ) ;let
     ) ;define
 
-    ;; 第二层：目标库 import 闭包中各库的 hint 结构校验。
-    ;; 与第一层是同一套规则（check-type-hint），只是作用对象不同；
-    ;; 依赖 hint 从本地板块根优先查找（fixture 可达），全局根兜底；
-    ;; 违规归属被查文件（便于按目标集过滤）。
     (define (check-dep-hints check-hint file)
       (let ((info (cached-library-info file)))
         (if (not info)
@@ -87,7 +74,6 @@
                  (hint? (and (pair? name) (eq? (car name) 'hint)))
                  (local-root (or (and hint? (hint-root-of file)) (board-hint-root-of-file file)))
                  (roots (if local-root (cons local-root (all-hint-roots)) (all-hint-roots)))
-                 ;; hint 文件查原库的 import 闭包；源码文件查自身 import 闭包
                  (lib
                    (if hint?
                      (let ((orig (orig-lib-path file)))
@@ -115,11 +101,6 @@
       ) ;let
     ) ;define
 
-    ;; 目标文件可达的 hint 集合（用于状态行按需显示）：
-    ;; hint 文件取自身 + 原库 import 闭包的 hint；
-    ;; 普通源码文件取自身及 import 闭包的 hint；
-    ;; (scheme base) 是 build-env/build-import-env 无条件附加的内建层，
-    ;; 其 hint 总是可达。
     (define (closure-hint-files info roots)
       (filter string?
         (map
@@ -167,7 +148,6 @@
     ) ;define
 
     (define (reachable-hint-files files)
-      "返回检查目标文件时实际加载类型环境的 hint 库文件列表（去重）。\n      与 display-type-hint-statuses 配合，只显示与目标相关的状态行。"
       (let loop
         ((fs files) (acc '()))
         (if (null? fs)

@@ -14,10 +14,6 @@
 ;; under the License.
 ;;
 
-;; no-comment 规则：源代码不得出现注释。文件开头的连续注释区豁免，
-;; 且该连续区内部不得夹带空行——空行同样占用 max-file-lines 行数配额，
-;; 应直接提示删除以保持头部注释连续。本规则只检查源代码，跳过单元测试
-;; 及 tests/ 下的夹具文件。词法跳过辅助由 internal/scan 子模块提供。
 
 (define-library (liii goldcheck no-comment)
   (import (scheme base)
@@ -31,7 +27,6 @@
   (begin
 
     (define (source-file? file-path)
-      "判断文件是否为应执行 no-comment 检查的源代码文件：跳过任意 tests/\n路径段下的文件，以及源码目录中以 -test.scm 结尾的文件。"
       (let ((norm (normalize-sep (relativize-path file-path))))
         (and (not (string-contains? norm "/tests/"))
           (not (string-starts? norm "tests/"))
@@ -44,12 +39,6 @@
       (list 'no-comment rel line kind)
     ) ;define
 
-    ;; 状态机按字符扫描整篇源码，逐个识别注释并维护头部连续注释区。
-    ;; 状态字段：
-    ;;   header?         是否仍处于头部豁免区
-    ;;   header-saw?     头部是否已经出现过注释
-    ;;   pending-blanks  头部空行缓冲：遇到后续注释时回填为夹带空行违规
-    ;;   line-start?     是否处于行首（用于判定空行）
     (define (scan src)
       (let ((len (string-length src))
             (st (cons 0 1))
@@ -76,7 +65,6 @@
           (for-each (lambda (bl) (emit! bl 'blank-between-comments)) pending-blanks)
           (set! pending-blanks '())
         ) ;define
-        ;; 命中行注释：st 的 i 指向首个分号，扫描至行尾
         (define (on-line-comment!)
           (if header?
             (begin
@@ -89,7 +77,6 @@
           ) ;if
           (set-car! st (%next-newline src (%state-i st) len))
         ) ;define
-        ;; 命中块注释：st 的 i 指向 #| 的 #
         (define (on-block-comment!)
           (if header?
             (begin
@@ -199,7 +186,6 @@
       ) ;let
     ) ;define
     (define (check-no-comment file-path)
-      "检查源文件是否出现注释，并维护文件头部连续注释区豁免。返回违规\n列表；非源代码文件（tests/ 下或 -test.scm）返回 '()。"
       (if (not (source-file? file-path))
         '()
         (let* ((rel (relativize-path file-path)) (text (path-read-text (path file-path))))

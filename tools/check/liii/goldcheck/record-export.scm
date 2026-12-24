@@ -24,8 +24,6 @@
   (export check-record-export)
   (begin
 
-    ;; <xxx> 形状的符号是记录类型的句法标识（R7RS/SRFI 9），
-    ;; 不对应运行时的 Scheme 绑定，不得导出，也不得占位定义。
     (define (angle-name? x)
       (and (symbol? x)
         (let ((s (symbol->string x)))
@@ -56,7 +54,6 @@
       ) ;%violation
     ) ;define
 
-    ;; export 条目可为符号或 (rename inner outer)，两种位置的 <xxx> 均违规
     (define (%check-rename-syms file line syms acc)
       (if (null? syms)
         acc
@@ -89,8 +86,6 @@
       ) ;let
     ) ;define
 
-    ;; 占位定义 (define <xxx> '<xxx>)：自引用 quote，用于规避导出检查。
-    ;; [1292] 开启 symbol-quote? 后 reader 将 'x 读为 (quote x)，直接与 'quote 比对。
     (define (%quoted-form? form)
       (or (eq? (car form) 'quote) (eq? (car form) 'quasiquote))
     ) ;define
@@ -108,7 +103,6 @@
       ) ;%violation
     ) ;define
 
-    ;; 递归扫描真实代码句法树；quoted 数据与 quasiquote 模板不是可执行定义。
     (define (%scan-nested file form acc default-line)
       (if (or (not (pair? form)) (%quoted-form? form))
         acc
@@ -158,7 +152,6 @@
       ) ;%violation
     ) ;define
 
-    ;; begin 的直接子表保留占位定义检查，同时递归发现局部记录定义。
     (define (%check-begin file body acc default-line)
       (let loop
         ((rest body) (acc acc))
@@ -225,7 +218,6 @@
     ) ;define
 
     (define (check-record-export file-path)
-      "检查 define-record-type 类型名及 <xxx> 句法标识的错误导出与占位定义。\n规则一：记录类型名必须采用 <xxx> 形状，普通脚本与嵌套定义同样检查；\n规则二：<xxx> 不得出现在 (export ...) 中（含 rename 两个位置，\n转发导出同样违规）；规则三：(define <xxx> '<xxx>) 占位定义应删除。\n返回违规列表，每项形如 (list 'define-record-type rel-path line msg)。"
       (let ((rel (relativize-path file-path)))
         (let ((port (open-input-file file-path)))
           (dynamic-wind (lambda () #f)

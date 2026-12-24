@@ -14,9 +14,6 @@
 ;; under the License.
 ;;
 
-;; 原始字符串 #"...\"..." 的跳过辅助：状态 (cons i line) 的 car 为位置，
-;; 跳过命名 delimiter 的 raw string，跨行时回调 on-newline。拆分为独立模块
-;; 以降低 internal/scan.scm 的语法树嵌套深度。
 
 (define-library (liii goldcheck no-comment internal raw)
   (import (scheme base) (liii string))

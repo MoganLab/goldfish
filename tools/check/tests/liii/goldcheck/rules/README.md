@@ -23,6 +23,11 @@ gf doc liii/goldcheck/rules "函数名"
 ### 二、违规报告与帮助信息
 - `format-violation` - 将单条违规记录格式化为统一的终端报告字符串
 
+度量辅助：定位仓库根优先 `g_project-root`，不可用时从 cwd 向上找含 `goldfish/`
+目录与 `gf_check.json` 的目录；文件第 n 行（1 起）失败或越界返回 `#f`；表达式
+文本在源码行内的插入符标记跨行等不可定位时返回 `#f`；type-hint 违规的源码
+片段由违规行内容与冲突表达式标记组成。
+
 ### 三、单元测试子模块重导出
 - `check-unit-test` - 重导出自 `(liii goldcheck unit-test file)`
 - `check-unit-test-dirs` - 重导出自 `(liii goldcheck unit-test dirs)`

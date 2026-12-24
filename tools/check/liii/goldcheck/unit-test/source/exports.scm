@@ -14,7 +14,6 @@
 ;; under the License.
 ;;
 
-;; 库导出名提取：仅关心 (export ...) 声明的对外名字，不区分定义与重导出。
 
 (define-library (liii goldcheck unit-test source exports)
   (import (scheme base)

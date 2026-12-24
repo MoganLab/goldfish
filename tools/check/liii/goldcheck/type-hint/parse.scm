@@ -14,8 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; define-library 文件的只读解析：为 type-hint 规则提供结构数据。
-;; 不 eval、不加载被解析的库，只做 read 后的数据遍历。
 
 (define-library (liii goldcheck type-hint parse)
   (import (scheme base) (scheme file) (liii base) (liii list))
@@ -60,9 +58,6 @@
       ) ;let
     ) ;define
 
-    ;; def 记录: (name kind arity line expr)
-    ;; kind : lambda | case-lambda | rest | value | star
-    ;; arity: lambda -> 参数个数; case-lambda/star -> 参数个数列表; 其他 #f
     (define (def-name d)
       (car d)
     ) ;define
@@ -79,7 +74,6 @@
       (list-ref d 4)
     ) ;define
 
-    ;; case-lambda 子句形参可能为点对（如 (< . gens)），无常规 body，跳过
     (define (case-lambda-bodies clauses)
       (let loop
         ((cs clauses) (acc '()))
@@ -96,7 +90,6 @@
       ) ;let
     ) ;define
 
-    ;; define 的体表达式列表
     (define (def-bodies d)
       (let ((e (def-expr d)))
         (cond
@@ -114,7 +107,6 @@
       ) ;let
     ) ;define
 
-    ;; 形参表 -> (kind arity)
     (define (formals->kind-arity f)
       (cond ((symbol? f) '(rest #f))
             ((proper-list? f) (list 'lambda (length f)))
@@ -122,10 +114,6 @@
       ) ;cond
     ) ;define
 
-    ;; define* 形参表 -> (kind arity)
-    ;; 形参为必选参数（符号）或可选参数（(名 默认值)），
-    ;; 可接受的参数个数区间为 required..total，用个数列表表示；
-    ;; 出现 :rest 时参数个数无上界，按 rest 处理（跳过数量校验）。
     (define (star-formals->kind-arity f)
       (if (proper-list? f)
         (let loop
@@ -177,8 +165,6 @@
 
     (define (parse-define d)
       (if (and (pair? (cdr d)) (pair? (cadr d)))
-        ;; (define (name formals...) body...)
-        ;; (define* (name formals...) body...)
         (let* ((target (cadr d))
                (name (car target))
                (ka (if (eq? (car d) 'define*)
@@ -189,7 +175,6 @@
               ) ;
           (if (symbol? name) (list name (car ka) (cadr ka) (form-line d) d) #f)
         ) ;let*
-        ;; (define name expr)
         (let* ((name (cadr d))
                (expr
                  (if (and (pair? (cddr d)) (pair? (caddr d))) (caddr d) #f)
@@ -209,7 +194,6 @@
       ) ;if
     ) ;define
 
-    ;; begin 内的 define 收集（含嵌套 begin）
     (define (collect-defines forms)
       (let loop
         ((fs forms) (acc '()))
@@ -244,7 +228,6 @@
       ) ;and
     ) ;define
 
-    ;; import 条目 -> 符号列表；仅识别直接库名形式
     (define (import-set->name s)
       (cond ((symbol? s) (list s))
             ((%lib-name-set? s) s)
@@ -264,7 +247,6 @@
       ) ;let
     ) ;define
 
-    ;; export 条目：符号或 (rename inner outer)，均取对外名字
     (define (%export-entries sets)
       (let loop
         ((items (apply append sets)) (acc '()))
@@ -326,7 +308,6 @@
     ) ;define
 
     (define (parse-library-file path)
-      "解析 define-library 文件，返回库信息 alist；非库文件返回 #f"
       (let ((lib (find-define-library (read-all-forms path))))
         (if (not lib)
           #f

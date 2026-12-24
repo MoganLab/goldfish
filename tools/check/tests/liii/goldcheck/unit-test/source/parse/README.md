@@ -23,3 +23,11 @@ bin/gf doc "函数名"
 - `extract-decl-export-entries` - 从 export 声明中提取外部名称与内部名称的点对列表
 - `extract-decl-imports` - 从 import 声明中提取导入的库规范列表
 - `parse-library-structure` - 解析库定义结构，返回 exports、imports 和 defs 的结构化数据
+
+库体顶层可以直接书写定义形式（等价于隐式 begin 的一部分），例如
+`(define-library (x) (export a) (import ...) (define a 1))`；若不识别这类定义，
+导出符号会被误判为「重导出」。解析结果用 assoc-list 缓存（同一文件被重导出检查
+反复解析），库结构不含 `#f` 元素，assoc+string=? 查重不会歧义，且 assoc-list 是
+纯 pair 结构，对 worker 会话序列化安全。库标识符到板块内相对源码路径（如
+`(scheme base)` -> `scheme/base.scm`），板块根目录由调用方按 r7rs/ goldfish/
+library/ 依次尝试。

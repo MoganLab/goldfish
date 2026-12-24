@@ -139,7 +139,6 @@
       ) ;let
     ) ;define
 
-    ;; library-info: (path owner-index name bindings exports refs exported-glue)
     (define (scan-library path owner-index form)
       (let ((name (cadr form)))
         (let loop
@@ -251,7 +250,6 @@
     ) ;define
 
     (define (check-no-glue file-path)
-      "检查 glue 是否只在 define-library 中使用，且未被直接导出。"
       (cadr (scan-no-glue-file file-path))
     ) ;define
 
@@ -276,7 +274,6 @@
     ) ;define
 
     (define (check-no-glue-duplicates file-paths)
-      "检查同一 glue 是否被多个 define-library 使用；file-paths 为路径列表。"
       (let ((infos
               (apply append
                 (map (lambda (file-path) (car (scan-no-glue-file file-path))) file-paths)

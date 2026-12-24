@@ -105,7 +105,6 @@
     ) ;define
 
     (define (%scan-body file body env)
-      ;; Internal definitions are visible throughout a body.
       (let* ((names (apply append (map %definition-names body)))
              (body-env (append names env))
             ) ;
@@ -275,7 +274,6 @@
       ) ;let
     ) ;define
 
-    ;; Defaults in define* and its record constructor are expressions, not declarations.
     (define (scan-defaults file params env)
       (if (not (pair? params))
         '()

@@ -14,8 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; type-hint 的 A 类校验（hint 库自身结构）与 B2 校验（与原库交叉的
-;; 参数数量一致性，逐函数粒度）。
 
 (define-library (liii goldcheck type-hint checks)
   (import (scheme base)
@@ -31,7 +29,6 @@
   (export check-a1 check-a2 check-a3 check-var check-a5 check-b)
   (begin
 
-    ;; A1 库名与文件路径对应
     (define (check-a1 rel hint-file info)
       (let ((expected (expected-lib-name hint-file)) (actual (lib-name info)))
         (if (and expected (not (equal? expected actual)))
@@ -51,7 +48,6 @@
       ) ;let
     ) ;define
 
-    ;; A2 必须导出约定命名的标准查询函数
     (define (check-a2 rel info qname)
       (if (memq qname (lib-exports info))
         '()
@@ -67,7 +63,6 @@
       ) ;if
     ) ;define
 
-    ;; A3 不得导入其他 hint 库
     (define (check-a3 rel info)
       (let loop
         ((imps (lib-imports info)) (acc '()))
@@ -94,7 +89,6 @@
       ) ;let
     ) ;define
 
-    ;; 在 def 记录列表中按名字查找
     (define (find-def name ds)
       (let loop
         ((ds ds))
@@ -105,7 +99,6 @@
       ) ;let
     ) ;define
 
-    ;; A4+A6 单个 hint 变量：签名语法与重复签名
     (define (check-var rel d)
       (let ((sigs (signature-value d))
             (line (def-line d))
@@ -152,11 +145,9 @@
       ) ;let
     ) ;define
 
-    ;; A5 查询函数 case 分支与 hint 变量定义一一对应
     (define (check-a5 rel vars entries query-exists?)
       (let ((var-names (map def-name vars)) (entry-vars (dedup (map cadr entries))))
         (append
-          ;; 登记引用的变量必须有定义
           (let loop
             ((evs entry-vars) (acc '()))
             (if (null? evs)
@@ -178,7 +169,6 @@
               ) ;loop
             ) ;if
           ) ;let
-          ;; 查询函数不存在时 A2 已报，不再重复报未登记
           (if (not query-exists?)
             '()
             (let loop
@@ -207,9 +197,6 @@
       ) ;let
     ) ;define
 
-    ;; ---------- B2：参数数量一致性（逐函数） ----------
-
-    ;; 登记条目 var 对应变量的签名参数个数列表；变量未定义返回 #f
     (define (sig-arities var vars)
       (let ((d (find-def var vars)))
         (if (not d)
@@ -236,42 +223,37 @@
       (sort-numbers (dedup numbers))
     ) ;define
 
-    ;; 单个登记条目与原库 def 的参数数量对比
     (define (check-b-entry rel e odefs vars)
       (let* ((name (car e)) (od (find-def name odefs)) (line (list-ref e 2)))
-        (cond
-          ;; 无本地 define（再导出或 s7 内置直通）：
-          ;; 准确区分需要 hint-ref 来源追踪，初版跳过
-          ((not od) '())
-          ((eq? (def-kind od) 'lambda)
-           (check-arity-mismatch rel
-             line
-             name
-             (sig-arities (cadr e) vars)
-             (list (def-arity od))
-             "definition arity"
-           ) ;check-arity-mismatch
-          ) ;
-          ((eq? (def-kind od) 'case-lambda)
-           (check-arity-mismatch rel
-             line
-             name
-             (sig-arities (cadr e) vars)
-             (def-arity od)
-             "case-lambda clauses"
-           ) ;check-arity-mismatch
-          ) ;
-          ((eq? (def-kind od) 'star)
-           ;; define*：必选参数个数..必选+可选参数个数
-           (check-arity-mismatch rel
-             line
-             name
-             (sig-arities (cadr e) vars)
-             (def-arity od)
-             "define* parameters"
-           ) ;check-arity-mismatch
-          ) ;
-          (else '())
+        (cond ((not od) '())
+              ((eq? (def-kind od) 'lambda)
+               (check-arity-mismatch rel
+                 line
+                 name
+                 (sig-arities (cadr e) vars)
+                 (list (def-arity od))
+                 "definition arity"
+               ) ;check-arity-mismatch
+              ) ;
+              ((eq? (def-kind od) 'case-lambda)
+               (check-arity-mismatch rel
+                 line
+                 name
+                 (sig-arities (cadr e) vars)
+                 (def-arity od)
+                 "case-lambda clauses"
+               ) ;check-arity-mismatch
+              ) ;
+              ((eq? (def-kind od) 'star)
+               (check-arity-mismatch rel
+                 line
+                 name
+                 (sig-arities (cadr e) vars)
+                 (def-arity od)
+                 "define* parameters"
+               ) ;check-arity-mismatch
+              ) ;
+              (else '())
         ) ;cond
       ) ;let*
     ) ;define

@@ -34,8 +34,6 @@
       (gfproject-root)
     ) ;define
 
-    ;; 规则对象：rules.layer-order 内联；或有 "file" 键时从外部
-    ;; JSON 文件加载（相对仓库根，如 gf_check_layer_order.json）。
     (define (%layer-rule cfg)
       (let* ((rules (and cfg (not (json-null? cfg)) (json-ref cfg "rules")))
              (rule (and rules (not (json-null? rules)) (json-ref rules "layer-order")))
@@ -249,21 +247,17 @@
     ) ;define
 
     (define (layer-domains-parse cfg)
-      "从 cfg 或 gfproject.json 解析域表并自检：\ndepends-on 引用存在、域名唯一、域依赖图无环。返回域列表。"
       (let* ((rule (%layer-rule cfg))
              (ds (and rule (not (json-null? rule)) (json-ref rule "domains")))
             ) ;
         (let ((domains
                 (cond
-                  ;; 1. cfg 提供显式 domain 数组（旧格式/测试桩）
-                  ((and ds (not (json-null? ds)) (json-array? ds))
-                   (map %parse-domain (vector->list ds))
-                  ) ;
-                  ;; 2. cfg 为 #f 或未配置 layer-order 且 cfg 明确是测试桩（如 '((rules)))
-                  ((and cfg (equal? cfg '((rules)))) '())
-                  ((not cfg) '())
-                  ;; 3. 从 gfproject.json 加载 domains
-                  (else (map (lambda (pd) (%proj-domain->domain pd ds)) (gfproject-domains-list)))
+                 ((and ds (not (json-null? ds)) (json-array? ds))
+                  (map %parse-domain (vector->list ds))
+                 ) ;
+                 ((and cfg (equal? cfg '((rules)))) '())
+                 ((not cfg) '())
+                 (else (map (lambda (pd) (%proj-domain->domain pd ds)) (gfproject-domains-list)))
                 ) ;cond
               ) ;domains
              ) ;
@@ -278,7 +272,6 @@
     ) ;define
 
     (define (domain-allows-dep? domain domains dep-name)
-      "闭包判定：dep-name 属于 domain 的直接或间接依赖。"
       (let loop
         ((queue (vector->list (domain-deps-of domain))) (seen '()))
         (cond ((null? queue) #f)

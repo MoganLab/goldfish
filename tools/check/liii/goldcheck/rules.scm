@@ -33,7 +33,6 @@
   (begin
 
     (define (check-file-lines file-path limit)
-      "统计文件的物理行数（含空行与注释）。返回 (values count violation-or-#f)"
       (let* ((rel-path (relativize-path file-path)) (port (open-input-file file-path)))
         (dynamic-wind (lambda () #f)
           (lambda ()
@@ -75,7 +74,6 @@
     ) ;define
 
     (define (check-tree-depth file-path limit)
-      "逐顶级表达式读取并度量树嵌套深度。返回 (values max-depth max-line violation-or-#f)"
       (let* ((rel-path (relativize-path file-path))
              (port (open-input-file file-path))
              (max-d 0)
@@ -97,7 +95,6 @@
     ) ;define
 
     (define (check-no-crlf file-path)
-      "检测文件是否包含 CRLF 换行符，仓库统一使用 LF。返回 violation-or-#f，\nviolation 为 (list 'no-crlf file line)，line 为首个 CRLF 所在行号。"
       (let* ((rel-path (relativize-path file-path))
              (bytes (path-read-bytes (path file-path)))
              (len (bytevector-length bytes))
@@ -120,8 +117,6 @@
       ) ;let*
     ) ;define
 
-    ;; 定位仓库根：优先 g_project-root，不可用时从 cwd 向上找
-    ;; goldfish/ 目录与 gf_check.json 并存处视为根
     (define (%find-root)
       (let ((root (gfproject-root)))
         (if (and root (string? root) (not (string=? root "")))
@@ -142,14 +137,12 @@
       ) ;let
     ) ;define
 
-    ;; 仓库根下的绝对路径；无法定位根时 rel 原样返回
     (define (%repo-file rel)
       (let ((root (%find-root)))
         (if root (string-append root rel) rel)
       ) ;let
     ) ;define
 
-    ;; 读取文件第 n 行（1 起）；失败或越界返回 #f
     (define (%nth-line file n)
       (catch #t
         (lambda ()
@@ -165,7 +158,6 @@
       ) ;catch
     ) ;define
 
-    ;; 表达式文本在源码行内的插入符标记；跨行等不可定位时 #f
     (define (%expr-caret src expr)
       (let ((t (object->string expr)))
         (let ((pos (string-index-of src t 0)))
@@ -177,7 +169,6 @@
       ) ;let
     ) ;define
 
-    ;; type-hint 违规的源码片段：违规行内容 + 冲突表达式标记
     (define (type-hint-snippet file line expr)
       (let ((src (%nth-line file line)))
         (if (not src)

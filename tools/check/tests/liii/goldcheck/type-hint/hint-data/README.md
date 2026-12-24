@@ -31,3 +31,9 @@ bin/gf doc "函数名"
 - `signature-parts` - 解析签名并分解为参数类型列表与返回类型
 - `signature-ok?` - 校验单条签名语法是否合法
 - `signature-arity` - 获取单条签名的参数元数
+
+类型为符号或 `(or #f T ...)`。签名解析为 `(参数类型列表 返回类型)`，语法坏
+返回 `#f`。签名参数个数由 `->` 前的元素个数确定。[1292] 开启 `symbol-quote?` 后
+read 对 `'X` 产生 `(quote X)`，`quote-marker?` 首项即普通符号 `quote`。约定
+查询函数名为 `hint-` + 原库名各部分用 `/` 连接；原库名 = hint 库名去掉首部
+`hint`，非 `hint` 开头时保守用全名。

@@ -28,8 +28,6 @@
   (export path->lib-name file-imports check-layer-order)
   (begin
 
-    ;; ---- 库名推导 -------------------------------------------------
-
     (define (%drop-scm-ext s)
       (let ((n (string-length s)))
         (if (string-ends? s ".scm") (substring s 0 (- n 4)) s)
@@ -49,7 +47,6 @@
     ) ;define
 
     (define (path->lib-name path)
-      "按目录约定推导库名：在路径段中寻找结构锚点——\n goldfish/liii|srfi|scheme/...、library/liii|srfi/...、r7rs/scheme/... 或 tools/T/liii/...，\n 锚点之后、文件名之前的段构成库名。\n 绝对路径与相对路径均支持；非库文件返回 #f。"
       (let* ((norm (normalize-sep path))
              (raw (if (string-ends? norm ".scm") (string-split norm "/") #f))
              (segs
@@ -84,10 +81,6 @@
       ) ;let*
     ) ;define
 
-    ;; ---- import 提取 -------------------------------------------------
-
-    ;; ---- import 提取（read 解析，非文本扫描）-------------------------
-
     (define (%join-syms syms)
       (let loop
         ((rest syms) (acc '()))
@@ -103,9 +96,6 @@
       ) ;let
     ) ;define
 
-    ;; import 子句内容 -> 库名字符串列表。
-    ;; 支持 R7RS 修饰形式：(rename (liii x) a b) / (only ...) 等，
-    ;; 递归提取其中的库说明符。
     (define (%lib-names items)
       (let loop
         ((rest items) (acc '()))
@@ -136,7 +126,6 @@
     ) ;define
 
     (define (%form-imports form)
-      "单个顶层形式的库名提取：define-library 取其 import 子句，\n裸顶层 (import ...)（如扩展插件文件）取其库名，其余形式返回空。"
       (cond
        ((and (pair? form) (eq? (car form) 'import)) (%lib-names (cdr form)))
        ((and (pair? form) (eq? (car form) 'define-library))
@@ -147,7 +136,6 @@
     ) ;define
 
     (define (file-imports path)
-      "read 逐个解析顶层形式，返回 import 的库名列表（含 scheme）：\ndefine-library 提取声明子句；裸顶层 (import ...) 文件（扩展插件、\n工具入口脚本等）同样提取。"
       (call-with-input-file path
         (lambda (port)
           (let loop
@@ -162,14 +150,11 @@
       ) ;call-with-input-file
     ) ;define
 
-    ;; ---- 定位 --------------------------------------------------------
-
     (define (%violation path detail)
       (list 'layer-order (relativize-path path) detail)
     ) ;define
 
     (define (%import-violation file-path self-domain self-layer self-idx domains imp)
-      "判定单个 import：同域不向上放行（同层交由环检测）、\n跨域须在 depends-on 闭包内、未登记报 unknown。"
       (let ((il (%locate domains imp)))
         (cond ((not il) (%violation file-path (string-append "unknown lib: (" imp ")")))
               ((string=? (domain-name-of (car il)) (domain-name-of self-domain))
@@ -243,7 +228,6 @@
     ) ;define
 
     (define (check-layer-order file-path cfg)
-      "对单文件执行 layer-order 检查，返回违规列表。\n三步判定：同域向下 / 跨域声明 / 其余 unknown-lib。"
       (cond ((not (layer-order-enabled? cfg)) '())
             ((not (path->lib-name file-path)) '())
             ((string-starts? (path->lib-name file-path) "scheme ") '())
