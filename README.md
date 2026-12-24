@@ -123,7 +123,6 @@ Goldfish Scheme uses subcommands for different operations:
 |------------|-------------|
 | `help` | Display help message |
 | `version` | Display version information |
-| `code` | Launch Claude Code with pre-sync and pull |
 | `doc` | Browse Goldfish Scheme library documentation |
 | `eval CODE`, `-e CODE` | Evaluate Scheme code |
 | `fmt PATH` | Format Scheme code |
@@ -144,7 +143,6 @@ Goldfish Scheme 18.11.85 by LiiiLabs
 
 Commands:
   help             Display help information for gf commands
-  code             Launch Claude Code with pre-sync and pull
   doc              Browse Goldfish Scheme library documentation
   eval             Evaluate Scheme code
   fix              Fix Scheme parentheses by indentation
