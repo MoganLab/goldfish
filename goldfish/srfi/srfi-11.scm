@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; Copyright (C) Lars Tansen (1999). All Rights Reserved.
 ;;
 ;; Permission is hereby granted, free of charge, to any person obtaining
@@ -37,7 +36,6 @@
 ;;
 ;; Based on the reference implementation of SRFI 11 written by Lars Tansen
 ;; (placed in the public domain).
-
 ;; (srfi srfi-11) 是 R7RS (scheme base) 中 let-values / let*-values 的兼容入口。
 ;;
 ;; SRFI-11 "binding let" 的两个宏已被 R7RS-small 收进 (scheme base)，实现也随

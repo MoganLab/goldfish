@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; SRFI-215: Central Log Exchange
 ;; 严格按照 SRFI-215 标准实现
 

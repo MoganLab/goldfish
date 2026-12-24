@@ -22,9 +22,7 @@
 ;; WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 ;; FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 ;; OTHER DEALINGS IN THE SOFTWARE.
-
 ;; ; Main part of the SRFI 114 reference implementation
-
 ;; "There are two ways of constructing a software design: One way is to
 ;; make it so simple that there are obviously no deficiencies, and the
 ;; other way is to make it so complicated that there are no *obvious*

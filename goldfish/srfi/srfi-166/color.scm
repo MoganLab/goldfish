@@ -13,7 +13,6 @@
 ;; License for the specific language governing permissions and limitations
 ;; under the License.
 ;;
-
 ;;
 ;; Based on Alex Shinn's SRFI-166 implementation:
 ;; Copyright (c) 2006-2020 Alex Shinn.  All rights reserved.

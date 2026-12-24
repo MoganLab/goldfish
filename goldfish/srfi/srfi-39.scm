@@ -1,7 +1,6 @@
 ;; 0-clause BSD
 ;; Bill Schottstaedt
 ;; from S7 source repo: r7rs.scm
-
 ;; (srfi srfi-39) 是 R7RS (scheme base) 中参数对象的兼容入口。
 ;;
 ;; SRFI-39 "Parameter Objects" 的 make-parameter/parameterize 已被
