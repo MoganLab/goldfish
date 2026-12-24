@@ -14,10 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; gf get：把带 gfproject.json 的完整多 domain 项目安装为用户级依赖，
-;; 并自动编辑 ~/.gf/gfproject.json 注册其 gf 子命令。
-;; 第一版只做单包用户级操作，不做遍历、--sync 与项目级 depends。
-
 (define-library (liii goldget)
   (import (scheme base)
     (scheme process-context)

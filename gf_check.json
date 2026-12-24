@@ -104,10 +104,6 @@
       "goldfish/",
       "library/",
       "r7rs/",
-      "tools/doc/",
-      "tools/fmt/",
-      "tools/get/",
-      "tools/remove/",
       "tools/windows-tz/"
     ],
     "define-record-type": [

@@ -14,8 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; Markdown 语言处理器：通过 cmark domain 的
-;; Markdown -> md-stem -> Markdown 往返转换统一排版，包括表格列宽对齐。
 (define-library (liii goldfmt markdown)
   (import (liii base)
     (liii path)

@@ -14,11 +14,6 @@
 ;; under the License.
 ;;
 
-;; Scheme 语言处理器：(liii goldfmt scheme)。
-;; 格式化核心复用 (liii goldfmt)，
-;; 缓存、单文件/目录/增量格式化逻辑迁移自原 goldfmt.scm。
-;; 加载时通过 register-lang! 把自己注册进 (liii goldfmt lang)。
-
 (define-library (liii goldfmt scheme)
   (import (liii base)
     (liii path)
@@ -128,12 +123,11 @@
       (let ((targets (filter (lambda (f) (not (file-excluded? f excludes))) files)))
         (if dry-run
           (begin
-            (for-each
-              (lambda (target)
-                (display (string-append "Formatting: " target))
-                (newline)
-                (format-file-dry-run target)
-              ) ;lambda
+            (for-each (lambda (target)
+                        (display (string-append "Formatting: " target))
+                        (newline)
+                        (format-file-dry-run target)
+                      ) ;lambda
               targets
             ) ;for-each
             (values (length targets) 0 0 0)
@@ -206,12 +200,7 @@
             (excludes (lang-excludes 'scheme cfg))
            ) ;
         (append-map
-          (lambda (p)
-            (if (path-dir? (path p))
-              (collect-files p suffixes excludes)
-              '()
-            ) ;if
-          ) ;lambda
+          (lambda (p) (if (path-dir? (path p)) (collect-files p suffixes excludes) '()))
           paths
         ) ;append-map
       ) ;let

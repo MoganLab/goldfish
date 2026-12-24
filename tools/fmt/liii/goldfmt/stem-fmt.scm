@@ -14,15 +14,6 @@
 ;; under the License.
 ;;
 
-;; TeXmacs stem 语言处理器：(liii goldfmt stem-fmt)。
-;; .stem 文件是 TeXmacs 宏包的源格式，其中的 quote/quasiquote/unquote/
-;; unquote-splicing 是普通符号而非 Scheme reader 语法，格式化时必须保持原样，
-;; 不能糖化为 ' ` , ,@（TeXmacs 无法识别这些写法，改写会损坏文件）。
-;; 格式化核心复用 (liii goldfmt stem)，
-;; 通过 format-stem-string 格式化（结构原样约定：
-;; 源码中的 'x / ,x 统一输出为 (quote x) / (unquote x)）。
-;; 加载时通过 register-lang! 把自己注册进 (liii goldfmt lang)。
-
 (define-library (liii goldfmt stem-fmt)
   (import (liii base)
     (liii path)
@@ -124,12 +115,11 @@
       (let ((targets (filter (lambda (f) (not (file-excluded? f excludes))) files)))
         (if dry-run
           (begin
-            (for-each
-              (lambda (target)
-                (display (string-append "Formatting: " target))
-                (newline)
-                (format-file-dry-run target)
-              ) ;lambda
+            (for-each (lambda (target)
+                        (display (string-append "Formatting: " target))
+                        (newline)
+                        (format-file-dry-run target)
+                      ) ;lambda
               targets
             ) ;for-each
             (values (length targets) 0 0 0)
@@ -201,12 +191,7 @@
             (excludes (lang-excludes 'stem cfg))
            ) ;
         (append-map
-          (lambda (p)
-            (if (path-dir? (path p))
-              (collect-files p suffixes excludes)
-              '()
-            ) ;if
-          ) ;lambda
+          (lambda (p) (if (path-dir? (path p)) (collect-files p suffixes excludes) '()))
           paths
         ) ;append-map
       ) ;let

@@ -14,9 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; 扫描加载根目录下的库源码，抽取 (define-library ... (export ...)) 中
-;; 导出的函数名，生成 "函数名 → 库名" 索引。
-
 (define-library (liii golddoc index-source)
   (import (scheme base)
     (scheme read)

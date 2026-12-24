@@ -14,23 +14,6 @@
 ;; under the License.
 ;;
 
-;; 语言处理器抽象层：把"按语言收集文件、格式化、逐文件检查"做成通用框架，
-;; 各语言（scheme-fmt / cpp-fmt / 未来的 python-fmt ...）只实现一组同名过程并注册进来。
-;;
-;; handler 是一个关联列表，键为符号。统一协议：
-;;   ((name         . 'scheme)
-;;    (label        . "Scheme")                 ; 人类可读名，用于日志
-;;    (extensions   . (".scm" ".sld"))          ; 该语言处理的后缀列表（带点）
-;;    (collect      . (lambda (cfg) ...))       ; 从 cfg 的 path 收集文件列表（仓库批量）
-;;    (format-files . (lambda (files cfg) ...)) ; 批量格式化，返回 (total updated cached)
-;;    (format-file  . (lambda (path dry-run excludes) ...))        ; 单文件格式化
-;;    (format-directory . (lambda (dir exts excludes dry-run) ...)); 目录递归格式化
-;;    (check-file   . (lambda (path cfg) ...))) ; 单文件检查 -> #t(已格式化)/#f
-;; 仓库批量/check 的方法接 cfg（handler 内部用 goldfmt-config 访问器自取本语言配置）；
-;; 单文件/目录的方法接调用方传入的后缀/excludes（带路径参数模式无完整 cfg）。
-;; 主入口按文件后缀查注册表派发，不硬编码任何语言。新增语言只需注册 handler。
-;; 通用 exclude 匹配（精确 + glob *）与文件收集也在此提供，供各 handler 复用。
-
 (define-library (liii goldfmt lang)
   (import (liii base) (liii path) (liii string) (liii list) (liii goldfmt path))
   (export register-lang! lang-list lang-ref lang-name lang-label lang-extensions
@@ -49,9 +32,13 @@
     ;; 追加到末尾（保持 import 顺序）；同名 handler 替换旧的。
     (define (register-lang! handler)
       (let ((name (cdr (assq 'name handler))))
-        (if (any (lambda (h) (eq? (lang-name h) name)) %lang-registry)
+        (if
+          (any (lambda (h) (eq? (lang-name h) name)) %lang-registry)
           (set! %lang-registry
-            (map (lambda (h) (if (eq? (lang-name h) name) handler h)) %lang-registry)
+            (map
+              (lambda (h) (if (eq? (lang-name h) name) handler h))
+              %lang-registry
+            ) ;map
           ) ;set!
           (set! %lang-registry (append %lang-registry (list handler)))
         ) ;if
@@ -109,9 +96,7 @@
     ;; （目录模式可能 -e 指定多语言后缀）。
     (define (lang-for-extensions exts)
       (filter
-        (lambda (h)
-          (any (lambda (e) (handler-matches-ext? h e)) exts)
-        ) ;lambda
+        (lambda (h) (any (lambda (e) (handler-matches-ext? h e)) exts))
         (lang-list)
       ) ;filter
     ) ;define
