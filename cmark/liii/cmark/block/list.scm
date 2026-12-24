@@ -64,7 +64,6 @@
       (or (char=? ch #\-) (char=? ch #\*) (char=? ch #\+))
     ) ;define
 
-    ;; 有序标记：1-9 位数字 + . 或 )，后跟空白或行尾（行尾是空 item，Example 283）
     (define (ordered-list-marker-index line)
       (let ((len (string-length line)))
         (let loop
@@ -83,13 +82,6 @@
       ) ;let
     ) ;define
 
-    ;; marker 后的内容 body 按列展开前导 tab（Example 7）。
-    ;; 模拟 cmark list marker padding（blocks.c open_new_blocks）：
-    ;; marker 后前导空白列数 i = 展开后的空格数。
-    ;; - 全空白（空 item）→ body 为空
-    ;; - i >= 5：padding = matched + 1，只消费 1 列
-    ;;   （空格剥掉；tab 部分消费保留，从新列展开剩余列，与 add_line 物化一致）。
-    ;; - 1 <= i < 5：padding = matched + i，前导空白全部消费。
     (define (list-marker-body line indent marker-char-count)
       (let* ((after-marker (substring line marker-char-count))
              (base-col (+ indent marker-char-count))
@@ -147,9 +139,6 @@
       ) ;cond
     ) ;define
 
-    ;; content-indent（规范 W+N / W+1）：
-    ;; marker 后 1-4 空格 → marker 宽 + 空格数（首个非空白列）；
-    ;; 5+ 空格或空 item（marker 后全空白/行尾）→ marker 宽 + 1。
     (define (list-marker-content-indent line indent marker-char-count)
       (let* ((after-marker (substring line marker-char-count))
              (base-col (+ indent marker-char-count))
@@ -256,15 +245,12 @@
       (if (parse-markdown-list-marker line) #t #f)
     ) ;define
 
-    ;; 空 item（marker 后无内容）不能中断段落（Example 285）
     (define (empty-list-item? line)
       (let ((marker (parse-markdown-list-marker line)))
         (and marker (string=? (markdown-list-marker-body marker) ""))
       ) ;let
     ) ;define
 
-    ;; 同一列表判定：同类型 + 同定界符/字符，且缩进 < 前项 content-indent
-    ;; （Example 294 缩进 = content-indent → 嵌套；295/310/311 缩进 < → 同级）
     (define (same-list-item? line prev-marker)
       (let ((marker (parse-markdown-list-marker line)))
         (and marker

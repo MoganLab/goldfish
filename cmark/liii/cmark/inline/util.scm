@@ -152,8 +152,6 @@
       ) ;or
     ) ;define
 
-    ;; email local 部分字符集合（find-bare-email-end 判定 email-local-char?）：
-    ;; ascii 字母数字 + CommonMark email local 标点（不含 '@'）
     (define (email-local-char? ch)
       (or (and (char>=? ch #\a) (char<=? ch #\z))
         (and (char>=? ch #\A) (char<=? ch #\Z))
@@ -182,19 +180,10 @@
       ) ;or
     ) ;define
 
-    ;; email/URL candidate 的连续字符集合（find-bare-email-end 的 continue 判定）：
-    ;; email local + '@'
     (define (email-cont-char? ch)
       (or (email-local-char? ch) (char=? ch #\@))
     ) ;define
 
-    ;; 性能优化（1032）：find-next-special 对连续 email-candidate 字符的每个位置都会调用
-    ;; bare-autolink-start?（内部 find-bare-email-end 从该位置全段扫描）。email/URL 自动链接的
-    ;; 必要条件是相应区间内含 `@`（构成 email）或 `h`（构成 http:// URL）：若一段连续
-    ;; email-candidate 字符既不含 '@' 也不含 'h'，则区间内每个位置 bare-autolink-start? 均判
-    ;; false，可整体跳过。返回下一个需要重新判断的边界位置：
-    ;; - 固定特殊字符 / 非 email-candidate 字符 / 'h' 起始的 URL - 返回该位置；
-    ;; - email 起始的 `@` - 返回其前连续 email-local 段起点（若在 i 之后），否则跳过一个字符。
     (define (find-next-special-else-bound str i len)
       (let loop
         ((p (+ i 1)))

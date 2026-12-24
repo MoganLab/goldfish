@@ -13,9 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
-;; md-stem 反向渲染的无副作用通用工具：行列表拼接、统一前缀与游程计算。
-;; 仅被 (liii cmark markdown ...) 内部模块使用，不对最终用户开放。
 (define-library (liii cmark markdown util)
   (import (scheme base))
   (import (liii error))
@@ -26,9 +23,6 @@
     prefix-lines indent-lines longest-char-run make-string-repeat
   ) ;export
   (begin
-    ;; 字面内容按 \n 拆成行列表，保留末尾空行：
-    ;; "a" → ("a")，"a\n" → ("a" "")，"\n" → ("" "")，"" → ()
-    ;; （渲染代码块内容时末尾空行不能丢，否则字面量末尾 \n 会丢失）
     (define (string-split-lines literal)
       (if (string=? literal "")
         '()
@@ -48,24 +42,18 @@
       ) ;if
     ) ;define
 
-    ;; 反向转换统一的错误形式：所有非法 md-stem 输入都报 md-stem-error，
-    ;; 消息中带上出问题的节点类型，方便定位
     (define (md-stem-error node-type . message)
       (apply error (cons 'md-stem-error (cons node-type message)))
     ) ;define
 
-    ;; 用换行符连接行列表，得到多行文本
     (define (join-lines lines)
       (string-join lines "\n")
     ) ;define
 
-    ;; 依序拼接多组行列表（无空白行插入，空组跳过）
     (define (append-line-lists line-lists)
       (apply append line-lists)
     ) ;define
 
-    ;; 给每个逻辑行加前缀；空行只加前缀本身，不带尾随空格
-    ;; 给每个逻辑行加前缀；空行只保留无尾随空格的前缀（合法引用结构）
     (define (prefix-lines prefix lines)
       (let ((bare-prefix (string-trim-right prefix)))
         (map (lambda (line) (if (string=? line "") bare-prefix (string-append prefix line)))
@@ -74,14 +62,12 @@
       ) ;let
     ) ;define
 
-    ;; 给非空行左侧补 n 个空格；空行保持为空（纯空行不破坏容器续行）
     (define (indent-lines n lines)
       (let ((pad (make-string n #\space)))
         (map (lambda (line) (if (string=? line "") "" (string-append pad line))) lines)
       ) ;let
     ) ;define
 
-    ;; 计算字符 ch 在 str 中的最长连续游程长度（用于选 code fence 定界符）
     (define (longest-char-run ch str)
       (let ((len (string-length str)))
         (let loop
@@ -99,7 +85,6 @@
       ) ;let
     ) ;define
 
-    ;; 生成 count 个字符 ch 组成的字符串；count 非正整数时报类型错误
     (define (make-string-repeat ch count)
       (unless (and (integer? count) (>= count 0))
         (type-error "make-string-repeat: count should be a non-negative integer" count)

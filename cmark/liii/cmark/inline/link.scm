@@ -27,7 +27,6 @@
     parse-inline-link-rest skip-html-or-autolink code-span-end
   ) ;export
   (begin
-    ;; string-find-char 复用 (liii string) 的 string-index（签名一致）
     (define (string-find-char str char start-pos)
       (string-index str char start-pos)
     ) ;define
@@ -39,8 +38,6 @@
       ) ;let
     ) ;define
 
-    ;; code span 不参与 emphasis/strong/link 的 delimiter 匹配（CommonMark §6.3）
-    ;; 若 str 在 pos 处是 backtick run 且其后存在等长 run，返回 code span 结束位置（不含闭合 run）；否则 #f
     (define (code-span-end str pos)
       (let ((len (string-length str)))
         (and (< pos len)
@@ -64,8 +61,6 @@
       ) ;let
     ) ;define
 
-    ;; HTML 标签/autolink 结束位置（跳过 label 扫描，Example 524/526/538）
-    ;; 链接目标终止字符：`<` 或换行（§3.14）
     (define (link-stop-char? str p)
       (or (char=? (string-ref str p) #\<) (char=? (string-ref str p) #\newline))
     ) ;define
@@ -88,17 +83,10 @@
           ((pos (+ start-pos 1)) (depth 1))
           (cond ((>= pos len) #f)
                 ((char=? (string-ref str pos) #\\)
-                 ;; 转义字符跳过（Example 194: [Foo*bar\]])
                  (if (< (+ pos 1) len) (loop (+ pos 2) depth) (loop (+ pos 1) depth))
                 ) ;
-                ((code-span-end str pos)
-                 ;; code span 内的 ] 不算 label 结束（Example 342）
-                 (loop (code-span-end str pos) depth)
-                ) ;
-                ((skip-html-or-autolink str pos)
-                 ;; raw HTML/autolink 内的 ] [ 不算（Example 524/526/538）
-                 (loop (skip-html-or-autolink str pos) depth)
-                ) ;
+                ((code-span-end str pos) (loop (code-span-end str pos) depth))
+                ((skip-html-or-autolink str pos) (loop (skip-html-or-autolink str pos) depth))
                 ((and (char=? (string-ref str pos) #\[)
                    (< (+ pos 1) len)
                    (not (char=? (string-ref str (+ pos 1)) #\]))
@@ -114,7 +102,6 @@
       ) ;let
     ) ;define
 
-    ;; destination 解码反斜杠转义与字符引用，再 percent-encode（Example 32/33）
     (define (decode-link-dest str)
       (let* ((unescaped (decode-entity-references-in-string str))
              (decoded (decode-backslash-escapes-in-string unescaped))
@@ -122,8 +109,6 @@
         (percent-encode-uri decoded)
       ) ;let*
     ) ;define
-
-    ;; title 解码统一在 (liii cmark common) 的 decode-title-escapes（见 1027 A8）
 
     (define (parse-link-destination dest)
       (let ((trimmed (string-trim dest)))

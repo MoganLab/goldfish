@@ -36,8 +36,6 @@
       ) ;if
     ) ;define
 
-    ;; 解析围栏行 → (list 字符 长度 缩进 info) 或 #f。
-    ;; 反引号围栏的 info 不能含反引号（Example 138/145）；info 取首个单词（143）
     (define (parse-fence-line line)
       (let* ((len (string-length line)) (indent (count-leading-spaces line)))
         (and (<= indent 3)
@@ -79,7 +77,6 @@
       ) ;let*
     ) ;define
 
-    ;; 闭合行: 前导空白 <= 3，同字符 run 长度 >= fence-len，其余全为空白
     (define (fenced-code-block-end? fence-char fence-len line)
       (let* ((len (string-length line)) (indent (count-leading-spaces line)))
         (and (<= indent 3)
@@ -107,7 +104,6 @@
       ) ;and
     ) ;define
 
-    ;; 剥掉 4 空格或 1 个 tab
     (define (unindent-code-line line)
       (if (and (> (string-length line) 0) (char=? (string-ref line 0) #\tab))
         (substring line 1)
@@ -115,14 +111,12 @@
       ) ;if
     ) ;define
 
-    ;; 内容行剥 min(行缩进, 围栏缩进)（Example 131-133）
     (define (strip-code-indent indent line)
       (let ((n (min indent (count-leading-spaces line))))
         (substring line n)
       ) ;let
     ) ;define
 
-    ;; 缩进代码块跨空白行连续（85/110/111）：空行后首个非空行仍是缩进行时空白行并入块内
     (define (collect-indented-code-block-lines lines)
       (let loop
         ((remaining (trim-leading-blank-or-whitespace-lines lines)) (collected '()))
@@ -147,7 +141,6 @@
       (drop-while blank-or-whitespace-line? lines)
     ) ;define
 
-    ;; underline: 前导空白 <= 3，去空白后 >= 1 个连续 = 或 -（CommonMark：至少 1 个即可，如 Example 83 的 `Foo\n=`）
     (define (setext-underline? line)
       (and (<= (count-leading-spaces line) 3)
         (let ((trimmed (string-trim line)))
@@ -189,7 +182,6 @@
       ) ;let
     ) ;define
 
-    ;; 标题内容：去掉 marker 后空白，保留结尾 # 序列
     (define (normalize-atx-content line hash-count marker-start)
       (let* ((len (string-length line))
              (start (skip-ascii-whitespace line (+ marker-start hash-count)))
@@ -199,7 +191,6 @@
       ) ;let*
     ) ;define
 
-    ;; 保留结尾 # 序列（Example 71/72/73/79）：# 序列前空白压缩为单个空格
     (define (strip-atx-closing-sequence content)
       (let* ((trimmed (string-trim-right content)) (len (string-length trimmed)))
         (let loop
@@ -207,7 +198,6 @@
           (cond ((< i 0) trimmed)
                 ((char=? (string-ref trimmed i) #\#) (loop (- i 1)))
                 ((ascii-whitespace? (string-ref trimmed i))
-                 ;; # 序列前有空白：压缩为 1 个空格
                  (let loop2
                    ((j (- i 1)))
                    (if (and (>= j 0) (ascii-whitespace? (string-ref trimmed j)))
@@ -225,7 +215,6 @@
       ) ;let*
     ) ;define
 
-    ;; 前导空白 <= 3 仍识别为标题（Example 68）；4 空格及以上不是标题（Example 70）
     (define (parse-atx-heading-line line)
       (let* ((len (string-length line)) (marker-start (skip-ascii-whitespace line 0)))
         (and (<= marker-start 3)
@@ -243,7 +232,5 @@
     (define (atx-heading-line? line)
       (if (parse-atx-heading-line line) #t #f)
     ) ;define
-
-    ;; 列表项中断段落：空 item 不能中断（Example 285）；有序起始数必须为 1（Example 304）
   ) ;begin
 ) ;define-library

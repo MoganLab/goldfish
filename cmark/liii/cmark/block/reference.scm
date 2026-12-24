@@ -63,14 +63,11 @@
       ) ;let
     ) ;define
 
-    ;; 空白折叠 + Unicode case folding（Example 206/540）
-    ;; goldfish 的 string-downcase 是简单 1:1 映射，ß/ẞ 需显式折叠为 ss
     (define (unicode-case-fold str)
       (let ((len (string-length str)))
         (let loop
           ((pos 0) (parts '()))
           (cond ((>= pos len) (apply string-append (reverse parts)))
-                ;; ß 是 2 字节，ẞ 是 3 字节（UTF-8）
                 ((and (<= (+ pos 2) len) (string=? (substring str pos (+ pos 2)) "ß"))
                  (loop (+ pos 2) (cons "ss" parts))
                 ) ;
@@ -86,8 +83,6 @@
     ) ;define
 
     (define (normalize-reference-label label)
-      ;; 项目扩展：label 规范化前解码 entity（测试要求 [my&amp;ref] 匹配 my&ref）；
-      ;; 不解码 backslash escape——Example 545/549/550 要求转义按字面匹配
       (let ((decoded (decode-entity-references-in-string label)))
         (string-downcase
           (let ((trimmed (string-trim (unicode-case-fold decoded))))
@@ -110,8 +105,6 @@
         ) ;string-downcase
       ) ;let
     ) ;define
-
-    ;; decode-backslash-escapes-in-string 复用 (liii cmark inline escape)（公共工具）
 
     (define (skip-ws-across pos lines crossed?)
       (let ((line (car lines)))
@@ -141,11 +134,9 @@
            (escaped?
              (loop remaining (+ pos 1) (cons (string (string-ref line pos)) parts) #f)
            ) ;escaped?
-           ;; 保留反斜杠（label 匹配用原始 normalize，Example 549/550）
            ((char=? (string-ref line pos) #\\)
             (loop remaining (+ pos 1) (cons "\\" parts) #t)
            ) ;
-           ;; label 内未转义 [ 使定义非法（Example 546: [ref[]: /uri）
            ((char=? (string-ref line pos) #\[) #f)
            ((char=? (string-ref line pos) #\])
             (let* ((raw-label (string-join (reverse parts) ""))
@@ -154,7 +145,6 @@
               (if
                 (and (< (+ pos 1) (string-length line))
                   (char=? (string-ref line (+ pos 1)) #\:)
-                  ;; label 至少一个非空白字符（Example 551/552）
                   (not (string=? norm-label ""))
                 ) ;and
                 (list raw-label (+ pos 2) remaining)
@@ -169,7 +159,6 @@
         ) ;let
       ) ;let
     ) ;define
-    ;; dest 解析：`<...>` 角括号或裸解析（§3.14，按首字符区分）
     (define (parse-link-destination dest-pos)
       (if
         (char=? (string-ref (car (cadr dest-pos)) (car dest-pos)) #\<)
@@ -178,7 +167,6 @@
       ) ;if
     ) ;define
 
-    ;; 完成引用定义组装（label+url+title 起止，§3.14）
     (define (finish-reference label url t-start t-end)
       (finish-reference-definition label url t-start t-end)
     ) ;define

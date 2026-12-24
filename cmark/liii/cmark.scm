@@ -21,37 +21,13 @@
     (liii cmark markdown)
     (liii cmark stem-reader)
   ) ;import
-  (export
-    ;; stem 转换与读取
-    markdown->md-stem
-    md-stem->markdown
-    read-md-stem
-    ;; 解析入口
-    parse-inlines
-    parse-fenced-code-block
-    parse-indented-code-block
-    ;; AST 节点核心接口
-    make-cmark-node
-    cmark-node?
-    cmark-node-type
-    cmark-node-set-type!
-    cmark-node-data
-    cmark-node-set-data!
-    cmark-node-children
-    cmark-node-set-children!
-    cmark-node-parent
-    cmark-node-set-parent!
-    cmark-block-type?
-    cmark-inline-type?
-    cmark-all-types
-    cmark-node-append-child!
-    cmark-node-first-child
-    cmark-node-last-child
-    cmark-node-type?
-    cmark-document?
-    cmark-paragraph?
-    cmark-text?
-    cmark-heading?
-    cmark-list?
+  (export markdown->md-stem md-stem->markdown read-md-stem parse-inlines
+    parse-fenced-code-block parse-indented-code-block make-cmark-node
+    cmark-node? cmark-node-type cmark-node-set-type! cmark-node-data
+    cmark-node-set-data! cmark-node-children cmark-node-set-children!
+    cmark-node-parent cmark-node-set-parent! cmark-block-type?
+    cmark-inline-type? cmark-all-types cmark-node-append-child!
+    cmark-node-first-child cmark-node-last-child cmark-node-type?
+    cmark-document? cmark-paragraph? cmark-text? cmark-heading? cmark-list?
   ) ;export
 ) ;define-library

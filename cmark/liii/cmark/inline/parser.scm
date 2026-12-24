@@ -44,7 +44,6 @@
     parse-linebreak parse-inlines
   ) ;export
   (begin
-    ;; bare autolink 全局开关（goldfish 扩展，非 CommonMark）：默认开启
     (define *bare-autolink-enabled* #t)
     (define (bare-autolink-enabled?)
       *bare-autolink-enabled*
@@ -64,14 +63,12 @@
       (make-cmark-text str)
     ) ;define
 
-    ;; 解析文本片段（§3.11）
     (define (parse-inline-text str pos next-special)
       (parse-text (substring str pos next-special))
     ) ;define
     (define (inline-code-start? str pos)
       (and (< pos (string-length str)) (char=? (string-ref str pos) #\`))
     ) ;define
-    ;; 换行转空格；两端各剥一个空格，但内容全为空格时不剥（Example 121/145/334）
     (define (normalize-code-span content)
       (let* ((spaced
                (string-map (lambda (c) (if (char=? c #\newline) #\space c)) content)
@@ -90,8 +87,6 @@
       ) ;let*
     ) ;define
 
-    ;; 全部字符均为空格（code span 内容全空格时保留原样，Example 334）
-
     (define (parse-inline-code str start)
       (let* ((len (string-length str))
              (marker-len (char-run-length str start #\`))
@@ -102,15 +97,10 @@
           (cons (make-cmark-code (normalize-code-span (substring str content-start end-pos)))
             (+ end-pos marker-len)
           ) ;cons
-          ;; 未闭合 code span 只消费起始反引号，继续解析后续（避免吞掉整个剩余串）
           (cons (make-cmark-text (substring str start content-start)) content-start)
         ) ;if
       ) ;let*
     ) ;define
-    ;; CommonMark flanking 规则（§6.2，Example 352-398）
-    ;; 字符类别判定基于 UTF-8 解码后的码点（字节寻址下的多字节字符须解码，Example 394/406）
-    ;; UTF-8 解码：返回 (cons codepoint char-len)；非法或越界 #f
-    ;; 行首/行尾计为空白（CommonMark §6.2）
 
     (define (parse-em-or-strong str start . maybe-refmap)
       (let ((refmap (if (null? maybe-refmap) #f (car maybe-refmap))))
@@ -298,8 +288,6 @@
                      ) ;append-inline-node
                    ) ;loop
                   ) ;
-                  ;; \( 是 math 定界（数学扩展），须在 backslash-char? 转义分支之前；
-                  ;; \\( 由转义分支先消费 \\，主循环不会停在被转义的 \( 上
                   ((math-inline-start? str pos)
                    (let ((res (parse-inlines-math str pos len nodes)))
                      (loop (car res) (cdr res))

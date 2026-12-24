@@ -13,10 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
-;; md-stem 反向渲染的表格层：渲染表头、表体、对齐行和单元格，
-;; 处理管道符转义与单元格内行内内容，并按终端显示宽度美化对齐。
-;; 仅被 (liii cmark markdown blocks) 使用，不对最终用户开放。
 (define-library (liii cmark markdown table)
   (import (scheme base))
   (import (liii cmark markdown util))
@@ -26,8 +22,6 @@
   (import (only (liii cmark text) string-join))
   (export render-table)
   (begin
-    ;; 表格节点 → 行列表：所有行按各列最大终端显示宽度补齐空格。
-    ;; 单元格内容和分隔线均包含在宽度计算中，每列至少保留三个连字符。
     (define (render-table node)
       (check-table-node node)
       (let ((alignments (cdr (list-ref node 1)))
@@ -59,8 +53,6 @@
       (render-table-cell-inlines (cdr cell))
     ) ;define
 
-    ;; 计算每列宽度。string-length 是字节长度，不能直接用于 UTF-8 中文；
-    ;; string-terminal-width 按码点处理，宽字符计两列，组合字符计零列。
     (define (table-column-widths rows)
       (if (null? rows)
         '()
@@ -82,7 +74,6 @@
       ) ;cond
     ) ;define
 
-    ;; 对齐行：按列宽拉伸 default → ---，left → :--，center → :-:，right → --:
     (define (render-align-line alignments widths)
       (string-append "| "
         (string-join (render-align-cells alignments widths) " | ")
@@ -110,7 +101,6 @@
       ) ;case
     ) ;define
 
-    ;; 单行：| 单元格 | 单元格 |；右侧补空格使管道符纵向对齐。
     (define (render-row cells widths)
       (string-append "| " (string-join (render-padded-cells cells widths) " | ") " |")
     ) ;define

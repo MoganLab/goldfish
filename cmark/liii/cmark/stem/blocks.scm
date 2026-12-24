@@ -29,8 +29,6 @@
   (import (liii cmark block line))
   (export parse-markdown-blocks)
   (begin
-    ;; 块解析前展开每行前导 tab（CommonMark §2.1 Tabs，Example 1-11）；
-    ;; 行内 tab 在后续 code/verbatim 上下文中保持字面
     (define (expand-line-tabs line)
       (expand-leading-tabs line)
     ) ;define
@@ -186,9 +184,6 @@
       (cons 'p (inline->stem-list (string-join lines "\n") refmap))
     ) ;define
 
-    ;; 代码块字面量中的 tab 展开为固定宽度空格（默认 4）。
-    ;; 背景：Mogan 渲染 code 内容时无法解析字面 tab（stree->tree 后丢失），
-    ;; 因此 md-stem 阶段就把 tab 展开，避免下游渲染问题。
     (define (expand-tabs-to-spaces str . maybe-width)
       (let ((width (if (null? maybe-width) 4 (car maybe-width))))
         (string-replace str "\t" (make-string width #\space))

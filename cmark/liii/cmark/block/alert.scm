@@ -37,7 +37,6 @@
       ) ;let
     ) ;define
 
-    ;; alert 尾部：结束标记后是行尾或空白（§3.14 alert 语法）
     (define (alert-tail-ok? trimmed pos len)
       (or (= pos len) (char-whitespace? (string-ref trimmed pos)))
     ) ;define

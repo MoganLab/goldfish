@@ -26,7 +26,6 @@
       ) ;let
     ) ;define
 
-    ;; 字符串首字符是否为 `|`（表格行标记）
     (define (starts-with-bar? s)
       (and (> (string-length s) 0) (char=? (string-ref s 0) #\|))
     ) ;define
@@ -53,8 +52,6 @@
       ) ;let*
     ) ;define
 
-    ;; GFM: 行内按未转义 | 切分单元格，code span 不保护管道（\| 转义仍有效）；
-    ;; 超出表头列数的单元格由 normalize-table-row 丢弃。
     (define (split-table-line line)
       (let ((trimmed-line (table-indent-trim line)))
         (and trimmed-line

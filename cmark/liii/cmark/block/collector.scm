@@ -71,7 +71,6 @@
       ) ;let
     ) ;define
 
-    ;; 段落中断判定（不含 setext，由 collect-paragraph-lines 处理）
     (define (block-start? lines)
       (or (math-block-start-line? (car lines))
         (html-block-interrupts-paragraph? (car lines))
@@ -84,7 +83,6 @@
       ) ;or
     ) ;define
 
-    ;; 单行块起始判定（惰性续行用，不含 table 的多行检查）
     (define (line-starts-block? line)
       (or (math-block-start-line? line)
         (html-block-interrupts-paragraph? line)
@@ -96,11 +94,8 @@
       ) ;or
     ) ;define
 
-    ;; 引用内容行的递归判定：剥掉 > / 列表标记后是否为开放的段落行
-    ;; （> > foo 的最内层段落仍开放 → 允许惰性续行，Example 250/292）
     (define (line-ends-open-paragraph? line)
       (cond ((blank-or-whitespace-line? line) #f)
-            ;; 4 空格及以上 → 缩进代码块，段落不开放（Example 236）
             ((indented-code-line? line) #f)
             ((blockquote-line? line)
              (line-ends-open-paragraph? (unquote-blockquote-line line))
@@ -117,13 +112,10 @@
       ) ;cond
     ) ;define
 
-    ;; 惰性续行不能成为 setext 下划线（Example 93）：转义为段落文本
     (define (escape-lazy-setext-line line)
       (if (setext-underline? line) (string-append "\\" line) line)
     ) ;define
 
-    ;; 引用块收集（含惰性续行，Example 232/233/238/247/250/251）：
-    ;; 最后一个 > 行的最内层段落仍开放、且候选行不开启新块时，无 > 行并入引用
     (define (collect-blockquote-lines-with-lazy lines)
       (let loop
         ((remaining lines) (collected '()))
@@ -144,7 +136,6 @@
       ) ;let
     ) ;define
 
-    ;; 段落续行的前导空白全部去掉（CommonMark Example 49）
     (define (strip-line-leading-whitespace line)
       (let ((len (string-length line)))
         (let loop
@@ -160,7 +151,6 @@
       ) ;let
     ) ;define
 
-    ;; 段落末行行尾空白剥离（Example 226）；collected 为逆序（末行在 car）
     (define (trim-last-paragraph-line collected)
       (if (null? collected)
         '()
@@ -168,8 +158,6 @@
       ) ;if
     ) ;define
 
-    ;; 返回 (list 段落行 rest underline-紧跟?)。underline 须紧跟段落末行（81/95）；
-    ;; 空行后的 --- 是 hr 而非 underline（104）；空白行结束段落（227）
     (define (collect-paragraph-lines lines)
       (let loop
         ((remaining lines) (collected '()) (first-line? #t))
@@ -201,7 +189,6 @@
              (underline-ended? (caddr parsed))
             ) ;
         (if underline-ended?
-          ;; 多行段落 + underline → setext 标题（Example 81/82/95）
           (let ((underline (car rest-lines)))
             (cons
               (make-markdown-block 'setext-heading
