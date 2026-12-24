@@ -147,15 +147,16 @@ jobs:
           echo "=== installed tree (depth 3) ==="
           find "$ROOT" -maxdepth 3 -type d | sort
           # 新布局：goldfish domain 保留顶层目录
-          test -f "$ROOT/goldfish/liii/base.scm"
-          test -d "$ROOT/goldfish/tests"
-          test -f "$ROOT/r7rs/scheme/boot.scm"
-          test -f "$ROOT/gfproject.json"
+          echo "=== ls goldfish/liii ==="; ls "$ROOT/goldfish/liii" | head -20
+          test -f "$ROOT/goldfish/liii/base.scm" || { echo "FAIL: goldfish/liii/base.scm missing"; exit 1; }
+          test -d "$ROOT/goldfish/tests" || { echo "FAIL: goldfish/tests missing"; exit 1; }
+          test -f "$ROOT/r7rs/scheme/boot.scm" || { echo "FAIL: r7rs boot missing"; exit 1; }
+          test -f "$ROOT/gfproject.json" || { echo "FAIL: gfproject.json missing"; exit 1; }
           # 旧摊平布局不应再出现
-          for d in liii srfi hint tests; do test ! -e "$ROOT/$d"; done
+          for d in liii srfi hint tests; do test ! -e "$ROOT/$d" || { echo "FAIL: stale flat $d"; exit 1; }; done
           # 各板块离线索引就位
           for domain in goldfish r7rs library cmark bignum tui; do
-            test -s "$ROOT/$domain/tests/function-library-index.json"
+            test -s "$ROOT/$domain/tests/function-library-index.json" || { echo "FAIL: index $domain"; exit 1; }
           done
           # 脱离源码仓库运行安装后的 gf（逐步打印输出，便于定位）
           export HOME="$STAGE/home"
