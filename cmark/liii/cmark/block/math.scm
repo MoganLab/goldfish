@@ -42,8 +42,6 @@
       ) ;cond
     ) ;define
 
-    ;; \[...\] 单行块：以 \[ 开头、以 \] 结尾、定界间至少一个字符
-    ;; （与 cmark/math-parser.scm 中的同名谓词保持同步）
     (define (single-line-bracket-math? trimmed)
       (let ((len (string-length trimmed)))
         (and (> len 3)
@@ -54,8 +52,6 @@
       ) ;let
     ) ;define
 
-    ;; $$...$$ 单行块：以 $$ 开头、以 $$ 结尾、定界间至少一个字符
-    ;; （与 cmark/math-parser.scm 中的同名谓词保持同步）
     (define (single-line-dollar-math? trimmed)
       (let ((len (string-length trimmed)))
         (and (> len 4)
@@ -66,9 +62,6 @@
       ) ;let
     ) ;define
 
-    ;; 块级 math 定界：$$（含单行 $$...$$）、```math/~~~math 围栏、
-    ;; \[（多行起始或单行 \[...\]）
-    ;; 仅行首识别：段落中部的 \[...\] 不构成块（Math43/44）
     (define (math-block-start-line? line)
       (let ((trimmed (trimmed-block-line line)))
         (and trimmed
@@ -109,7 +102,6 @@
              (trimmed (trimmed-block-line first-line))
              (fence (and trimmed (fenced-math-fence trimmed)))
             ) ;
-        ;; 单行 \[...\] / $$...$$ 首尾同行，直接返回；否则逐行收集到结束定界
         (if (and trimmed
               (or (single-line-bracket-math? trimmed) (single-line-dollar-math? trimmed))
             ) ;and

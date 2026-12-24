@@ -26,8 +26,6 @@
   (export parse-math-inline)
   (begin
 
-    ;; \[...\] 单行块：以 \[ 开头、以 \] 结尾、定界间至少一个字符
-    ;; （与 utils/markdown-math-block-util.scm 中的同名谓词保持同步）
     (define (single-line-bracket-math? line)
       (let ((len (string-length line)))
         (and (> len 3)
@@ -38,8 +36,6 @@
       ) ;let
     ) ;define
 
-    ;; $$...$$ 单行块：以 $$ 开头、以 $$ 结尾、定界间至少一个字符
-    ;; （与 utils/markdown-math-block-util.scm 中的同名谓词保持同步）
     (define (single-line-dollar-math? line)
       (let ((len (string-length line)))
         (and (> len 4)
@@ -50,7 +46,6 @@
       ) ;let
     ) ;define
 
-    ;; 块级 math 定界：$$ / \[ 起始（含单行 \[...\]、单行 $$...$$），$$ / \] 结束
     (define (math-block-start? line)
       (or (string=? line "$$")
         (string=? line "\\[")
@@ -90,16 +85,13 @@
         (make-cmark-math-block "")
         (let* ((first-line (string-trim (car lines))) (fence (fenced-math-fence first-line)))
           (if (single-line-bracket-math? first-line)
-            ;; 单行 \[...\]：定界间内容即公式
             (make-cmark-math-block
               (string-trim (substring first-line 2 (- (string-length first-line) 2)))
             ) ;make-cmark-math-block
             (if (single-line-dollar-math? first-line)
-              ;; 单行 $$...$$：定界间内容即公式
               (make-cmark-math-block
                 (string-trim (substring first-line 2 (- (string-length first-line) 2)))
               ) ;make-cmark-math-block
-              ;; 非围栏块按起始定界选择结束定界：$$ ↔ $$、\[ ↔ \]
               (let ((close-delim (if (string=? first-line "\\[") "\\]" "$$")))
                 (let loop
                   ((rest (cdr lines)) (content-lines '()))
@@ -123,8 +115,6 @@
       ) ;if
     ) ;define
 
-    ;; inline math 定界：$...$ 或 \(...\)
-    ;; （\[...\] 是展示公式，仅块级识别，见 markdown-math-block-util）
     (define (math-inline-start? str pos)
       (and (< pos (string-length str))
         (let ((ch (string-ref str pos)))
@@ -138,8 +128,6 @@
       ) ;and
     ) ;define
 
-    ;; 从 start 起找第一个未转义的 \)（前一字符不是 \），找不到返回 #f
-    ;; 调用方保证 start >= 2（\( 占两个字符），故 (- i 1) 安全
     (define (unescaped-close-paren-index str start)
       (let ((len (string-length str)))
         (let loop
@@ -157,7 +145,6 @@
       ) ;let
     ) ;define
 
-    ;; 找从 start 起第一个 "$$"（连续两个 $），找不到返回 #f
     (define (double-dollar-index str start)
       (let ((len (string-length str)))
         (let loop
@@ -175,12 +162,6 @@
       ) ;let
     ) ;define
 
-    ;; 单 $ 启发式：closing $ 后不能是数字、内容非空，
-    ;; 用于规避 $10 and $20 之类货币假阳性（math-in-markdown wiki 附录）。
-    ;; 若 closing $ 后为数字，仅当开定界符前后均非数字时才放宽（如 $^{*}17、$x^2$1；排除 2$x$3、货币假阳性）。
-    ;; 定界符内侧允许空白（7.1 Math 15/16：$ x$、$x $ 有效，空格保留在内容中）。
-    ;; closing $ 前为空白且其后存在更深的 $ 时，当前匹配让位给内层 span
-    ;; （Math 17：外层 $...hbox{ when $ 不吞并内层 $x > 2$）。
     (define (math-inline-candidate? str open close)
       (and (> close (+ open 1))
         (or (>= (+ close 1) (string-length str))
@@ -193,7 +174,6 @@
       ) ;and
     ) ;define
 
-    ;; end-pos 处的 $ 作为开定界，其后存在非数字尾随的闭合 $（让位判定用）
     (define (math-inline-scan-open? str end-pos)
       (let ((len (string-length str)))
         (let loop
@@ -250,7 +230,6 @@
           (cons (make-cmark-text "") len)
           (let ((marker (string-ref str start)))
             (cond ((char=? marker #\$) (parse-dollar-math-inline str start len))
-                  ;; \(...\)：扫描未转义的 \)；未闭合或空内容回退为字面 (（转义语义）
                   ((char=? marker #\\)
                    (let ((end-pos (unescaped-close-paren-index str (+ start 2))))
                      (if (and end-pos (> end-pos (+ start 2)))

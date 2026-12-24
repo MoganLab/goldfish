@@ -52,7 +52,6 @@
       ) ;let
     ) ;define
 
-    ;; CommonMark: 反斜杠只能转义 ASCII 标点，不能转义空格（Example 13 的 \ ）
     (define (backslash-escapable-char? ch)
       (ascii-punctuation? ch)
     ) ;define
@@ -71,7 +70,6 @@
       ) ;let
     ) ;define
 
-    ;; 把字符串里的反斜杠转义规约为最终字符（用于 URL/title/info 等非行内上下文）
     (define (decode-backslash-escapes-in-string str)
       (let ((len (string-length str)))
         (let loop

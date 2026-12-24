@@ -7,3 +7,7 @@
 ```bash
 gf doc liii/cmark/inline/autolink
 ```
+
+## 实现约定
+
+`ascii-alnum?` 复用 `(liii ascii)` 的 `ascii-alphanumeric?`。

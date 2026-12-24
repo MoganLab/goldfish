@@ -26,7 +26,6 @@
       (string-position pattern str start)
     ) ;define
 
-    ;; 宽松标签结束扫描（declaration <!...> 用：跳过引号找 >）
     (define (find-unquoted-tag-end str start)
       (let ((len (string-length str)))
         (let loop

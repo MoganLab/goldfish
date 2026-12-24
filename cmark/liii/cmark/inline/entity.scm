@@ -23,8 +23,6 @@
   (import (liii cmark html-entities))
   (export entity-start? parse-entity-reference decode-entity-references-in-string)
   (begin
-    ;; goldfish 字符串为字节导向，integer->char 仅接受 0x00..0xFF；
-    ;; Unicode 码点须用 (liii unicode) 的 utf8-string 还原（Example 25-27/206）
     (define (codepoint->char-string cp)
       (utf8-string (integer->char cp))
     ) ;define
@@ -33,8 +31,6 @@
       (apply utf8-string (map integer->char cps))
     ) ;define
 
-    ;; 完整 WHATWG 命名实体表（带分号形式），来自 (liii cmark html-entities)
-    ;; 表中名字为 symbol，解析出的 name 为 string，故用 string->symbol 查表
     (define (named-entity-value name)
       (let ((cell (assoc (string->symbol name) *html-entities*)))
         (if cell (codepoints->string (cdr cell)) #f)
@@ -56,8 +52,6 @@
       (or (char-alphabetic? ch) (char-numeric? ch))
     ) ;define
 
-    ;; Unicode 合法标量值: 排除 surrogate(0xD800..0xDFFF) 与 >0x10FFFF
-    ;; 越界 / surrogate 值返回 #f，由调用方按原文保留（Example 28 的 &#87654321;）
     (define (unicode-scalar->string value)
       (cond ((= value 0) (codepoint->char-string 65533))
             ((and (<= value 1114111) (not (and (>= value 55296) (<= value 57343))))

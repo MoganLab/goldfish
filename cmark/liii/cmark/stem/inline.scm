@@ -38,7 +38,6 @@
       ) ;if
     ) ;define
 
-    ;; image alt 渲染为纯文本（CommonMark §6.6：嵌套 link/em/image 取文本）
     (define (node->plain-text node)
       (let ((type (cmark-node-type node)))
         (cond ((eq? type 'text) (node-data-ref node 'content ""))
@@ -60,7 +59,6 @@
       (apply string-append (map node->plain-text nodes))
     ) ;define
 
-    ;; 单个子节点 → alt 片段：math/emoji 保留语义结构（§3.11）
     (define (math-inline-stem node)
       (list (list 'math-inline (node-data-ref node 'literal "")))
     ) ;define
@@ -69,8 +67,6 @@
       (list (list 'emoji (node-data-ref node 'shortcode "")))
     ) ;define
 
-    ;; 收集 image alt 的子节点片段（§3.11）：math/emoji 保留语义结构，
-    ;; 其余节点取纯文本；空 alt 由调用方输出 ""
     (define (collect-image-alt-items nodes)
       (let collect
         ((cs nodes) (acc '()))
@@ -117,8 +113,6 @@
              ) ;let
             ) ;
             ((image)
-             ;; alt：CommonMark §6.6 中 emph/strong/link/image 取文本，
-             ;; math/emoji（项目扩展节点）保留语义结构；空 alt 输出 ""
              (let* ((url (node-data-ref node 'url ""))
                     (title (node-data-ref node 'title ""))
                     (children (cmark-node-children node))

@@ -78,7 +78,6 @@
       ) ;let
     ) ;define
 
-    ;; 薄适配：标签名扫描在 cmark-utils 的 read-html-tag-name，此处补规范化与 (tag . end) 返回值
     (define (read-tag-name str start)
       (let ((name-end (read-html-tag-name str start)))
         (and name-end
@@ -135,7 +134,6 @@
       ) ;and
     ) ;define
 
-    ;; 字符串以 `<` 开头且长度 > 1（HTML 标签候选）
     (define (tag-open? s len)
       (and (> len 1) (char=? (string-ref s 0) #\<))
     ) ;define

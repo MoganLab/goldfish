@@ -27,7 +27,6 @@
     parse-bare-autolink bare-autolink-candidate-start?
   ) ;export
   (begin
-    ;; ascii-alnum? 复用 (liii ascii) 的 ascii-alphanumeric?
     (define (ascii-alnum? ch)
       (ascii-alphanumeric? ch)
     ) ;define

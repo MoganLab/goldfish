@@ -34,9 +34,6 @@
       (collect-list-items lines markdown-ordered-list-item? collect-list-item-lines)
     ) ;define
 
-    ;; 分隔线优先于列表项判定，中断列表（Example 60）
-    ;; 返回 (cons (cons item-lines-list content-indents) rest)
-    ;; 同一列表只收同 marker 类型/定界符的项（Example 297/301/302 换字符/分隔符断成新列表）
     (define (collect-list-items lines item-start? collect-item-lines)
       (let loop
         ((remaining lines) (items '()) (content-indents '()) (first-marker #f))
@@ -63,7 +60,6 @@
       ) ;let
     ) ;define
 
-    ;; 同列表判定（跨 item）：类型与定界符/字符一致（Example 297/301/302）
     (define (same-list-marker? line marker)
       (let ((m (parse-markdown-list-marker line)))
         (and m
@@ -88,17 +84,14 @@
            ((null? remaining)
             (cons (trim-trailing-blank-lines (reverse collected)) (cons content-indent '()))
            ) ;
-           ;; 同列表新项：缩进 < content-indent 且同标记（Example 294 vs 295/311）
            ((same-list-item? (car remaining) first-marker)
             (cons (reverse collected) (cons content-indent remaining))
            ) ;
-           ;; 标记行但非同一列表（类型/定界符不同）：结束列表（Example 297/301/302）
            ((and (list-item-marker-line? (car remaining))
               (< (count-leading-spaces (car remaining)) content-indent)
             ) ;and
             (finish-list-item collected content-indent remaining)
            ) ;
-           ;; 缩进不足的顶层分隔线中断列表项（Example 57）
            ((and (thematic-break-line? (car remaining))
               (< (count-leading-spaces (car remaining)) content-indent)
             ) ;and
@@ -107,8 +100,6 @@
            ((blank-or-whitespace-line? (car remaining))
             (loop (cdr remaining) (cons "" collected) #t)
            ) ;
-           ;; 空行后：空 item 只能被同列表 marker 续接（Example 280/315）；
-           ;; 非空 item 要求缩进 >= content-indent（Example 257/276/313）
            ((and after-blank?
               (if empty-item?
                 (not (list-item-marker-line? (car remaining)))
@@ -132,7 +123,6 @@
       (reverse (trim-leading-blank-lines (reverse lines)))
     ) ;define
 
-    ;; 结束当前 item：剥尾部空行后连同 content-indent 与剩余行返回
     (define (finish-list-item collected content-indent remaining)
       (cons (trim-trailing-blank-lines (reverse collected))
         (cons content-indent remaining)
@@ -169,8 +159,6 @@
       (normalize-list-item-line line 2)
     ) ;define
 
-    ;; 剥 content-indent；缩进不足的行不剥（保持原样，交给块解析按段落续行处理，
-    ;; 避免剥 2 后把 marker 行误判为嵌套列表，Example 312）
     (define (strip-list-continuation-indent line . maybe-indent)
       (let ((required-indent (if (null? maybe-indent) 2 (car maybe-indent))))
         (cond
@@ -185,7 +173,6 @@
       ) ;let
     ) ;define
 
-    ;; 围栏开/闭行（tightness 扫描用；与 block-collector 的 parse-fence-line 等价判定）
     (define (fence-line? line)
       (let* ((len (string-length line)) (indent (count-leading-spaces line)))
         (and (<= indent 3)
@@ -205,13 +192,6 @@
       ) ;let*
     ) ;define
 
-    ;; tight/loose 判定（行层面）：
-    ;; - 围栏代码内的空行不计（Example 318）
-    ;; - 空行后首个非空行是 fence 开行（后有匹配闭行）→ 空行在段落与围栏之间 → loose（Example 263）
-    ;; - 空行前一行是嵌套列表 marker → 空行属更深层，不计（Example 307/319）
-    ;; - 其余空行：剥 content-indent 后 < 4 空格（段落/缩进代码）→ loose（Example 258/264/270/316）；
-    ;;   剥后 >= 4 空格（更深嵌套）→ 不计
-    ;; - item 行尾空行（被 same-list 分支保留）→ loose（Example 306）
     (define (list-tightness item-lines-list content-indents)
       (if (any-item-has-blank-line? item-lines-list content-indents) 'loose 'tight)
     ) ;define
@@ -241,7 +221,6 @@
       ) ;let
     ) ;define
 
-    ;; 围栏行长（indent 后的连续 fence 字符数）
     (define (fence-length line)
       (let* ((indent (count-leading-spaces line))
              (len (string-length line))
@@ -254,7 +233,6 @@
       ) ;let*
     ) ;define
 
-    ;; 后续行中存在匹配闭行（同字符、长度 >= 开行）→ 该 fence 行是开行
     (define (fence-has-closing? line rest)
       (let* ((indent (count-leading-spaces line))
              (c (string-ref line indent))
@@ -286,11 +264,6 @@
             ((fence-line? (car lines))
              (if (fence-has-closing? (car lines) (cdr lines)) #t #f)
             ) ;
-            ;; 空行后的行（已剥当前层 content-indent）：
-            ;; - 空行前是嵌套 marker：后行缩进 < 2（回到当前层段落）才 loose（Example 325），
-            ;;   否则属更深层嵌套不计（Example 307/319）
-            ;; - 空行前非 marker：0-1 空格段落或 >= 4 空格缩进代码 → 当前层直接块 → loose
-            ;;   （Example 258/264/270/316）；2-3 空格（嵌套 continuation）不计
             (else
               (let ((indent (count-leading-spaces (car lines))))
                 (if (and prev-line (list-item-marker-line? prev-line))

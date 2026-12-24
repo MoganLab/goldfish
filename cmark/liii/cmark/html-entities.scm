@@ -24,7 +24,6 @@
   (import (scheme base))
   (export *html-entities*)
   (begin
-    ;; (名字 . (码点 ...))，名字不含 & 和 ;
     (define *html-entities*
       '((AElig 198)
         (AMP 38)
