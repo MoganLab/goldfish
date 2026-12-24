@@ -132,6 +132,25 @@ ldd bin/gf  # 应看到系统 libcurl.so.4 / libssl.so.3 / libcrypto.so.3
 ```
 如需回退到旧的全静态 curl/OpenSSL 构建（用于体积对比），可执行 `xmake f --system-curl=n`。打包 `.deb` 前请先安装 `devscripts debhelper` 并执行 `./bin/gf doc --build-json`，再运行 `xmake pack -f deb goldfish`，包模板位于 `packaging/deb/debian`。
 
+#### 安装目录布局
+
+`xmake install` / `.deb` 把运行库与测试统一安装到 `<prefix>/share/goldfish/` 下，各板块保留与源码树一致的顶层目录（issue #1899）：
+
+```text
+<prefix>/
+├── bin/gf
+└── share/goldfish/
+    ├── gfproject.json
+    ├── node-rules.json
+    ├── goldfish/            # 语言层（liii/srfi/hint）及其 tests
+    ├── r7rs/               # R7RS-small (scheme ...) 库及其 tests
+    ├── library/            # 标准库 (liii ...) 及其 tests
+    ├── cmark/ bignum/ tui/ # 其余 domain（含各自 tests）
+    └── tools/              # 内置子命令运行时代码
+```
+
+启动时 `gf` 优先识别新布局（`share/goldfish/goldfish`），并兼容旧的摊平布局（`share/goldfish` 直接含 `liii/`）与源码布局（仓库根的 `goldfish/`）。
+
 ## 命令行技巧
 如果您手动从源码编译，可以在 `bin/gf` 找到可执行文件。
 

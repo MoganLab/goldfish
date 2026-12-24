@@ -1526,23 +1526,56 @@ find_goldfish_library () {
   tb_char_t        data_root[TB_PATH_MAXN]= {0};
   tb_char_t const* gf_root                = tb_path_directory (ret_bin, data_root, sizeof (data_root));
 
-  tb_char_t        data_lib[TB_PATH_MAXN]= {0};
-  tb_char_t const* gf_lib                = tb_path_absolute_to (gf_root, "share/goldfish", data_lib, sizeof (data_lib));
+  // 安装布局（issue #1899）：goldfish domain 保留顶层目录，
+  // 运行库与 tests 都在 share/goldfish/goldfish/ 下，与源码树结构一致。
+  // 候选按优先级排列：新安装布局 → 旧安装布局 → 源码布局；
+  // 各候选以语言库标志文件 liii/base.scm 存在为准，避免空目录误识别。
+  tb_char_t data_new[TB_PATH_MAXN]= {0};
+  tb_char_t data_old[TB_PATH_MAXN]= {0};
+  tb_char_t data_src[TB_PATH_MAXN]= {0};
+
+  auto candidate_readable= [] (const char* dir, const char* rel, tb_char_t* out, tb_size_t out_size) -> const char* {
+    if ((dir == nullptr) || (dir[0] == '\0')) return nullptr;
+    const char* base= tb_path_absolute_to (dir, rel, out, out_size);
+    if (base && tb_file_access (base, TB_FILE_MODE_RO)) return base;
+    return nullptr;
+  };
+
+  const char* gf_lib= nullptr;
+  // 1) 新安装布局：share/goldfish/goldfish/liii/base.scm
+  {
+    tb_char_t        share_goldfish[TB_PATH_MAXN]= {0};
+    tb_char_t const* share_dir=
+        tb_path_absolute_to (gf_root, "share/goldfish", share_goldfish, sizeof (share_goldfish));
 #ifdef TB_CONFIG_OS_LINUX
-  if (strcmp (gf_root, "/") == 0) {
-    gf_lib= "/usr/share/goldfish";
-  }
+    if (!share_dir || strcmp (gf_root, "/") == 0) share_dir= "/usr/share/goldfish";
 #endif
+    if (share_dir) gf_lib= candidate_readable (share_dir, "goldfish/liii/base.scm", data_new, sizeof (data_new));
+  }
+  // 2) 旧安装布局（兼容已部署的旧版）：share/goldfish/liii/base.scm
+  if (!gf_lib) {
+    tb_char_t        share_goldfish[TB_PATH_MAXN]= {0};
+    tb_char_t const* share_dir=
+        tb_path_absolute_to (gf_root, "share/goldfish", share_goldfish, sizeof (share_goldfish));
+#ifdef TB_CONFIG_OS_LINUX
+    if (!share_dir || strcmp (gf_root, "/") == 0) share_dir= "/usr/share/goldfish";
+#endif
+    if (share_dir) gf_lib= candidate_readable (share_dir, "liii/base.scm", data_old, sizeof (data_old));
+  }
+  // 3) 源码布局：<repo>/goldfish/liii/base.scm
+  if (!gf_lib) gf_lib= candidate_readable (gf_root, "goldfish/liii/base.scm", data_src, sizeof (data_src));
 
-  if (!tb_file_access (gf_lib, TB_FILE_MODE_RO)) {
-    gf_lib= tb_path_absolute_to (gf_root, "goldfish", data_lib, sizeof (data_lib));
-    if (!tb_file_access (gf_lib, TB_FILE_MODE_RO)) {
-      cerr << "The load path for Goldfish standard library does not exist" << endl;
-      exit (-1);
-    }
+  if (!gf_lib) {
+    cerr << "The load path for Goldfish standard library does not exist" << endl;
+    exit (-1);
   }
 
-  return string (gf_lib);
+  // gf_lib 指向 liii/base.scm；取其所在目录的父目录（goldfish domain 根）。
+  tb_char_t        data_libdir[TB_PATH_MAXN]= {0};
+  tb_char_t const* base_dir                 = tb_path_directory (gf_lib, data_libdir, sizeof (data_libdir));
+  tb_char_t        data_domain[TB_PATH_MAXN]= {0};
+  tb_char_t const* domain_dir               = tb_path_directory (base_dir, data_domain, sizeof (data_domain));
+  return string (domain_dir ? domain_dir : base_dir);
 }
 
 string

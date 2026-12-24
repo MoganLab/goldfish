@@ -10,7 +10,6 @@ on:
       - 'cmark/**'
       - 'r7rs/**'
       - 'src/**'
-      - 'tests/**'
       - 'tui/**'
       - 'tools/**'
       - 'xmake/**'
@@ -27,7 +26,6 @@ on:
       - 'cmark/**'
       - 'r7rs/**'
       - 'src/**'
-      - 'tests/**'
       - 'tui/**'
       - 'tools/**'
       - 'xmake/**'
@@ -170,4 +168,36 @@ jobs:
       - name: run tools/repl tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tui == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_repl == 'true'
         run: bin/gf test tools/repl/tests
+
+      # 安装后验证（issue #1899）：源码态测试通过不代表安装包可用。
+      # 模拟 /usr 前缀安装，在源码仓库之外的空目录、干净 HOME 下用安装后的 gf
+      # 验证运行库 import、离线 gf doc、gf test，确保安装布局与 load-path 解析正确。
+      - name: verify installed prefix outside source tree
+        run: |
+          set -e
+          STAGE="$RUNNER_TEMP/gf-stage"
+          mkdir -p "$STAGE/work" "$STAGE/home"
+          xmake install -o "$STAGE/usr" goldfish
+          ROOT="$STAGE/usr/share/goldfish"
+          # 新布局：goldfish domain 保留顶层目录
+          test -f "$ROOT/goldfish/liii/base.scm"
+          test -d "$ROOT/goldfish/tests"
+          test -f "$ROOT/r7rs/scheme/boot.scm"
+          test -f "$ROOT/gfproject.json"
+          # 旧摊平布局不应再出现
+          for d in liii srfi hint tests; do test ! -e "$ROOT/$d"; done
+          # 各板块离线索引就位
+          for domain in goldfish r7rs library cmark bignum tui; do
+            test -s "$ROOT/$domain/tests/function-library-index.json"
+          done
+          # 脱离源码仓库运行安装后的 gf
+          export HOME="$STAGE/home"
+          GF="$STAGE/usr/bin/gf"
+          ( cd "$STAGE/work" &&
+            [ "$($GF eval '(+ 1 2)')" = "3" ] &&
+            $GF eval '(begin (import (liii alist)) (quote ok))' &&
+            $GF -m scheme eval '(begin (import (scheme base)) (quote ok))' &&
+            $GF doc alist-ref | grep -q 'alist-ref' &&
+            $GF test "$ROOT/goldfish/tests/liii/alist/alist-ref-test.scm" | tail -3 | grep -q 'PASS'
+          )
 

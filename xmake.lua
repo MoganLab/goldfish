@@ -260,9 +260,10 @@ target ("goldfish") do
     end
 
 
-    add_installfiles("$(projectdir)/goldfish/(srfi/**.scm)", {prefixdir = "share/goldfish"})
-    add_installfiles("$(projectdir)/goldfish/(liii/**.scm)", {prefixdir = "share/goldfish"})
-    add_installfiles("$(projectdir)/goldfish/(hint/**.scm)", {prefixdir = "share/goldfish"})
+    -- goldfish domain 保留 goldfish/ 顶层目录安装（与 r7rs/、library/ 等一致），
+    -- 使运行库（liii/srfi/hint）与 tests 都在 share/goldfish/goldfish/ 下，
+    -- 不再摊平出易与旧根 tests/ 混淆的 share/goldfish/tests（见 issue #1899）。
+    add_installfiles("$(projectdir)/(goldfish/**)", {prefixdir = "share/goldfish"})
     add_installfiles("$(projectdir)/(r7rs/**)", {prefixdir = "share/goldfish"})
     add_installfiles("$(projectdir)/(library/**)", {prefixdir = "share/goldfish"})
     add_installfiles("$(projectdir)/(cmark/**)", {prefixdir = "share/goldfish"})
@@ -276,7 +277,6 @@ target ("goldfish") do
     add_installfiles("$(projectdir)/(tools/*/*.scm)", {prefixdir = "share/goldfish"})
     add_installfiles("$(projectdir)/(tools/*/*.py)", {prefixdir = "share/goldfish"})
     add_installfiles("$(projectdir)/(tools/*.py)", {prefixdir = "share/goldfish"})
-    add_installfiles("$(projectdir)/goldfish/(tests/**)", {prefixdir = "share/goldfish"})
 end
 
 if is_plat("wasm") then
@@ -334,7 +334,6 @@ xpack ("goldfish")
     add_sourcefiles("(cmark/**)")
     add_sourcefiles("(bignum/**)")
     add_sourcefiles("(tui/**)")
-    add_sourcefiles("(tests/**)")
     add_sourcefiles("(tools/**)")
     add_sourcefiles("(3rdparty/**)")
     -- 排除 libcurl 配方在源码目录内的构建目录（xmake/packages/l/libcurl 用
