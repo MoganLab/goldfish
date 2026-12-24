@@ -14,9 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; 依据当前 *load-path* 推导每个库加载根目录对应的 tests 根目录，
-;; 并把扫描得到的库导出索引写入 <tests 根目录>/function-library-index.json。
-
 (define-library (liii golddoc index-build)
   (import (scheme base)
     (liii golddoc index-source)

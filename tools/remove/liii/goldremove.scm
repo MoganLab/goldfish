@@ -14,10 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; gf remove：gf get -g 的逆操作，按短包名卸载用户级依赖：
-;; 删 site-lisp 安装目录（本地开发包只清注册）、清 depends/lock、注销工具绑定。
-;; 与 gf get 对称，第一版只做单包用户级操作（-g 必填），不提供 rm 别名。
-
 (define-library (liii goldremove)
   (import (scheme base)
     (scheme process-context)
