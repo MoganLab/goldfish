@@ -15,6 +15,9 @@
     "no-glue": {
       "enabled": true
     },
+    "no-comment": {
+      "enabled": false
+    },
     "type-hint": {
       "enabled": true
     },

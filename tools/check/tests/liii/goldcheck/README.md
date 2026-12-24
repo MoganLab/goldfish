@@ -28,6 +28,7 @@ bin/gf doc "函数名"
 
 - `(liii goldcheck rules)`: `check-file-lines`, `check-tree-depth`, `format-violation`, `display-help`
 - `(liii goldcheck no-glue)`: `check-no-glue`
+- `(liii goldcheck no-comment)`: `check-no-comment`
 - `(liii goldcheck type-hint)`: `check-type-hint`, `check-type-hint-all`, `scan-hint-libs`
 - `(liii goldcheck report)`: `violation-report-lines`, `violation-display-hint`
 - `(liii goldcheck unit-test)`: `check-unit-test`

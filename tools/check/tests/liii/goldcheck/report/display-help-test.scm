@@ -22,7 +22,7 @@
   (liii base)
   (liii check)
   (liii string)
-  (liii goldcheck rules)
+  (liii goldcheck report)
 ) ;import
 
 (check-set-mode! 'report-failed)
@@ -32,6 +32,7 @@
   (check-true (string-contains? out "Usage: gf check"))
   (check-true (string-contains? out "Options:"))
   (check-true (string-contains? out "Rules:"))
+  (check-true (string-contains? out "no-comment"))
 ) ;let
 
 (check-report)

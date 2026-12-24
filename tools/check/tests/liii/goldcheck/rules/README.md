@@ -22,7 +22,6 @@ gf doc liii/goldcheck/rules "函数名"
 
 ### 二、违规报告与帮助信息
 - `format-violation` - 将单条违规记录格式化为统一的终端报告字符串
-- `display-help` - 输出 `gf check` 命令的完整帮助说明文本
 
 ### 三、单元测试子模块重导出
 - `check-unit-test` - 重导出自 `(liii goldcheck unit-test file)`

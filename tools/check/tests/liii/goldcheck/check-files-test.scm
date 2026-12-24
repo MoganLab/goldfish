@@ -28,6 +28,11 @@
 
 (check-set-mode! 'report-failed)
 
+;; 既有用例聚焦各自规则，统一关闭 no-comment 以避免无关干扰
+(define %no-comment-off
+  (string->json "{\"rules\": {\"no-comment\": {\"enabled\": false}}}")
+) ;define
+
 ;; 临时文件一律用 path-write-bytes 二进制写入，精确控制 LF 行尾，
 ;; 避免文本端口在 Windows 上把 \n 转写为 \r\n。
 
@@ -103,7 +108,7 @@
   (path-write-bytes (path f2) (string->utf8 (library "two")))
   (check
     (map (lambda (v) (list (car v) (list-ref v 4)))
-      (vector->list (check-files (vector f1 f2) #f))
+      (vector->list (check-files (vector f1 f2) %no-comment-off))
     ) ;map
     =>
     '((no-glue multiple-libraries) (no-glue multiple-libraries))
