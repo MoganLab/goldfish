@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; (scheme write) - R7RS-small 6.13 Output: write / write-shared / write-simple
 ;;
 ;; 三者对 datum 标签（#n= / #n#）的使用区别：

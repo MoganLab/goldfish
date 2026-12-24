@@ -13,11 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint scheme case-lambda) - (scheme case-lambda) 的类型接口
-;;
-;; case-lambda 是语法形式：接收子句列表，每个子句为 (形参列表 体)，
-;; 体在参数个数匹配时求值。
-
 (define-library (hint scheme case-lambda)
   (import (scheme base))
   (export hint-scheme/case-lambda)

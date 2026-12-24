@@ -13,10 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint scheme lazy) - (scheme lazy) 的类型接口
-;;
-;; promise 为记录类型，类型名取记录谓词 promise?。
-
 (define-library (hint scheme lazy)
   (import (scheme base))
   (export hint-scheme/lazy)

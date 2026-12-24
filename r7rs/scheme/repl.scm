@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; (scheme repl) - R7RS-small 6.12 Eval: interaction-environment
 ;;
 ;; R7RS-small 对 (interaction-environment) 的规定：

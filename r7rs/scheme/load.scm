@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; (scheme load) - R7RS-small 6.12 eval
 ;;
 ;; R7RS-small 对 (load filename) 的规定：

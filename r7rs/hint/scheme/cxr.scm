@@ -13,11 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint scheme cxr) - (scheme cxr) 的类型接口
-;;
-;; R7RS 6.4：cxr 组合子对 car/cdr 路径求值，参数为成对列表，
-;; 结果为路径末端的元素（类型不定）。
-
 (define-library (hint scheme cxr)
   (import (scheme base))
   (export hint-scheme/cxr)

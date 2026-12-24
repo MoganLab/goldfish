@@ -13,11 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint scheme base) - (scheme base) 的类型接口
-;;
-;; 本库只提供类型签名数据，不导出 (scheme base) 的任何过程，
-;; 也不导入其他 hint 库，因此可以被独立加载。
-
 (define-library (hint scheme base)
   (import (scheme base))
   (export hint-scheme/base)
