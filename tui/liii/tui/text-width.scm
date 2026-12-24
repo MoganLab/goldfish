@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui text-width)
   (export strip-ansi display-width display-width-prefix truncate-to-width
     wrap-text

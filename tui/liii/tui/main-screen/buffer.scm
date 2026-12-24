@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui main-screen buffer)
   (export make-screen-buffer screen-buffer? screen-buffer-lines
     screen-buffer-lines-set! screen-buffer-prev-lines
@@ -126,7 +125,6 @@
              (if (string-contains? target "\n") (string-split target "\n") (list target))
             ) ;
             ((list? target)
-             ;; 常见路径不做任何分配：全部行均无内嵌换行时复用原列表。
              (for-each
                (lambda (item)
                  (unless (string? item)

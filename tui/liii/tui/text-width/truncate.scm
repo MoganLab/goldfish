@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui text-width truncate)
   (export truncate-to-width)
   (import (scheme base)
@@ -77,7 +76,6 @@
       ) ;let
     ) ;define
 
-    ;; 纯 ASCII 且不含 ESC（无 ANSI 序列）：字节数即显示宽度，无需 UTF-8 扫描
     (define (%ascii-no-esc? str)
       (let ((bv (string->byte-vector str)) (len (string-length str)))
         (let loop
@@ -97,8 +95,6 @@
       (unless (real? width)
         (type-error "truncate-to-width: width must be a number")
       ) ;unless
-      ;; 非法 UTF-8 字节替换为 U+FFFD：宽度计算与截断输出都基于合法文本，
-      ;; 与渲染管线的清理行为一致（合法输入返回原串对象，无额外分配）
       (let* ((str (utf8-replace-invalid str)) (ellipsis (if (null? args) "..." (car args))))
         (unless (string? ellipsis)
           (type-error "truncate-to-width: ellipsis must be a string")
@@ -106,10 +102,6 @@
         (let ((w (inexact->exact (floor width))))
           (cond ((<= w 0) "")
                 ((string=? str "") "")
-                ;; 快速路径：纯 ASCII 且不含 ESC（无 ANSI）时，字节数即显示宽度；
-                ;; 长度 ≤ w 直接返回原串，跳过逐字节 UTF-8 宽度扫描。
-                ;; TUI 帧归一化（alt-screen）每帧每行都会调用本函数，
-                ;; 绝大多数行为纯文本/含 ANSI 的 ASCII，此路径可避免每帧数 ms 的开销。
                 ((and (<= (string-length str) w) (%ascii-no-esc? str)) str)
                 ((<= (display-width str) w) str)
                 (else

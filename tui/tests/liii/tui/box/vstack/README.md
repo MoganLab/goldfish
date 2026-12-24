@@ -30,3 +30,15 @@ gf doc make-vstack
 - `%vstack-handle-input` - 链式分发按键输入
 - `%vstack-handle-mouse` - 从布局缓存派发鼠标事件
 - `%vstack-invalidate` - 递归使所有子组件脏区失效
+
+## 设计说明
+
+vstack 是 children 可变、spacing 为 0 的 container，渲染/派发/失效直接复用
+container 的实现。鼠标布局缓存为 `(width . heights)`，渲染时登记。
+
+- `%vstack-render-layout` 渲染并同时量出每个子组件的行数（子组件只渲染
+  一次），返回 `(lines . heights)`。
+- `%vstack-dispatch-mouse` 依高度区间命中子组件并以局部坐标派发（对齐
+  上游 `Container.handleMouse`）：heights 与 children 一一对应；命中后 y
+  换算为子组件局部坐标。
+- `%vstack-handle-mouse` 鼠标按布局命中：未渲染过（无布局缓存）时不命中。

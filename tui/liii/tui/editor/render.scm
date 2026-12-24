@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui editor render)
   (export editor-render)
   (import (scheme base)
@@ -38,7 +37,6 @@
   ) ;import
   (begin
 
-    ;; 无角纯水平线边框样式，复用 box border 渲染机制
     (define *editor-h-border-style* (make-border-style "" "" "" "" "─" ""))
 
     (define (%make-h-border width color)
@@ -72,9 +70,6 @@
              (top-b (%ed-top-border data))
              (bot-b (%ed-bottom-border data))
              (b-col (%ed-border-color data))
-             ;; 内容折行预留最后一列给光标（对齐上游 layoutWidth = width - 1），
-             ;; 避免写满最后一列触发真实终端 autowrap 待换行状态；
-             ;; 视口同步传组件宽度，由 %ed-visual-lines 内部统一转换
              (layout-w (%editor-layout-width width))
              (vp (%ed-viewport data width))
              (top (car vp))

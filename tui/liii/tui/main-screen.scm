@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui main-screen)
   (export make-main-screen main-screen? screen-terminal screen-buffer
     screen-lines screen-render! screen-refresh! screen-invalidate!

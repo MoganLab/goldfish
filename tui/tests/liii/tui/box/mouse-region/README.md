@@ -22,3 +22,9 @@ gf doc make-mouse-region
 - `make-mouse-region` - 创建鼠标区域包装组件
 - `mouse-region?` - 判断是否为鼠标区域组件
 - `mouse-region-child` - 获取包装的内部子组件
+
+## 设计说明
+
+mouse-region 包装器（对齐上游 pi 的 MouseRegion 组件）：给任意组件附加
+鼠标处理能力而不改变其渲染与键盘输入。收到鼠标事件时先派发给被包装的
+子组件，未被处理时再调用自身回调。

@@ -60,3 +60,11 @@ gf doc make-editor
 - `editor-history` - 获取内部历史管理器
 - `editor-history-list` - 获取历史条目列表
 - `editor-set-on-submit!` - 设置提交回调
+
+## 设计说明
+
+- 外部整体替换（含清空）可撤销：先记录替换前快照；替换文本时旧的粘贴
+  隐藏内容与编号不再适用（清掉注册表）。
+- `editor-text` 等提交/外部读取用接口把 `[paste #N ...]` 标记展开成真实
+  内容。
+- Enter 提交与多行换行通过提交信号解耦。

@@ -20,3 +20,10 @@ gf doc editor-render
 
 ### 编辑器渲染
 - `editor-render` - 渲染编辑器组件为行列表
+
+## 设计说明
+
+无角纯水平线边框样式复用 box border 渲染机制。内容折行预留最后一列给光标
+（对齐上游 `layoutWidth = width - 1`），避免写满最后一列触发真实终端
+autowrap 待换行状态；视口同步传组件宽度，由 `%ed-visual-lines` 内部统一
+转换。

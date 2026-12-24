@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui terminal virtual)
   (export make-virtual-terminal virtual-terminal? virtual-terminal-screen
     virtual-terminal-raw virtual-terminal-resize! virtual-terminal-push-key!
@@ -202,8 +201,6 @@
         (type-error "virtual-terminal-push-key!: expected virtual-terminal")
       ) ;unless
       (let ((state (terminal-data vt))
-            ;; 鼠标事件未带到达时刻时补打当前单调时钟（毫秒）。
-            ;; 测试与工具可直接用 make-mouse-event 的可选 time 参数指定到达时刻。
             (key
               (if (and (mouse-event? key) (not (mouse-event-time key)))
                 (make-mouse-event (mouse-event-type key)
@@ -232,8 +229,6 @@
       ) ;let*
     ) ;define
 
-    ;; 把按键插回队列头部：排空输入时遇到非鼠标按键需要原样放回，
-    ;; 保持按键顺序不变（pop 从头部取，push 到尾部会改变顺序）。
     (define (virtual-terminal-unshift-key! vt key)
       (unless (virtual-terminal? vt)
         (type-error "virtual-terminal-unshift-key!: expected virtual-terminal")
@@ -280,7 +275,6 @@
         (vt-width-set! state new-width)
         (vt-height-set! state new-height)
         (vt-lines-set! state new-lines)
-        ;; 重新钳位光标
         (let ((cx (vt-cursor-x state)) (cy (vt-cursor-y state)))
           (vt-cursor-x-set! state (max 0 (min (- new-width 1) cx)))
           (vt-cursor-y-set! state (max 0 (min (- new-height 1) cy)))

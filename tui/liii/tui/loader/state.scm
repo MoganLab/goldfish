@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui loader state)
   (export %make-spinner-data %spinner-data? %sp-frames %sp-frames-set!
     %sp-frame-idx %sp-frame-idx-set! %sp-text %sp-text-set! %sp-prefix

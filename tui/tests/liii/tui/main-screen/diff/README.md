@@ -29,3 +29,7 @@ gf doc screen-diff
 
 ### 差分结果判定
 - `screen-diff-has-changes?` - 判断差分序列是否存在内容变化
+
+## 设计说明
+
+差分计算对两个列表只顺序遍历一次，避免逐下标 `list-ref` 的平方复杂度。

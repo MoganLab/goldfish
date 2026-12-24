@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui box container)
   (export make-container container? container-add! container-clear!
     container-children
@@ -38,7 +37,6 @@
       (%make-container-data children mouse-layout)
       %container-data?
       (children %container-data-children %container-data-children-set!)
-      ;; 鼠标布局缓存：(width . ((child . height) ...))，渲染时登记
       (mouse-layout %container-data-mouse-layout %container-data-mouse-layout-set!)
     ) ;define-record-type
 
@@ -52,7 +50,6 @@
       ) ;unless
     ) ;define
 
-    ;; children 在 data 中倒序存储，container-add! 为 O(1)；读取时 reverse
     (define (container-children comp)
       (%check-container comp "container-children")
       (reverse (%container-data-children (component-data comp)))
@@ -74,7 +71,6 @@
       comp
     ) ;define
 
-    ;; container 即 children 可变、spacing 为 0 的 vstack，渲染/派发/失效直接复用
     (define (make-container)
       (let ((comp
               (make-component
@@ -102,8 +98,6 @@
       ) ;let
     ) ;define
 
-    ;; 鼠标按布局命中：未渲染过（无布局缓存）时不命中；
-    ;; 命中后 y 换算为子组件局部坐标派发（对齐上游 pi Container.handleMouse）
     (define (%container-handle-mouse self ev)
       (let* ((layout (%container-data-mouse-layout (component-data self))))
         (if layout

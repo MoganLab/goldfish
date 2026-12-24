@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui box vstack)
   (export make-vstack vstack? %validate-child %vstack-render
     %vstack-render-layout %vstack-dispatch-mouse %vstack-handle-input
@@ -40,7 +39,6 @@
       %vstack-data?
       (children %vstack-data-children)
       (spacing %vstack-data-spacing)
-      ;; 鼠标布局缓存：(width . heights)，渲染时登记
       (mouse-layout %vstack-data-mouse-layout %vstack-data-mouse-layout-set!)
     ) ;define-record-type
 
@@ -118,8 +116,6 @@
       #t
     ) ;define
 
-    ;; 渲染并同时量出每个子组件的行数（子组件只渲染一次）：
-    ;; 返回 (lines . heights)
     (define (%vstack-render-layout children spacing width)
       (let ((rendered (map (lambda (child) (component-render child width)) children)))
         (let ((heights (map length rendered)))
@@ -136,8 +132,6 @@
       ) ;let
     ) ;define
 
-    ;; 依高度区间命中子组件并以局部坐标派发（对齐上游 Container.handleMouse）：
-    ;; heights 与 children 一一对应；命中后 y 换算为子组件局部坐标
     (define (%vstack-dispatch-mouse children heights spacing ev)
       (let ((y (mouse-event-y ev)) (x (mouse-event-x ev)))
         (let loop
@@ -165,7 +159,6 @@
       ) ;let
     ) ;define
 
-    ;; 鼠标按布局命中：未渲染过（无布局缓存）时不命中
     (define (%vstack-handle-mouse self ev)
       (let* ((layout (%vstack-data-mouse-layout (component-data self))))
         (if layout

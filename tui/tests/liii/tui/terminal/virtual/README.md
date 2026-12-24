@@ -31,3 +31,11 @@ gf doc make-virtual-terminal
 - `virtual-terminal-push-key!` - 向输入队列尾部追加按键
 - `virtual-terminal-pop-key!` - 从输入队列头部取出按键
 - `virtual-terminal-unshift-key!` - 把按键插回输入队列头部
+
+## 设计说明
+
+- 鼠标事件未带到达时刻时补打当前单调时钟（毫秒）。测试与工具可直接用
+  `make-mouse-event` 的可选 time 参数指定到达时刻。
+- `virtual-terminal-unshift-key!` 把按键插回队列头部：排空输入时遇到
+  非鼠标按键需要原样放回，保持按键顺序不变（pop 从头部取，push 到尾部
+  会改变顺序）。

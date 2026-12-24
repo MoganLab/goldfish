@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui terminal poll)
   (export terminal-poll-key terminal-paste-mode? terminal-set-paste-mode!
     %poll-console-key %resolve-ansi-bytes %resolve-utf8-bytes %map-extended-key
@@ -43,8 +42,6 @@
   ) ;import
   (begin
 
-    ;; bracketed paste：终端把整段粘贴包在 ESC[200~ ... ESC[201~ 之间。
-    ;; Windows 控制台不走该协议，因此另有"输入突发"兜底。
     (define %paste-start "\x1b;[200~")
     (define %paste-end "\x1b;[201~")
     (define %paste-mode? #f)
@@ -74,7 +71,6 @@
       ) ;let
     ) ;define
 
-    ;; rev-bytes 以最新字节在前；expect 同样最新在前
     (define (%rev-ends-with? rev-bytes expect)
       (let loop
         ((rs rev-bytes) (es expect))
@@ -86,17 +82,6 @@
       ) ;let
     ) ;define
 
-    ;; 转义序列是否已完整（bytes 按到达顺序排列）：
-    ;;   ESC ESC [ ... <终结字节> → 双 ESC Meta 序列（macOS Option=Esc+）
-    ;;   ESC ESC O <键>            → 双 ESC Meta 的 SS3 形式
-    ;;   ESC [ ... <终结字节>  → CSI 序列（鼠标 SGR 事件即此类）
-    ;;   ESC O <终结字节>      → SS3 序列
-    ;;   ESC <字符>            → 单字符转义
-    ;; 序列完整即可停止读取：否则每个转义序列都要在末尾多等一次超时
-    ;; （鼠标滚轮事件因此凭空多出 10ms 延迟）。
-    ;; 双 ESC Meta 前缀（如 Option+方向键）不提前判完整：
-    ;; 序列字节聚齐后一次返回完整序列，真双击 ESC 则由超时兜底，
-    ;; 解析为 escape，行为不变。
     (define (%escape-bytes-complete? bytes)
       (cond ((%meta-escape-prefix? bytes) (%meta-escape-complete? bytes))
             ((< (length bytes) 2) #f)
@@ -106,7 +91,6 @@
       ) ;cond
     ) ;define
 
-    ;; 读取一个转义序列的字节：按到达顺序累积，序列完整即返回
     (define (%read-escape-bytes)
       (let loop
         ((bytes (list 27)))
@@ -124,7 +108,6 @@
       ) ;let
     ) ;define
 
-    ;; ESC[200~ 之后的字节，读到 ESC[201~ 或超时为止
     (define (%read-bracketed-paste initial-bytes)
       (let loop
         ((acc (reverse initial-bytes)))
@@ -155,7 +138,6 @@
       (%wrap-paste (string-join (reverse acc) ""))
     ) ;define
 
-    ;; Windows 兜底：首字符之后若队列里立刻还有输入，视为一次粘贴突发
     (define (%read-paste-burst first)
       (let loop
         ((acc (list first)))
@@ -194,11 +176,8 @@
       ) ;let
     ) ;define
 
-    ;; click 合成状态：最近一次 press 事件（#f 表示无）
     (define %mouse-press-state #f)
 
-    ;; press 与同位置同按钮 release 合成 click（对齐上游 pi 的合成机制），
-    ;; 其他事件透传并按需更新 press 状态
     (define (%synthesize-click ev)
       (let ((t (mouse-event-type ev)))
         (cond ((eq? t 'press) (set! %mouse-press-state ev) ev)
@@ -239,7 +218,6 @@
           (let* ((bv (apply bytevector byte-list))
                  (str (utf8->string bv))
                  (k (parse-key str))
-                 ;; 事件到达时刻：读取到完整序列时打戳，供滚轮加速按真实间隔换算
                  (ev (or k (parse-mouse-event str (current-monotonic-millis))))
                 ) ;
             (if (mouse-event? ev) (%synthesize-click ev) ev)
@@ -248,7 +226,6 @@
       ) ;if
     ) ;define
 
-    ;; 测试接缝：直接注入字节流驱动 click 合成；reset 清空 press 状态
     (define (%poll-mouse-feed byte-list)
       (%resolve-ansi-bytes byte-list)
     ) ;define
@@ -276,7 +253,6 @@
       ) ;if
     ) ;define
 
-    ;; ; 读取一个 UTF-8 多字节字符：首字节已读入，还需读取后续的 total-len-1 个连续字节
     (define (%poll-utf8-char first-byte total-len)
       (let loop
         ((count (- total-len 1)) (acc (list first-byte)))
@@ -327,7 +303,6 @@
                     ) ;cond
                   ) ;key
                  ) ;
-              ;; 普通字符/回车之后紧跟更多输入：按粘贴突发处理（Windows 兜底）
               (if
                 (and %paste-mode?
                   (or (eq? key 'enter)
@@ -358,9 +333,6 @@
       ) ;let
     ) ;define
 
-    ;; 把一个按键原样放回输入队列头部（不丢键、不改顺序）：
-    ;; 标准终端走 %pending-keys 栈（只回填一个键，出栈即恢复原序），
-    ;; 虚拟终端走 unshift（插回队首）。
     (define (%unshift-key! term key)
       (if (and term (virtual-terminal? term))
         (virtual-terminal-unshift-key! term key)
@@ -368,11 +340,6 @@
       ) ;if
     ) ;define
 
-    ;; 一次性取走当前已到达的所有鼠标事件（非阻塞）。
-    ;; 遇到非鼠标按键立即停止，并把它原样放回输入队列头部：
-    ;; 既不丢按键，也不改变按键顺序。
-    ;; 典型用法：滚轮事件连续到达时一次取走、合并成一次滚动，
-    ;; 避免单事件渲染耗时大于事件到达间隔时输入不断积压（越滚越慢）。
     (define (terminal-drain-mouse-events . args)
       (let ((term (if (null? args) #f (car args))))
         (if

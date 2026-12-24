@@ -32,3 +32,9 @@ gf doc make-component
 - `make-text` - 自动折行文本组件
 - `make-truncated-text` - 单行截断文本组件
 - `make-spacer` - 空白占位组件
+
+## 设计说明
+
+鼠标事件派发：容器按布局命中子组件后调用，返回 `#t` 表示已处理，对齐
+上游 pi `Component.handleMouse`；`ev` 必须是 `(liii tui mouse)` 的
+`mouse-event`。

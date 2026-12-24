@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui keys table)
   (export %ctrl-char-key %ss3-key %csi-final-key %tilde-key %linux-fn-key
     %modifier-prefix %csi-final-byte? %csi-meta-prefix? %meta-escape-prefix?
@@ -144,26 +143,18 @@
       ) ;cond
     ) ;define
 
-    ;; CSI 终结字节（0x40~0x7E）：序列到此结束
     (define (%csi-final-byte? b)
       (and (integer? b) (>= b 64) (<= b 126))
     ) ;define
 
-    ;; 键名是否已带 alt- 前缀（裸 "alt-" 不算）
     (define (%alt-key-name? s)
       (and (> (string-length s) 4) (string=? (substring s 0 4) "alt-"))
     ) ;define
 
-    ;; 双 ESC Meta 序列中第二个 ESC 之后允许的序列起始字节：
-    ;; [ (91) 开 CSI、O (79) 开 SS3
     (define (%csi-meta-prefix? byte)
       (or (= byte 91) (= byte 79))
     ) ;define
 
-    ;; bytes（按到达顺序）是否为双 ESC Meta 序列前缀：macOS 终端把
-    ;; Option 键配置为 Meta/Esc+ 时，Option+方向键等发送 ESC ESC [ A
-    ;; 之类序列，第二个 ESC 是 Meta 前缀而非独立按键；
-    ;; 含仅 ESC ESC 两字节的待定形态（第三字节未到达时无法排除）
     (define (%meta-escape-prefix? bytes)
       (and (pair? (cdr bytes))
         (= (car bytes) 27)
@@ -172,18 +163,12 @@
       ) ;and
     ) ;define
 
-    ;; 双 ESC Meta 序列是否已聚齐：与 CSI 序列同用终结字节判定，
-    ;; ESC ESC [ ... <终结字节> 与 ESC ESC O <键> 均至少 4 字节
     (define (%meta-escape-complete? bytes)
       (and (> (length bytes) 3)
         (%csi-final-byte? (list-ref bytes (- (length bytes) 1)))
       ) ;and
     ) ;define
 
-    ;; Meta 前缀与基础键合成 alt- 组合键：'escape、#f 与非符号键
-    ;; 原样返回；键名已带 alt- 前缀则原样保留（重复 Meta 合并，
-    ;; 如 ESC ESC [1;3A → alt-up）；其余拼 alt- 前缀
-    ;; （如 ESC ESC [1;5A → alt-ctrl-up）
     (define (%alt-wrap k)
       (let ((s (and (symbol? k) (symbol->string k))))
         (cond ((not s) k)

@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui main-screen driver)
   (export make-main-screen main-screen? screen-terminal screen-buffer
     screen-lines screen-render! screen-refresh! screen-invalidate!
@@ -158,10 +157,6 @@
       ) ;let
     ) ;define
 
-    ;; 超屏收缩检测（对齐上游 tui-main-screen clearOnShrink 场景）：
-    ;; inline 模式下内容行数超过终端高度后，滚动已把旧内容推出视口，
-    ;; 此时若内容收缩，局部清行 + 相对光标移动无法可靠清理残留，
-    ;; 必须清屏全量重绘，否则残留行盖住输入区且光标定位错位
     (define (%needs-full-redraw? term old-lines new-lines)
       (let* ((size (terminal-size term)) (rows (and (pair? size) (cadr size))))
         (and (integer? rows)
@@ -190,8 +185,6 @@
              (shrink-beyond-viewport? (%needs-full-redraw? term old-lines lines))
              (diff-ops
                (cond (is-dirty (screen-dirty-diff old-lines lines))
-                     ;; 超屏收缩：清屏后全量重绘新行，不生成旧内容的 clear op
-                     ;; （clear op 会把光标推到旧行数，污染 inline max-y 跟踪）
                      (shrink-beyond-viewport?
                        (map (lambda (i) (list 'update i (list-ref lines i))) (iota (length lines)))
                      ) ;shrink-beyond-viewport?

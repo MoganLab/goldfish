@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui editor buffer)
   (export make-buffer buffer? buffer-lines buffer-row buffer-col
     buffer-multiline? buffer-lines-set! buffer-row-set! buffer-col-set!
@@ -94,12 +93,10 @@
       ) ;let*
     ) ;define
 
-    ;; 辅助：更新某行的内容
     (define (%replace-line lines idx new-line)
       (map (lambda (line i) (if (= i idx) new-line line)) lines (iota (length lines)))
     ) ;define
 
-    ;; 插入字符串到当前光标 (row, col)
     (define (buffer-insert-string! buf str)
       (if (string=? str "")
         #t
@@ -120,7 +117,6 @@
       ) ;if
     ) ;define
 
-    ;; 插入可能跨行的文本（粘贴用）：按 \n 拆分后重建行列表
     (define (buffer-insert-text! buf text)
       (if (string=? text "")
         #t
@@ -159,7 +155,6 @@
       (buffer-insert-string! buf (string ch))
     ) ;define
 
-    ;; 退格删除（向左删除字符或向上合并行）
     (define (buffer-backspace! buf)
       (let* ((lines (%buffer-lines buf))
              (r (%buffer-row buf))
@@ -168,7 +163,6 @@
             ) ;
         (cond
          ((> c 0)
-          ;; 行内向左删除一个字符
           (let* ((len (utf8-string-length line))
                  (safe-col (min c len))
                  (before (utf8-substring line 0 (- safe-col 1)))
@@ -181,7 +175,6 @@
           ) ;let*
          ) ;
          ((> r 0)
-          ;; 光标在第 r 行首（c=0），将当前行拼接到上一行末尾
           (let* ((prev-line (list-ref lines (- r 1)))
                  (prev-len (utf8-string-length prev-line))
                  (merged (string-append prev-line line))
@@ -199,7 +192,6 @@
       ) ;let*
     ) ;define
 
-    ;; 向后删除（Delete 键：向右删除字符或合并下一行）
     (define (buffer-delete! buf)
       (let* ((lines (%buffer-lines buf))
              (r (%buffer-row buf))
@@ -209,7 +201,6 @@
             ) ;
         (cond
          ((< c len)
-          ;; 行内向右删除一个字符
           (let* ((before (utf8-substring line 0 c))
                  (after (if (>= (+ c 1) len) "" (utf8-substring line (+ c 1) len)))
                  (new-line (string-append before after))
@@ -219,7 +210,6 @@
           ) ;let*
          ) ;
          ((< r (- (length lines) 1))
-          ;; 光标在行尾，将下一行拼接到当前行
           (let* ((next-line (list-ref lines (+ r 1))) (merged (string-append line next-line)))
             (%buffer-lines-set! buf
               (append (take lines r) (list merged) (drop lines (+ r 2)))
@@ -232,7 +222,6 @@
       ) ;let*
     ) ;define
 
-    ;; 多行模式下回车换行：将当前行从光标处分裂为两行
     (define (buffer-newline! buf)
       (if (not (%buffer-multiline? buf))
         #f

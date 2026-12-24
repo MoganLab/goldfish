@@ -26,3 +26,10 @@ gf doc make-container
 - `container-add!` - 追加子组件或文本
 - `container-clear!` - 清空所有子组件
 - `container-children` - 获取当前子组件列表
+
+## 设计说明
+
+- children 在 data 中倒序存储，`container-add!` 为 O(1)；读取时 reverse。
+- 鼠标布局缓存为 `(width . ((child . height) ...))`，渲染时登记；鼠标按布局
+  命中：未渲染过（无布局缓存）时不命中；命中后 y 换算为子组件局部坐标
+  派发（对齐上游 pi `Container.handleMouse`）。

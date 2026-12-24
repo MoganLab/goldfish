@@ -105,7 +105,6 @@
       "library/",
       "r7rs/",
       "tests/",
-      "tui/",
       "tools/doc/",
       "tools/fix/",
       "tools/fmt/",

@@ -20,9 +20,6 @@
 ;; SOFTWARE.
 ;;
 
-;; SGR 选择性复位（issue #1484）：
-;; 折行收尾只复位行内仍生效的 SGR 样式（如前景 \x1b[39m、粗体 \x1b[22m），
-;; 绝不发 \x1b[0m 全重置，避免清掉调用方在行外设置的背景等样式。
 (define-library (liii tui text-width sgr)
   (export %sgr-selective-reset)
   (import (scheme base)
@@ -33,7 +30,6 @@
   ) ;import
   (begin
 
-    ;; 样式类别按 ECMA-48 SGR 参数归类；未收录的参数不跟踪、不复位
     (define %sgr-on-classes
       '((1 . bold)
         (2 . faint)
@@ -56,7 +52,6 @@
         (29 strike))
     ) ;define
 
-    ;; 样式类别 → 选择性复位参数（bold/faint 共用 22，去重后输出）
     (define %sgr-reset-codes
       '((fg . 39)
         (bg . 49)
@@ -86,8 +81,6 @@
       ) ;cond
     ) ;define
 
-    ;; ps 以 38/48 开头：扩展色 38;5;n 消费 3 个参数、38;2;r;g;b 消费 5 个，
-    ;; 参数不足时按实际长度消费，返回消费个数
     (define (%sgr-extended-consumed ps)
       (if (null? (cdr ps))
         1
@@ -100,7 +93,6 @@
       ) ;if
     ) ;define
 
-    ;; 消费一个 SGR 参数（可能连带扩展色参数），返回 (新状态 . 消费个数)
     (define (%sgr-step ps state)
       (let ((p (car ps)))
         (cond ((= p 0) (cons '() 1))
@@ -130,14 +122,12 @@
       ) ;let
     ) ;define
 
-    ;; ESC [ ... m 的参数数字列表（空参数按 0 处理）
     (define (%sgr-params-at bv from to)
       (map (lambda (part) (or (string->number part) 0))
         (string-split (utf8->string (bytevector-copy bv from to)) ";")
       ) ;map
     ) ;define
 
-    ;; 扫描一串转义序列，返回作用后的样式类别集合；非 SGR 序列忽略
     (define (%sgr-scan bv i len state)
       (if (>= i len)
         state
@@ -154,7 +144,6 @@
       ) ;if
     ) ;define
 
-    ;; 复位参数按升序插入去重
     (define (%sgr-insert-code code codes)
       (cond ((null? codes) (list code))
             ((= code (car codes)) codes)
@@ -178,8 +167,6 @@
       ) ;let
     ) ;define
 
-    ;; 行尾选择性复位串：一串生效中的 SGR 序列 → 只复位其实际生效样式的
-    ;; 一条 SGR（参数升序合并）；无生效样式返回 ""
     (define (%sgr-selective-reset active-ansi)
       (if (string=? active-ansi "")
         ""

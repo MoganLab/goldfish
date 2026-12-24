@@ -37,3 +37,31 @@ gf doc make-paste-registry
 - `paste-expand` - 展开文本中的所有占位标记
 - `paste-marker-at-start` - 检测位置是否为标记开头
 - `paste-marker-at-end` - 检测位置是否为标记结尾
+
+## 设计说明
+
+### 粘贴内容折叠
+
+超过阈值的粘贴在编辑器中只保留 `[paste #N ...]` 标记，原文保存在注册表
+里，提交时再由 `paste-expand` 展开。阈值：>10 行 或 >1000 字符；字符数
+优先于行数展示。归一化把 CRLF/CR 转为 LF、Tab 转为 4 空格，并过滤除换行
+外的控制字符。
+
+### 注册表与撤销
+
+注册表 entry 为 `(marker . content)`；快照/恢复时 entries 与 counter 均为
+不可变数据，撤销栈直接持引用。
+
+### 标记匹配与展开
+
+- `%marker-at?` 检查 text 的字节位置 i 起是否恰好是 marker（标记均为 ASCII，
+  UTF-8 多字节序列中不会出现 ASCII 字节，按字节比较安全）。
+- `paste-expand` 把文本中的标记展开为真实内容：单趟从左到右扫描，只有
+  文本里原有的标记会被展开，替换进来的内容不再参与后续匹配，粘贴原文
+  中恰好含有的旧标记文本保持字面，不会被二次展开。标记都以 `[` 开头，
+  其余字节直接跳过。
+- A marker contains no nested brackets: 一次按字节搜索前缀，再检查最近的
+  左括号是否命中活动注册表。
+- `paste-marker-at-end` 返回光标前是否恰好以一个有效标记结尾
+  `(marker . start-col)` 或 `#f`；`paste-marker-at-start` 返回光标处是否以
+  一个有效标记开头 `(marker . end-col)` 或 `#f`。

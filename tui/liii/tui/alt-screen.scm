@@ -21,11 +21,6 @@
 ;; SOFTWARE.
 ;;
 
-;; 备用屏（alt screen）驱动：整帧渲染的终端表面。
-;; 与 (liii tui main-screen) 的区别：
-;;   - main-screen 面向 inline 场景，内容行数可以超过终端高度，由终端自身滚动；
-;;   - alt-screen 面向全屏场景，每帧固定为终端高度，行内容超出部分由调用方
-;;     （滚动视口）裁剪，渲染时按绝对行号定位并只重绘变化的行。
 (define-library (liii tui alt-screen)
   (export make-alt-screen alt-screen? alt-screen-terminal alt-screen-lines
     alt-screen-render! alt-screen-normalize alt-screen-clear!
@@ -75,13 +70,11 @@
       (%alt-screen-terminal screen)
     ) ;define
 
-    ;; 最近一次渲染的整帧内容（已按终端高度补齐/裁剪）
     (define (alt-screen-lines screen)
       (%check-alt-screen screen "alt-screen-lines")
       (screen-buffer-lines (%alt-screen-buffer screen))
     ) ;define
 
-    ;; 整帧规范化：按终端宽度裁剪每行，并补齐到终端高度
     (define (%alt-frame term lines)
       (let* ((size (terminal-size term))
              (w (car size))
@@ -107,9 +100,6 @@
         (cond ((eq? type 'keep) #t)
               ((or (eq? type 'update) (eq? type 'append))
                (terminal-set-cursor! term 0 idx)
-               ;; 先清行尾残留再写内容（对齐上游 ESC[2K 前置模式）：
-               ;; 写满整行后终端处于 autowrap 待换行状态，其后紧跟清行
-               ;; 序列会让 Windows conpty 丢弃末列字符（边框/页脚末字符消失）
                (terminal-clear-line-to-end term)
                (terminal-write term (diff-op-text op))
               ) ;
@@ -119,19 +109,11 @@
       ) ;let
     ) ;define
 
-    ;; 渲染一整帧：lines 为按行排列的帧内容，可选光标位置 '(x . y)
-    ;; 光标定位与可见性切换必须纳入 sync 块（对齐上游 tui-alt-screen.ts
-    ;; doRender 的 BEGIN..END 顺序）：行更新会把物理光标推到行首，
-    ;; 定位序列若落在 sync 块外，IME pre-edit（跟随硬件光标）会闪烁。
-    ;; 对外暴露帧归一化：pi-app-render! 用它缓存归一化帧，
-    ;; 保证 Working 动画轻量 tick 构造的新帧与 buffer 上帧同源（逐行 eq? 命中）。
     (define (alt-screen-normalize screen lines)
       (%check-alt-screen screen "alt-screen-normalize")
       (%alt-frame (%alt-screen-terminal screen) lines)
     ) ;define
 
-    ;; 至多一行变化检测：返回变化行号列表（按帧序），或 #f 表示不适用快速路径
-    ;; （行数不一致或超过一行变化）。逐行先 eq?（共享对象），再 string=? 兜底。
     (define (%single-line-changes old-lines new-lines)
       (let loop
         ((a old-lines) (b new-lines) (y 0) (changed '()))
@@ -145,7 +127,6 @@
       ) ;let
     ) ;define
 
-    ;; 硬件光标位置是否与请求位置一致
     (define (%cursor-same? term cur)
       (and cur
         (= (car cur) (car (terminal-cursor term)))
@@ -153,8 +134,6 @@
       ) ;and
     ) ;define
 
-    ;; 光标定位/可见性是否需要输出：位置变化、可见性翻转或行更新
-    ;; 推过光标时才发序列（行更新会移动物理光标，state 随之失效）
     (define (%cursor-output? term cur has-changes?)
       (or has-changes?
         (and cur
@@ -167,8 +146,6 @@
       ) ;or
     ) ;define
 
-    ;; 单行变化快速路径：归一化该行并输出，其余行保持；
-    ;; commit 归一化后的完整帧（与原路径一致，保证下次比较同源）
     (define (%render-changed-line! screen buf term cur changes old-lines lines)
       (let* ((w (car (terminal-size term)))
              (y (car changes))
@@ -180,8 +157,6 @@
         (terminal-clear-line-to-end term)
         (terminal-write term new-line)
         (screen-buffer-commit! buf new-frame)
-        ;; 写入该行会把物理光标推到行尾，必须显式复位到请求位置
-        ;; （否则光标会停在被改写行的末尾，输入区光标定位失效）
         (when cur
           (terminal-set-cursor! term (car cur) (cdr cur))
         ) ;when
@@ -194,7 +169,6 @@
       ) ;let*
     ) ;define
 
-    ;; 原路径：全帧归一化 + 字符串 diff
     (define (%render-full-frame! screen buf term cur lines)
       (let* ((frame (%alt-frame term lines))
              (old-lines (screen-buffer-lines buf))
@@ -212,9 +186,6 @@
           (for-each (lambda (op) (%render-op! term op w)) diff-ops)
         ) ;when
         (screen-buffer-commit! buf frame)
-        ;; 光标定位但保持隐藏（对齐上游 tui-alt-screen.ts：
-        ;; 硬件光标仅用于 IME 候选窗定位，输入区光标由软件反显方块绘制，
-        ;; 视觉形状不随终端默认光标（Windows beam / Linux block）变化）
         (when cursor-output?
           (when cur
             (terminal-set-cursor! term (car cur) (cdr cur))
@@ -238,9 +209,6 @@
              (cur (and (pair? opt-cursor) (car opt-cursor)))
              (cursor-same? (%cursor-same? term cur))
              (old-lines (screen-buffer-lines buf))
-             ;; 快速路径检测：至多一行变化（Working 动画轻量 tick 等场景，
-             ;; 其余行与上帧共享同一字符串对象）。跳过全帧归一化与字符串 diff，
-             ;; 仅归一化并输出该行，避免每拍 ~1.7ms 的全帧扫描。
              (changes (and (not (screen-buffer-dirty? buf)) (%single-line-changes old-lines lines))
              ) ;changes
             ) ;
@@ -249,7 +217,6 @@
           (%render-changed-line! screen buf term cur changes old-lines lines)
          ) ;
          ((and changes (null? changes) cur cursor-same?)
-          ;; 全部行未变且光标位置未变：仅 commit（保持 buffer 同步），无输出
           (begin
             (screen-buffer-commit! buf lines)
             (terminal-flush term)
@@ -267,11 +234,6 @@
       #t
     ) ;define
 
-    ;; 终端缩放检测：对比终端当前尺寸与上一次检测时记录的尺寸。
-    ;; 变化时更新记录并使整屏缓存失效（resize 后终端已对旧内容做 reflow，
-    ;; 增量 diff 无法再保证屏幕干净，下一次渲染自动全量重绘），返回 #t；
-    ;; 无变化、首次记录或终端无法报告尺寸时返回 #f。
-    ;; 空闲轮询循环每轮调用一次即可跟随终端缩放（ioctl 开销可忽略）。
     (define (alt-screen-resize-check! screen)
       (%check-alt-screen screen "alt-screen-resize-check!")
       (let ((size (terminal-size (%alt-screen-terminal screen))))
@@ -279,11 +241,7 @@
               (else
                 (let ((last (%alt-screen-last-size screen)))
                   (cond ((equal? size last) #f)
-                        ((not last)
-                         ;; 首次检测：仅记录基准尺寸，不算变化（刚按当前尺寸渲染过）
-                         (%alt-screen-last-size-set! screen size)
-                         #f
-                        ) ;
+                        ((not last) (%alt-screen-last-size-set! screen size) #f)
                         (else (%alt-screen-last-size-set! screen size)
                           (screen-buffer-invalidate! (%alt-screen-buffer screen))
                           #t
@@ -295,7 +253,6 @@
       ) ;let
     ) ;define
 
-    ;; 全量重绘：清屏后按当前帧内容重新渲染
     (define (alt-screen-refresh! screen)
       (%check-alt-screen screen "alt-screen-refresh!")
       (let* ((term (%alt-screen-terminal screen))

@@ -14,10 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; mouse-region 包装器（对齐上游 pi 的 MouseRegion 组件）：
-;; 给任意组件附加鼠标处理能力而不改变其渲染与键盘输入。
-;; 收到鼠标事件时先派发给被包装的子组件，未被处理时再调用自身回调。
-
 (define-library (liii tui box mouse-region)
   (export make-mouse-region mouse-region? mouse-region-child)
   (import (scheme base) (liii base) (liii error) (liii tui component))

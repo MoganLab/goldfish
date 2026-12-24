@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui editor viewport)
   (export %ed-sync-viewport! %ed-viewport)
   (import (scheme base)
@@ -42,7 +41,6 @@
       (length (%ed-visual-lines data width))
     ) ;define
 
-    ;; 可视内容行数：受 max-lines 限制，但不超过总行数
     (define (%ed-visible-count data width)
       (let ((total (%ed-total-rows data width)) (max-lines (%ed-max-lines data)))
         (cond ((not max-lines) total)
@@ -52,8 +50,6 @@
       ) ;let
     ) ;define
 
-    ;; 让光标保持在视口内：仅在越界时移动 top-row，窗口内移动不抖动
-    ;; width 为组件宽度，内部统一按布局宽度（预留光标列）折行
     (define (%ed-sync-viewport! data width)
       (let* ((layout-w (%editor-layout-width width))
              (total (%ed-total-rows data width))
@@ -80,7 +76,6 @@
       ) ;let*
     ) ;define
 
-    ;; 返回 (top visible above below)，above/below 为隐藏行数（用于滚动提示）
     (define (%ed-viewport data width)
       (let* ((top (%ed-sync-viewport! data width))
              (total (%ed-total-rows data width))

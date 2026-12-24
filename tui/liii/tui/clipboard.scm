@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui clipboard)
   (export osc52-sequence osc52-copy-sequence clipboard-copy!
     native-clipboard-copy! native-clipboard-text native-clipboard-image-path
