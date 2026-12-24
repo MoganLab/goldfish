@@ -14,278 +14,11 @@
 ;; under the License.
 ;;
 
-;;;; match-core.scm -- portable hygienic pattern matcher -*- coding: utf-8 -*-
-;;
-;; This code is written by Alex Shinn and placed in the
-;; Public Domain.  All warranties are disclaimed.
-
-;; > @example-import[(srfi 9)]
-
-;; > This is a full superset of the popular @hyperlink[
-;; > "http://www.cs.indiana.edu/scheme-repository/code.match.html"]{match}
-;; > package by Andrew Wright, written in fully portable @scheme{syntax-rules}
-;; > and thus preserving hygiene.
-
-;; > The most notable extensions are the ability to use @emph{non-linear}
-;; > patterns - patterns in which the same identifier occurs multiple
-;; > times, tail patterns after ellipsis, and the experimental tree patterns.
-
-;; > @subsubsection{Patterns}
-
-;; > Patterns are written to look like the printed representation of
-;; > the objects they match.  The basic usage is
-
-;; > @scheme{(match expr (pat body ...) ...)}
-
-;; > where the result of @var{expr} is matched against each pattern in
-;; > turn, and the corresponding body is evaluated for the first to
-;; > succeed.  Thus, a list of three elements matches a list of three
-;; > elements.
-
-;; > @example{(let ((ls (list 1 2 3))) (match ls ((1 2 3) #t)))}
-
-;; > If no patterns match an error is signaled.
-
-;; > Identifiers will match anything, and make the corresponding
-;; > binding available in the body.
-
-;; > @example{(match (list 1 2 3) ((a b c) b))}
-
-;; > If the same identifier occurs multiple times, the first instance
-;; > will match anything, but subsequent instances must match a value
-;; > which is @scheme{equal?} to the first.
-
-;; > @example{(match (list 1 2 1) ((a a b) 1) ((a b a) 2))}
-
-;; > The special identifier @scheme{_} matches anything, no matter how
-;; > many times it is used, and does not bind the result in the body.
-
-;; > @example{(match (list 1 2 1) ((_ _ b) 1) ((a b a) 2))}
-
-;; > To match a literal identifier (or list or any other literal), use
-;; > @scheme{quote}.
-
-;; > @example{(match 'a ('b 1) ('a 2))}
-
-;; > Analogous to its normal usage in scheme, @scheme{quasiquote} can
-;; > be used to quote a mostly literally matching object with selected
-;; > parts unquoted.
-
-;; > @example|{(match (list 1 2 3) (`(1 ,b ,c) (list b c)))}|
-
-;; > Often you want to match any number of a repeated pattern.  Inside
-;; > a list pattern you can append @scheme{...} after an element to
-;; > match zero or more of that pattern (like a regexp Kleene star).
-
-;; > @example{(match (list 1 2) ((1 2 3 ...) #t))}
-;; > @example{(match (list 1 2 3) ((1 2 3 ...) #t))}
-;; > @example{(match (list 1 2 3 3 3) ((1 2 3 ...) #t))}
-
-;; > Pattern variables matched inside the repeated pattern are bound to
-;; > a list of each matching instance in the body.
-
-;; > @example{(match (list 1 2) ((a b c ...) c))}
-;; > @example{(match (list 1 2 3) ((a b c ...) c))}
-;; > @example{(match (list 1 2 3 4 5) ((a b c ...) c))}
-
-;; > More than one @scheme{...} may not be used in the same list, since
-;; > this would require exponential backtracking in the general case.
-;; > However, @scheme{...} need not be the final element in the list,
-;; > and may be succeeded by a fixed number of patterns.
-
-;; > @example{(match (list 1 2 3 4) ((a b c ... d e) c))}
-;; > @example{(match (list 1 2 3 4 5) ((a b c ... d e) c))}
-;; > @example{(match (list 1 2 3 4 5 6 7) ((a b c ... d e) c))}
-
-;; > @scheme{___} is provided as an alias for @scheme{...} when it is
-;; > inconvenient to use the ellipsis (as in a syntax-rules template).
-
-;; > The @scheme{..1} syntax is exactly like the @scheme{...} except
-;; > that it matches one or more repetitions (like a regexp "+").
-
-;; > @example{(match (list 1 2) ((a b c ..1) c))}
-;; > @example{(match (list 1 2 3) ((a b c ..1) c))}
-
-;; > The boolean operators @scheme{and}, @scheme{or} and @scheme{not}
-;; > can be used to group and negate patterns analogously to their
-;; > Scheme counterparts.
-
-;; > The @scheme{and} operator ensures that all subpatterns match.
-;; > This operator is often used with the idiom @scheme{(and x pat)} to
-;; > bind @var{x} to the entire value that matches @var{pat}
-;; > (c.f. "as-patterns" in ML or Haskell).  Another common use is in
-;; > conjunction with @scheme{not} patterns to match a general case
-;; > with certain exceptions.
-
-;; > @example{(match 1 ((and) #t))}
-;; > @example{(match 1 ((and x) x))}
-;; > @example{(match 1 ((and x 1) x))}
-
-;; > The @scheme{or} operator ensures that at least one subpattern
-;; > matches.  If the same identifier occurs in different subpatterns,
-;; > it is matched independently.  All identifiers from all subpatterns
-;; > are bound if the @scheme{or} operator matches, but the binding is
-;; > only defined for identifiers from the subpattern which matched.
-
-;; > @example{(match 1 ((or) #t) (else #f))}
-;; > @example{(match 1 ((or x) x))}
-;; > @example{(match 1 ((or x 2) x))}
-
-;; > The @scheme{not} operator succeeds if the given pattern doesn't
-;; > match.  None of the identifiers used are available in the body.
-
-;; > @example{(match 1 ((not 2) #t))}
-
-;; > The more general operator @scheme{?} can be used to provide a
-;; > predicate.  The usage is @scheme{(? predicate pat ...)} where
-;; > @var{predicate} is a Scheme expression evaluating to a predicate
-;; > called on the value to match, and any optional patterns after the
-;; > predicate are then matched as in an @scheme{and} pattern.
-
-;; > @example{(match 1 ((? odd? x) x))}
-
-;; > The field operator @scheme{=} is used to extract an arbitrary
-;; > field and match against it.  It is useful for more complex or
-;; > conditional destructuring that can't be more directly expressed in
-;; > the pattern syntax.  The usage is @scheme{(= field pat)}, where
-;; > @var{field} can be any expression, and should result in a
-;; > procedure of one argument, which is applied to the value to match
-;; > to generate a new value to match against @var{pat}.
-
-;; > Thus the pattern @scheme{(and (= car x) (= cdr y))} is equivalent
-;; > to @scheme{(x . y)}, except it will result in an immediate error
-;; > if the value isn't a pair.
-
-;; > @example{(match '(1 . 2) ((= car x) x))}
-;; > @example{(match 4 ((= sqrt x) x))}
-
-;; > The record operator @scheme{$} is used as a concise way to match
-;; > records defined by SRFI-9 (or SRFI-99).  The usage is
-;; > @scheme{($ rtd field ...)}, where @var{rtd} should be the record
-;; > type descriptor specified as the first argument to
-;; > @scheme{define-record-type}, and each @var{field} is a subpattern
-;; > matched against the fields of the record in order.  Not all fields
-;; > must be present.
-
-;; > @example{
-;; > (let ()
-;; >   (define-record-type employee
-;; >     (make-employee name title)
-;; >     employee?
-;; >     (name get-name)
-;; >     (title get-title))
-;; >   (match (make-employee "Bob" "Doctor")
-;; >     (($ employee n t) (list t n))))
-;; > }
-
-;; > The @scheme{set!} and @scheme{get!} operators are used to bind an
-;; > identifier to the setter and getter of a field, respectively.  The
-;; > setter is a procedure of one argument, which mutates the field to
-;; > that argument.  The getter is a procedure of no arguments which
-;; > returns the current value of the field.
-
-;; > @example{(let ((x (cons 1 2))) (match x ((1 . (set! s)) (s 3) x)))}
-;; > @example{(match '(1 . 2) ((1 . (get! g)) (g)))}
-
-;; > The new operator @scheme{***} can be used to search a tree for
-;; > subpatterns.  A pattern of the form @scheme{(x *** y)} represents
-;; > the subpattern @var{y} located somewhere in a tree where the path
-;; > from the current object to @var{y} can be seen as a list of the
-;; > form @scheme{(x ...)}.  @var{y} can immediately match the current
-;; > object in which case the path is the empty list.  In a sense it's
-;; > a 2-dimensional version of the @scheme{...} pattern.
-
-;; > As a common case the pattern @scheme{(_ *** y)} can be used to
-;; > search for @var{y} anywhere in a tree, regardless of the path
-;; > used.
-
-;; > @example{(match '(a (a (a b))) ((x *** 'b) x))}
-;; > @example{(match '(a (b) (c (d e) (f g))) ((x *** 'g) x))}
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Notes
-
-;; The implementation is a simple generative pattern matcher - each
-;; pattern is expanded into the required tests, calling a failure
-;; continuation if the tests fail.  This makes the logic easy to
-;; follow and extend, but produces sub-optimal code in cases where you
-;; have many similar clauses due to repeating the same tests.
-;; Nonetheless a smart compiler should be able to remove the redundant
-;; tests.  For MATCH-LET and DESTRUCTURING-BIND type uses there is no
-;; performance hit.
-
-;; The original version was written on 2006/11/29 and described in the
-;; following Usenet post:
-;;   http://groups.google.com/group/comp.lang.scheme/msg/0941234de7112ffd
-;; and is still available at
-;;   http://synthcode.com/scheme/match-simple.scm
-;; It's just 80 lines for the core MATCH, and an extra 40 lines for
-;; MATCH-LET, MATCH-LAMBDA and other syntactic sugar.
-;;
-;; A variant of this file which uses COND-EXPAND in a few places for
-;; performance can be found at
-;;   http://synthcode.com/scheme/match-cond-expand.scm
-;;
-;; 2021/06/21 - fix for `(a ...)' patterns where `a' is already bound
-;;              (thanks to Andy Wingo)
-;; 2020/09/04 - [OMITTED IN GUILE] perf fix for `not`; rename `..=', `..=', `..1' per SRFI 204
-;; 2020/08/21 - [OMITTED IN GUILE] fixing match-letrec with unhygienic insertion
-;; 2020/07/06 - [OMITTED IN GUILE] adding `..=' and `..=' patterns; fixing ,@ patterns
-;; 2016/10/05 - [OMITTED IN GUILE] treat keywords as literals, not identifiers, in Chicken
-;; 2016/03/06 - fixing named match-let (thanks to Stefan Israelsson Tampe)
-;; 2015/05/09 - fixing bug in var extraction of quasiquote patterns
-;; 2014/11/24 - [OMITTED IN GUILE] adding Gauche's `@' pattern for named record field matching
-;; 2012/12/26 - wrapping match-let&co body in lexical closure
-;; 2012/11/28 - fixing typo s/vetor/vector in largely unused set! code
-;; 2012/05/23 - fixing combinatorial explosion of code in certain or patterns
-;; 2011/09/25 - fixing bug when directly matching an identifier repeated in
-;;              the pattern (thanks to Stefan Israelsson Tampe)
-;; 2011/01/27 - fixing bug when matching tail patterns against improper lists
-;; 2010/09/26 - adding `..1' patterns (thanks to Ludovic Courtès)
-;; 2010/09/07 - fixing identifier extraction in some `...' and `***' patterns
-;; 2009/11/25 - adding `***' tree search patterns
-;; 2008/03/20 - fixing bug where (a ...) matched non-lists
-;; 2008/03/15 - removing redundant check in vector patterns
-;; 2008/03/06 - you can use `...' portably now (thanks to Taylor Campbell)
-;; 2007/09/04 - fixing quasiquote patterns
-;; 2007/07/21 - allowing ellipsis patterns in non-final list positions
-;; 2007/04/10 - fixing potential hygiene issue in match-check-ellipsis
-;;              (thanks to Taylor Campbell)
-;; 2007/04/08 - clean up, commenting
-;; 2006/12/24 - bugfixes
-;; 2006/12/01 - non-linear patterns, shared variables in OR, get!/set!
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; force compile-time syntax errors with useful messages
-
 (define-syntax match-syntax-error
   (syntax-rules ()
     ((_) (match-syntax-error "invalid match-syntax-error usage"))
   ) ;syntax-rules
 ) ;define-syntax
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-
-;; > @subsubsection{Syntax}
-
-;; > @subsubsubsection{@rawcode{(match expr (pattern . body) ...)@br{}
-;; > (match expr (pattern (=> failure) . body) ...)}}
-
-;; > The result of @var{expr} is matched against each @var{pattern} in
-;; > turn, according to the pattern rules described in the previous
-;; > section, until the the first @var{pattern} matches.  When a match is
-;; > found, the corresponding @var{body}s are evaluated in order,
-;; > and the result of the last expression is returned as the result
-;; > of the entire @scheme{match}.  If a @var{failure} is provided,
-;; > then it is bound to a procedure of no arguments which continues,
-;; > processing at the next @var{pattern}.  If no @var{pattern} matches,
-;; > an error is signaled.
-
-;; The basic interface.  MATCH just performs some basic syntax
-;; validation, binds the match expression to a temporary variable `v',
-;; and passes it on to MATCH-NEXT.  It's a constant throughout the
-;; code below that the binding `v' is a direct variable reference, not
-;; an expression.
 
 (define-syntax match
   (syntax-rules ()
@@ -308,11 +41,6 @@
     ) ;
   ) ;syntax-rules
 ) ;define-syntax
-
-;; MATCH-NEXT passes each clause to MATCH-ONE in turn with its failure
-;; thunk, which is expanded by recursing MATCH-NEXT on the remaining
-;; clauses.  `g+s' is a list of two elements, the get! and set!
-;; expressions respectively.
 
 (define-syntax match-next
   (syntax-rules (=>)
@@ -339,9 +67,6 @@
   ) ;syntax-rules
 ) ;define-syntax
 
-;; MATCH-ONE first checks for ellipsis patterns, otherwise passes on to
-;; MATCH-TWO.
-
 (define-syntax match-one
   (syntax-rules ()
     ;; If it's a list of two or more values, check to see if the
@@ -357,23 +82,6 @@
     ((match-one . x) (match-two . x))
   ) ;syntax-rules
 ) ;define-syntax
-
-;; This is the guts of the pattern matcher.  We are passed a lot of
-;; information in the form:
-;;
-;;   (match-two var pattern getter setter success-k fail-k (ids ...))
-;;
-;; usually abbreviated
-;;
-;;   (match-two v p g+s sk fk i)
-;;
-;; where VAR is the symbol name of the current variable we are
-;; matching, PATTERN is the current pattern, getter and setter are the
-;; corresponding accessors (e.g. CAR and SET-CAR! of the pair holding
-;; VAR), SUCCESS-K is the success continuation, FAIL-K is the failure
-;; continuation (which is just a thunk call and is thus safe to expand
-;; multiple times) and IDS are the list of identifiers bound in the
-;; pattern so far.
 
 (define-syntax match-two
   (syntax-rules (_ ___ ..1 *** quote quasiquote ? $ = and or not set! get!)
@@ -474,8 +182,6 @@
   ) ;syntax-rules
 ) ;define-syntax
 
-;; S7 list-values and list* patterns for quasiquote
-
 (define-syntax match-apply-values
   (syntax-rules ()
     ((_ v p g+s sk fk i)
@@ -544,8 +250,6 @@
      (match-one x tail ((cdr v) (set-cdr! v)) sk fk i))
   ))
 
-;; QUASIQUOTE patterns
-
 (define-syntax match-quasiquote
   (syntax-rules (unquote unquote-splicing quasiquote)
     ((_ v (unquote p) g+s sk fk i) (match-one v p g+s sk fk i))
@@ -598,10 +302,6 @@
   ) ;syntax-rules
 ) ;define-syntax
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Utilities
-
-;; Takes two values and just expands into the first.
 (define-syntax match-drop-ids
   (syntax-rules ()
     ((_ expr ids ...) expr)
@@ -619,13 +319,6 @@
     ((_ arg expr) expr)
   ) ;syntax-rules
 ) ;define-syntax
-
-;; To expand an OR group we try each clause in succession, passing the
-;; first that succeeds to the success continuation.  On failure for
-;; any clause, we just try the next clause, finally resorting to the
-;; failure continuation fk if all clauses fail.  The only trick is
-;; that we want to unify the identifiers, so that the success
-;; continuation can refer to a variable from any of the OR clauses.
 
 (define-syntax match-gen-or
   (syntax-rules ()
@@ -655,17 +348,6 @@
     ) ;
   ) ;syntax-rules
 ) ;define-syntax
-
-;; We match a pattern (p ...) by matching the pattern p in a loop on
-;; each element of the variable, accumulating the bound ids into lists.
-
-;; Look at the body of the simple case - it's just a named let loop,
-;; matching each element in turn to the same pattern.  The only trick
-;; is that we want to keep track of the lists of each extracted id, so
-;; when the loop recurses we cons the ids onto their respective list
-;; variables, and on success we bind the ids (what the user input and
-;; expects to see in the success body) to the reversed accumulated
-;; list IDs.
 
 (define-syntax match-gen-ellipsis-1
   (syntax-rules ()
@@ -819,15 +501,6 @@
   ) ;syntax-rules
 ) ;define-syntax
 
-;; This is just a safety check.  Although unlike syntax-rules we allow
-;; trailing patterns after an ellipsis, we explicitly disable multiple
-;; ellipses at the same level.  This is because in the general case
-;; such patterns are exponential in the number of ellipses, and we
-;; don't want to make it easy to construct very expensive operations
-;; with simple looking patterns.  For example, it would be O(n^2) for
-;; patterns like (a ... b ...) because we must consider every trailing
-;; element for every possible break for the leading "a ...".
-
 (define-syntax match-verify-no-ellipsis
   (syntax-rules (___ ..1)
     ((_ (___ . y) sk)
@@ -846,18 +519,6 @@
     ((_ x sk) (match-syntax-error "dotted tail not allowed after ellipsis" x))
   ) ;syntax-rules
 ) ;define-syntax
-
-;; To implement the tree search, we use two recursive procedures.  TRY
-;; attempts to match Y once, and on success it calls the normal SK on
-;; the accumulated list ids as in MATCH-GEN-ELLIPSIS.  On failure, we
-;; call NEXT which first checks if the current value is a list
-;; beginning with X, then calls TRY on each remaining element of the
-;; list.  Since TRY will recursively call NEXT again on failure, this
-;; effects a full depth-first search.
-;;
-;; The failure continuation throughout is a jump to the next step in
-;; the tree search, initialized with the original failure continuation
-;; FK.
 
 (define-syntax match-gen-search
   (syntax-rules ()
@@ -913,10 +574,6 @@
   ) ;syntax-rules
 ) ;define-syntax
 
-;; Vector patterns are just more of the same, with the slight
-;; exception that we pass around the current vector index being
-;; matched.
-
 (define-syntax match-vector
   (syntax-rules (___ ..1)
     ((_ v n pats (p ___) sk fk i) (match-gen-vector-ellipsis 0 v n pats p sk fk i))
@@ -930,8 +587,6 @@
     ((_ . x) (match-vector-two . x))
   ) ;syntax-rules
 ) ;define-syntax
-
-;; Check the exact vector length, then check each element in turn.
 
 (define-syntax match-vector-two
   (syntax-rules ()
@@ -963,9 +618,6 @@
     ) ;
   ) ;syntax-rules
 ) ;define-syntax
-
-;; With a vector ellipsis pattern we first check to see if the vector
-;; length is at least the required length.
 
 (define-syntax match-gen-vector-ellipsis
   (syntax-rules ()
@@ -1032,18 +684,6 @@
   ) ;syntax-rules
 ) ;define-syntax
 
-;; Extract all identifiers in a pattern.  A little more complicated
-;; than just looking for symbols, we need to ignore special keywords
-;; and non-pattern forms (such as the predicate expression in ?
-;; patterns), and also ignore previously bound identifiers.
-;;
-;; Calls the continuation with all new vars as a list of the form
-;; ((orig-var tmp-name) ...), where tmp-name can be used to uniquely
-;; pair with the original variable (e.g. it's used in the ellipsis
-;; generation for list variables).
-;;
-;; (match-extract-vars pattern continuation (ids ...) (new-vars ...))
-
 (define-syntax match-extract-vars
   (syntax-rules (_ ___ ..1 *** ? $ = quote quasiquote and or not get! set!)
     ((match-extract-vars (? pred . p) . x) (match-extract-vars p . x))
@@ -1095,9 +735,6 @@
   ) ;syntax-rules
 ) ;define-syntax
 
-;; Stepper used in the above so it can expand the CAR and CDR
-;; separately.
-
 (define-syntax match-extract-vars-step
   (syntax-rules ()
     ((_ p k i v ((v2 v2-ls) ...))
@@ -1141,35 +778,17 @@
   ) ;syntax-rules
 ) ;define-syntax
 
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Gimme some sugar baby.
-
-;; > Shortcut for @scheme{lambda} + @scheme{match}.  Creates a
-;; > procedure of one argument, and matches that argument against each
-;; > clause.
-
 (define-syntax match-lambda
   (syntax-rules ()
     ((_ (pattern . body) ...) (lambda (expr) (match expr (pattern . body) ...)))
   ) ;syntax-rules
 ) ;define-syntax
 
-;; > Similar to @scheme{match-lambda}.  Creates a procedure of any
-;; > number of arguments, and matches the argument list against each
-;; > clause.
-
 (define-syntax match-lambda*
   (syntax-rules ()
     ((_ (pattern . body) ...) (lambda expr (match expr (pattern . body) ...)))
   ) ;syntax-rules
 ) ;define-syntax
-
-;; > Matches each var to the corresponding expression, and evaluates
-;; > the body with all match variables in scope.  Raises an error if
-;; > any of the expressions fail to match.  Syntax analogous to named
-;; > let can also be used for recursive functions which match on their
-;; > arguments as in @scheme{match-lambda*}.
 
 (define-syntax match-let
   (syntax-rules ()
@@ -1181,9 +800,6 @@
     ) ;
   ) ;syntax-rules
 ) ;define-syntax
-
-;; > Similar to @scheme{match-let}, but analogously to @scheme{letrec}
-;; > matches and binds the variables with all match variables in scope.
 
 (define-syntax match-letrec
   (syntax-rules ()
@@ -1225,12 +841,6 @@
   ) ;syntax-rules
 ) ;define-syntax
 
-;; > @subsubsubsection{@rawcode{(match-let* ((var value) ...) body ...)}}
-
-;; > Similar to @scheme{match-let}, but analogously to @scheme{let*}
-;; > matches and binds the variables in sequence, with preceding match
-;; > variables in scope.
-
 (define-syntax match-let*
   (syntax-rules ()
     ((_ () . body) (let () . body))
@@ -1238,12 +848,6 @@
   ) ;syntax-rules
 ) ;define-syntax
 
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Otherwise COND-EXPANDed bits.
-
-;; Match `...` as a literal (s7 supports `...` in the literals list);
-;; all other inputs fail.
 (define-syntax match-check-ellipsis
   (syntax-rules (...)
     ((match-check-ellipsis ... success-k failure-k) success-k)
@@ -1252,10 +856,6 @@
     ((match-check-ellipsis other success-k failure-k) failure-k)
   ) ;syntax-rules
 ) ;define-syntax
-
-
-;; This is portable but can be more efficient with non-portable
-;; extensions.  This trick was originally discovered by Oleg Kiselyov.
 
 (define-syntax match-check-identifier
   (syntax-rules ()
