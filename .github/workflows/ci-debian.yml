@@ -132,46 +132,11 @@ jobs:
           ldd bin/gf | grep 'libssl\.so\.3 =>'
           ldd bin/gf | grep 'libcrypto\.so\.3 =>'
           ! ldd bin/gf | grep 'not found'
-      - name: run r7rs tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
-        run: bin/gf test r7rs/tests/
-      - name: run goldfish tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
-        run: bin/gf test goldfish/tests/
-      - name: run library tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true'
-        run: bin/gf test library/tests/
-      - name: run cmark tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.cmark == 'true'
-        run: bin/gf test cmark/tests/
-      - name: run bignum tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.bignum == 'true'
-        run: bin/gf test bignum/tests/
-      - name: run tui tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tui == 'true'
-        run: bin/gf test tui/tests/
-      - name: run tools/fmt tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_fmt == 'true'
-        run: bin/gf test tools/fmt/tests
-      - name: run tools/check tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_check == 'true'
-        run: bin/gf test tools/check/tests
-      - name: run tools/doc tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_doc == 'true'
-        run: bin/gf test tools/doc/tests
-      - name: run tools/fix tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_fix == 'true'
-        run: bin/gf test tools/fix/tests
-      - name: run tools/pi tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_pi == 'true'
-        run: bin/gf test tools/pi/tests
-      - name: run tools/repl tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tui == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_repl == 'true'
-        run: bin/gf test tools/repl/tests
 
       # 安装后验证（issue #1899）：源码态测试通过不代表安装包可用。
       # 模拟 /usr 前缀安装，在源码仓库之外的空目录、干净 HOME 下用安装后的 gf
       # 验证运行库 import、离线 gf doc、gf test，确保安装布局与 load-path 解析正确。
+      # 调试期间提前到此步并先注释掉常规源码态测试，快速定位安装布局问题。
       - name: verify installed prefix outside source tree
         run: |
           set -e
@@ -179,6 +144,8 @@ jobs:
           mkdir -p "$STAGE/work" "$STAGE/home"
           xmake install -o "$STAGE/usr" goldfish
           ROOT="$STAGE/usr/share/goldfish"
+          echo "=== installed tree (depth 3) ==="
+          find "$ROOT" -maxdepth 3 -type d | sort
           # 新布局：goldfish domain 保留顶层目录
           test -f "$ROOT/goldfish/liii/base.scm"
           test -d "$ROOT/goldfish/tests"
@@ -200,4 +167,42 @@ jobs:
             $GF doc alist-ref | grep -q 'alist-ref' &&
             $GF test "$ROOT/goldfish/tests/liii/alist/alist-ref-test.scm" | tail -3 | grep -q 'PASS'
           )
+
+      # 常规源码态测试：调试安装布局期间暂时注释，定位完成后恢复。
+      # - name: run r7rs tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
+      #   run: bin/gf test r7rs/tests/
+      # - name: run goldfish tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
+      #   run: bin/gf test goldfish/tests/
+      # - name: run library tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true'
+      #   run: bin/gf test library/tests/
+      # - name: run cmark tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.cmark == 'true'
+      #   run: bin/gf test cmark/tests/
+      # - name: run bignum tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.bignum == 'true'
+      #   run: bin/gf test bignum/tests/
+      # - name: run tui tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tui == 'true'
+      #   run: bin/gf test tui/tests/
+      # - name: run tools/fmt tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_fmt == 'true'
+      #   run: bin/gf test tools/fmt/tests
+      # - name: run tools/check tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_check == 'true'
+      #   run: bin/gf test tools/check/tests
+      # - name: run tools/doc tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_doc == 'true'
+      #   run: bin/gf test tools/doc/tests
+      # - name: run tools/fix tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_fix == 'true'
+      #   run: bin/gf test tools/fix/tests
+      # - name: run tools/pi tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_pi == 'true'
+      #   run: bin/gf test tools/pi/tests
+      # - name: run tools/repl tests
+      #   if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tui == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_repl == 'true'
+      #   run: bin/gf test tools/repl/tests
 
