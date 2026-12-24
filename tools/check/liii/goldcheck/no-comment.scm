@@ -83,7 +83,9 @@
               (set! header-saw? #t)
               (flush-pending!)
             ) ;begin
-            (emit! (cur-line) 'line-comment)
+            (unless (%fmt-close-marker? src (%state-i st) len)
+              (emit! (cur-line) 'line-comment)
+            ) ;unless
           ) ;if
           (set-car! st (%next-newline src (%state-i st) len))
         ) ;define

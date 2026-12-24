@@ -16,7 +16,7 @@
       "enabled": true
     },
     "no-comment": {
-      "enabled": false
+      "enabled": true
     },
     "type-hint": {
       "enabled": true
@@ -95,6 +95,32 @@
         "path": "bignum/tests/liii/bignum/inexact-scheme-base-test.scm",
         "reason": "验证 +bignum 模式下显式 (import (scheme base)) 的回归，刻意只导入标准 R7RS 库而不引入 (liii check)"
       }
+    ],
+    "no-comment": [
+      "bench/",
+      "bignum/",
+      "cmark/",
+      "compat/",
+      "demo/",
+      "goldfish/",
+      "library/",
+      "r7rs/",
+      "tests/",
+      "tui/",
+      "tools/check/",
+      "tools/doc/",
+      "tools/fix/",
+      "tools/fmt/",
+      "tools/get/",
+      "tools/json/",
+      "tools/pi/",
+      "tools/pr/",
+      "tools/remove/",
+      "tools/repl/",
+      "tools/source/",
+      "tools/test/",
+      "tools/version/",
+      "tools/windows-tz/"
     ],
     "define-record-type": [
       {
