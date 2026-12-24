@@ -18,9 +18,8 @@ name: Package Debian 13 ARM64 (deb)
 #   1) 手动（workflow_dispatch）：用于验证打包链、产出测试 deb，上传 artifact
 #      供下载（不发布到 Release）。可用 manual_version 指定版本号。
 #   2) push tag：正式发布时打 tag，自动产出 deb 并发布到 GitHub Release（prerelease）。
-#      - cd-ubuntu2204-* 前缀的临时测试 tag 只跑 Ubuntu job，本工作流跳过。
-#      - cd-debian-arm64-* 前缀的临时测试 tag 只跑本工作流（package.yml 中的
-#        各 job 已配置跳过该前缀；package-centos-7.yml 为既有行为，不在此约束内）。
+#      - cd-ubuntu2204-* 前缀的临时测试 tag 只跑 package.yml 的 Ubuntu job，本工作流跳过。
+#      - 只想单独验证本工作流时，请用 workflow_dispatch 手动触发（不依赖 tag）。
 
 on:
   workflow_dispatch:
