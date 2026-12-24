@@ -14,25 +14,12 @@
 ;; under the License.
 ;;
 
-;; Generate src/liii_date_time_windows_tz.h from the CLDR supplemental
-;; data file windowsZones.xml
-;; (https://github.com/unicode-org/cldr).
-;;
-;; Usage (from the repository root):
-;;   bin/gf tools/windows-tz/gen.scm <path-to>/windowsZones.xml
-;;
-;; The output path defaults to src/liii_date_time_windows_tz.h; pass a
-;; second argument to override it:
-;;   bin/gf tools/windows-tz/gen.scm <xml> <output-header>
-
 (import (scheme base)
   (scheme file)
   (scheme process-context)
   (liii string)
   (liii sort)
 ) ;import
-
-;; Return the value of attribute attr="..." in a mapZone line, or #f.
 
 (define (attr-value line attr)
   (let* ((pat (string-append attr "=\"")) (pos (string-position pat line)))
@@ -45,8 +32,6 @@
     ) ;and
   ) ;let*
 ) ;define
-
-;; Collect (windows-name . iana-name) pairs from territory="001" entries.
 
 (define (parse-zones path)
   (call-with-input-file path
