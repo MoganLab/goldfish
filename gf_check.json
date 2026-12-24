@@ -100,7 +100,6 @@
       "bench/",
       "compat/",
       "demo/",
-      "goldfish/liii/match/match-core.scm",
       "library/"
     ],
     "define-record-type": [
