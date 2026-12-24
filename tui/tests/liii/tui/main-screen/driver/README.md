@@ -35,3 +35,11 @@ gf doc make-main-screen
 ### 光标可见性控制
 - `screen-auto-hide-cursor?` - 查询是否自动隐藏光标
 - `screen-auto-hide-cursor-set!` - 设置是否自动隐藏光标
+
+## 设计说明
+
+超屏收缩检测（对齐上游 `tui-main-screen` `clearOnShrink` 场景）：inline
+模式下内容行数超过终端高度后，滚动已把旧内容推出视口，此时若内容收缩，
+局部清行 + 相对光标移动无法可靠清理残留，必须清屏全量重绘，否则残留行
+盖住输入区且光标定位错位。超屏收缩时清屏后全量重绘新行，不生成旧内容的
+clear op（clear op 会把光标推到旧行数，污染 inline max-y 跟踪）。

@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui terminal)
   (export make-terminal-record terminal? terminal-size terminal-write
     terminal-cursor terminal-set-cursor! terminal-clear terminal-clear-line

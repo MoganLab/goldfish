@@ -33,3 +33,20 @@
 ```bash
 gf doc <函数名>
 ```
+
+## 源码注释规范
+
+`tui/` 的源代码遵守 `no-comment` 规则（已从 `gf_check.json` 的 `no-comment`
+豁免列表中移除）：禁止分号行注释、块注释 `#|...|#` 与 datum 注释 `#;`。
+仅以下两类注释不受限制：
+
+- 文件开头的连续许可证注释区（由项目模板维护，规则自动豁免，区内不得夹空行）。
+- `gf fmt` 在多行列表闭合时生成的右括号行尾标记（如 `) ;define`、`) ;let`）。
+
+模块定位、设计契约与边界行为统一维护在本导览与 `tui/tests/liii/tui/**/README.md`
+的「设计说明」小节，不在源码中保留解释性注释。修改源码后运行：
+
+```bash
+bin/gf check --only no-comment tui/
+bin/gf fmt --check tui/
+```

@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui terminal virtual state)
   (export make-vt-state vt-state? vt-width vt-width-set! vt-height
     vt-height-set! vt-cursor-x vt-cursor-x-set! vt-cursor-y vt-cursor-y-set!

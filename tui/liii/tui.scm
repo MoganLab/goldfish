@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui)
   (export make-component component? component-render component-handle-input
     component-invalidate! make-text make-truncated-text make-spacer strip-ansi

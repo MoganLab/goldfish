@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui box)
   (export make-box box? make-vstack vstack? make-hstack hstack? make-container
     container? container-add! container-clear! container-children

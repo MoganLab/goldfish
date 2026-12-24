@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui component)
   (export make-component component? component-render component-handle-input
     component-handle-mouse! component-invalidate! component-data
@@ -142,8 +141,6 @@
       (%call-handle-input-proc (%component-handle-input-proc comp) comp key)
     ) ;define
 
-    ;; 鼠标事件派发：容器按布局命中子组件后调用，返回 #t 表示已处理。
-    ;; 对齐上游 pi Component.handleMouse；ev 必须是 (liii tui mouse) 的 mouse-event
     (define (component-handle-mouse! comp ev)
       (unless (component? comp)
         (type-error "component-handle-mouse!: comp must be a component")

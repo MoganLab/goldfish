@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui editor history)
   (export make-history history? history-entries history-max-size history-index
     history-draft history-push! history-prev history-next history-reset!
@@ -54,10 +53,8 @@
     ) ;define
 
     (define (history-push! h text)
-      ;; 忽略空字符串
       (unless (or (not (string? text)) (string=? text ""))
         (let ((ents (%history-entries h)))
-          ;; 去重：如果与上一条相同则不重复记录
           (unless (and (pair? ents) (string=? (car ents) text))
             (let* ((new-ents (cons text ents))
                    (max-sz (%history-max-size h))
@@ -80,7 +77,6 @@
       (let ((ents (%history-entries h)) (idx (%history-index h)))
         (cond ((null? ents) #f)
               ((not idx)
-               ;; 第一次向上按：保存当前输入为 draft，展示 entries[0]
                (%history-draft-set! h current-text)
                (%history-index-set! h 0)
                (car ents)
@@ -91,10 +87,7 @@
                  (list-ref ents new-idx)
                ) ;let
               ) ;
-              (else
-                ;; 已经到达最顶部历史，返回当前最顶条目
-                (list-ref ents idx)
-              ) ;else
+              (else (list-ref ents idx))
         ) ;cond
       ) ;let
     ) ;define
@@ -109,7 +102,6 @@
                ) ;let
               ) ;
               ((= idx 0)
-               ;; 恢复草稿并退出历史浏览
                (let ((draft (or (%history-draft h) "")))
                  (%history-index-set! h #f)
                  (%history-draft-set! h #f)

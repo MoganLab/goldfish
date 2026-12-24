@@ -21,9 +21,6 @@
 ;; SOFTWARE.
 ;;
 
-;; 粘贴内容折叠：超过阈值的粘贴在编辑器中只保留 [paste #N ...] 标记，
-;; 原文保存在注册表里，提交时再由 paste-expand 展开。
-;; 阈值：>10 行 或 >1000 字符；字符数优先于行数展示。
 (define-library (liii tui editor paste)
   (export %bracketed-paste? %bracketed-paste-content %paste-normalize
     %paste-large? make-paste-registry paste-registry? paste-registry-add!
@@ -76,7 +73,6 @@
       (+ 1 (%count-newlines text))
     ) ;define
 
-    ;; 归一化：CRLF/CR -> LF，Tab -> 4 空格，过滤除换行外的控制字符
     (define (%paste-normalize text)
       (let ((len (string-length text)) (p (open-output-string)))
         (let loop
@@ -130,7 +126,6 @@
       ) ;or
     ) ;define
 
-    ;; >1000 字符时展示字符数，否则展示总行数
     (define (%paste-marker id text)
       (let ((chars (utf8-string-length text)) (lines (%paste-lines text)))
         (if (> chars %paste-max-chars)
@@ -149,10 +144,6 @@
         ) ;if
       ) ;let
     ) ;define
-
-    ;; ---------------------------------------------------------------
-    ;; 注册表：entry = (marker . content)
-    ;; ---------------------------------------------------------------
 
     (define*-record-type <paste-registry>
       (make-paste-registry (entries '()) (counter 0))
@@ -191,7 +182,6 @@
       ) ;when
     ) ;define
 
-    ;; 快照/恢复：entries 与 counter 均为不可变数据，撤销栈直接持引用
     (define (paste-registry-snapshot reg)
       (list (%paste-entries reg) (%paste-counter reg))
     ) ;define
@@ -202,8 +192,6 @@
       #t
     ) ;define
 
-    ;; text 的字节位置 i 起是否恰好是 marker（标记均为 ASCII，
-    ;; UTF-8 多字节序列中不会出现 ASCII 字节，按字节比较安全）
     (define (%match-marker-at? text i len marker)
       (let ((m-len (string-length marker)))
         (and (<= (+ i m-len) len)
@@ -217,7 +205,6 @@
       ) ;let
     ) ;define
 
-    ;; pairs（(marker . content) 列表）中恰好从 i 开始的标记，返回该项或 #f
     (define (%lookup-marker pairs text i len)
       (let loop
         ((ps pairs))
@@ -228,8 +215,6 @@
       ) ;let
     ) ;define
 
-    ;; 在 text 的 i 处展开标记：命中时把 [start, i) 段与标记内容
-    ;; 写入 p，返回展开后的下一扫描位置；未命中返回 #f。
     (define (%expand-marker-at! pairs text i len start p)
       (let ((hit (%lookup-marker pairs text i len)))
         (and hit
@@ -244,10 +229,6 @@
       ) ;let
     ) ;define
 
-    ;; 把文本中的标记展开为真实内容。
-    ;; 单趟从左到右扫描：只有文本里原有的标记会被展开，替换进来的
-    ;; 内容不再参与后续匹配，粘贴原文中恰好含有的旧标记文本保持
-    ;; 字面，不会被二次展开。
     (define (paste-expand reg text)
       (let ((pairs (%paste-entries reg)))
         (if (null? pairs)
@@ -262,7 +243,6 @@
                   ) ;when
                   (get-output-string p)
                 ) ;begin
-                ;; 标记都以 "[" 开头，其余字节直接跳过
                 (if (char=? (string-ref text i) #\[)
                   (let ((next (%expand-marker-at! pairs text i len start p)))
                     (if next (loop next next) (loop (+ i 1) start))
@@ -276,8 +256,6 @@
       ) ;let
     ) ;define
 
-    ;; A marker contains no nested brackets. Search the prefix by bytes once,
-    ;; then check its nearest opening bracket against the live registry.
     (define (paste-marker-interior? reg line col)
       (and (> (paste-registry-count reg) 0)
         (> col 0)
@@ -300,7 +278,6 @@
       ) ;and
     ) ;define
 
-    ;; 光标前是否恰好以一个有效标记结尾，返回 (marker . start-col) 或 #f
     (define (paste-marker-at-end reg line col)
       (let loop
         ((entries (%paste-entries reg)))
@@ -317,7 +294,6 @@
       ) ;let
     ) ;define
 
-    ;; 光标处是否以一个有效标记开头，返回 (marker . end-col) 或 #f
     (define (paste-marker-at-start reg line col)
       (let ((line-len (utf8-string-length line)))
         (let loop

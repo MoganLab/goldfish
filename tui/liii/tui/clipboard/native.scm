@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui clipboard native)
   (export native-clipboard-copy!
     native-clipboard-text
@@ -61,7 +60,6 @@
       ) ;cond
     ) ;define
 
-    ;; 测试可注入 runner：参数为 argv 列表，返回文本或 #f。
     (define* (native-clipboard-text (runner %clipboard-command-output))
       (catch #t
         (lambda ()
@@ -101,7 +99,6 @@
       ) ;catch
     ) ;define*
 
-    ;; 与读取方向相同：按当前图形环境选择命令，不依赖桌面工具是否存在。
     (define (%linux-clipboard-copy-commands)
       (append (if (getenv "WAYLAND_DISPLAY") '(("wl-copy")) '())
         (if (getenv "DISPLAY")
@@ -130,8 +127,6 @@
       ) ;cond
     ) ;define
 
-    ;; 测试可注入 runner：参数为 argv 列表与待复制文本，返回布尔值。
-    ;; 生产执行器通过标准输入发送文本，避免 shell 转义及参数长度限制。
     (define* (native-clipboard-copy! text (runner %clipboard-command-input))
       (catch #t
         (lambda ()

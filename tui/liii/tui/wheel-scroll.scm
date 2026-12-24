@@ -21,15 +21,6 @@
 ;; SOFTWARE.
 ;;
 
-;; 鼠标滚轮滚动加速器：把滚轮事件换算成滚动行数。
-;; 对齐上游 packages/tui/src/wheel-scroll.ts：
-;;   - "auto" 模式下，单次滚轮（孤立事件）滚动 1 行；
-;;     快速连续滚动时按事件间隔加速，最多 6 行；
-;;   - 固定模式（正整数）始终按该行数滚动。
-;;
-;; 终端差异（对齐上游 terminalAcceleratesWheel）：
-;; macOS 本地终端（未经过 SSH）的滚轮事件已被系统加速，
-;; 每个事件只代表 1 行，因此不再做二次加速。
 (define-library (liii tui wheel-scroll)
   (export make-wheel-scroll-accelerator wheel-scroll-accelerator?
     wheel-scroll-next! wheel-scroll-reset! wheel-scroll-lines
@@ -38,15 +29,10 @@
   (import (scheme base) (liii base) (liii error))
   (begin
 
-    ;; 同一物理滚轮刻度内的突发事件间隔（约 4ms 一次）
     (define %burst-gap-ms 5)
-    ;; 超过该间隔视为一次新的滚动手势
     (define %gesture-gap-ms 200)
-    ;; 参考间隔：事件间隔等于该值时每次事件滚动 1 行
     (define %reference-gap-ms 100)
-    ;; 自动加速下的单次最大滚动行数
     (define %max-auto-lines 6)
-    ;; 初始时间戳：保证第一次事件被判定为新手势
     (define %initial-time -1000000000)
 
     (define-record-type <wheel-scroll-accelerator>
@@ -61,7 +47,6 @@
       (carry %wheel-scroll-carry %wheel-scroll-carry-set!)
     ) ;define-record-type
 
-    ;; 合法的滚动行数模式：'auto 或正整数
     (define (%valid-lines? lines)
       (if (eq? lines 'auto) #t (and (integer? lines) (exact? lines) (> lines 0)))
     ) ;define
@@ -120,8 +105,6 @@
       #t
     ) ;define
 
-    ;; 返回本次滚轮事件应滚动的行数（正整数）
-    ;; direction：-1 向上，1 向下；now-ms：事件发生时刻（毫秒）
     (define (wheel-scroll-next! acc direction now-ms)
       (unless (wheel-scroll-accelerator? acc)
         (type-error "wheel-scroll-next!: expected a <wheel-scroll-accelerator>")
@@ -138,15 +121,11 @@
         (%wheel-scroll-last-direction-set! acc direction)
         (cond ((not (eq? lines 'auto)) (max 1 lines))
               ((not same-gesture?)
-               ;; 新手势：重置平均间隔与进位，滚动 1 行
                (%wheel-scroll-average-gap-set! acc #f)
                (%wheel-scroll-carry-set! acc 0)
                1
               ) ;
-              ((< gap %burst-gap-ms)
-               ;; 同一物理刻度的突发事件：不加速
-               1
-              ) ;
+              ((< gap %burst-gap-ms) 1)
               (else
                 (let* ((prev (%wheel-scroll-average-gap acc))
                        (avg (if prev (/ (+ prev gap) 2) gap))

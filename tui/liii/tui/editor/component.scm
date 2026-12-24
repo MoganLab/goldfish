@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui editor component)
   (export make-editor editor? make-text-input text-input? make-text-area
     text-area? editor-text editor-set-text! editor-cursor editor-set-cursor!
@@ -82,12 +81,10 @@
       ) ;unless
       (let* ((data (component-data ed)) (buf (%ed-buffer data)))
         (unless (string=? (buffer-text buf) text)
-          ;; 外部整体替换（含清空）可撤销：先记录替换前快照
           (%ed-undo-stack-set! data (cons (%editor-snapshot data) (%ed-undo-stack data)))
           (%ed-last-action-set! data #f)
         ) ;unless
         (buffer-set-text! buf text)
-        ;; 外部整体替换文本时，旧的粘贴隐藏内容与编号不再适用
         (paste-registry-clear! (%ed-pastes data))
         (when (procedure? (%ed-on-change data))
           ((%ed-on-change data) ed text)
@@ -141,7 +138,6 @@
       ) ;let*
     ) ;define
 
-    ;; 提交/外部读取用：把 [paste #N ...] 标记展开成真实内容
     (define (editor-expanded-text ed)
       (unless (editor? ed)
         (type-error "editor-expanded-text: ed must be an editor")
@@ -247,7 +243,6 @@
       #t
     ) ;define
 
-    ;; 返回 (top visible above below)：视口首行、可视行数、上方/下方隐藏行数
     (define (editor-viewport ed . width-arg)
       (unless (editor? ed)
         (type-error "editor-viewport: ed must be an editor")
@@ -255,7 +250,6 @@
       (%ed-viewport (component-data ed) (if (pair? width-arg) (car width-arg) 0))
     ) ;define
 
-    ;; 返回相对当前视口的视觉光标位置 (row col)
     (define (editor-display-position ed width)
       (unless (editor? ed)
         (type-error "editor-display-position: ed must be an editor")
@@ -328,7 +322,6 @@
                (if (and (pair? args) (string? (car args))) (cdr args) args)
              ) ;rest-opts
              (multiline? (%keyword-value :multiline rest-opts #f))
-             ;; Enter 提交与多行换行通过该信号解耦
              (submit-on-enter? (%keyword-value :submit-on-enter? rest-opts #t))
              (max-lines (%keyword-value :max-lines rest-opts #f))
              (focused? (%keyword-value :focused rest-opts #t))

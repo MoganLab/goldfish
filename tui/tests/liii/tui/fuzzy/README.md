@@ -21,3 +21,7 @@ gf doc fuzzy-match
 ### 模糊匹配与过滤
 - `fuzzy-match` - 计算查询与文本的模糊匹配度与分数
 - `fuzzy-filter` - 按模糊匹配过滤并排序条目列表
+
+## 设计说明
+
+`fuzzy-match` 返回分数；未匹配返回 `#f`。分数越低越好。

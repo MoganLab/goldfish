@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui box border)
   (export make-border-style border-style? border-style-name border-style-tl
     border-style-tr border-style-bl border-style-br border-style-h

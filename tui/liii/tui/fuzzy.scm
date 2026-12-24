@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui fuzzy)
   (export fuzzy-match fuzzy-filter)
   (import (scheme base)
@@ -58,7 +57,6 @@
       ) ;let*
     ) ;define
 
-    ;; 返回分数；未匹配返回 #f。分数越低越好。
     (define (%match-query query text)
       (let ((qlen (string-length query)) (tlen (string-length text)))
         (cond ((zero? qlen) 0)

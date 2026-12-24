@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui editor state)
   (export %make-editor-data %editor-data? %ed-buffer %ed-buffer-set! %ed-history
     %ed-history-set! %ed-multiline? %ed-multiline?-set! %ed-focused?
@@ -52,14 +51,10 @@
       (top-border %ed-top-border %ed-top-border-set!)
       (bottom-border %ed-bottom-border %ed-bottom-border-set!)
       (border-color %ed-border-color %ed-border-color-set!)
-      ;; Enter 是否直接提交（独立于 multiline?）
       (submit-on-enter? %ed-submit-on-enter? %ed-submit-on-enter?-set!)
-      ;; 可视内容行上限（#f 表示不限制）；top-row 为视口首行
       (max-lines %ed-max-lines %ed-max-lines-set!)
       (top-row %ed-top-row %ed-top-row-set!)
-      ;; 大段粘贴的注册表（marker . 原文），提交时展开
       (pastes %ed-pastes %ed-pastes-set!)
-      ;; 撤销栈：编辑前快照列表；last-action 用于打字输入的合并判断
       (undo-stack %ed-undo-stack %ed-undo-stack-set!)
       (last-action %ed-last-action %ed-last-action-set!)
     ) ;define-record-type

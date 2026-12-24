@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui terminal protocol)
   (export make-terminal-record terminal? terminal-size terminal-write
     terminal-cursor terminal-set-cursor! terminal-clear terminal-clear-line
@@ -169,10 +168,6 @@
       #t
     ) ;define
 
-    ;; 终端曾渲染到达的最大行索引（0-based）。
-    ;; 用于在退出 TUI 时把光标定位到整个块的下方，而不是停留在最后一次
-    ;; 渲染时光标所在的行（如输入框行），导致 shell prompt 画错位置。
-    ;; 未提供实现时回退为当前光标行。
     (define (terminal-max-y term)
       (%check-terminal term "terminal-max-y")
       (let* ((cur (terminal-cursor term))
@@ -183,9 +178,6 @@
       ) ;let*
     ) ;define
 
-    ;; 进入备用屏（alt screen）：切换到独立的全屏缓冲区，
-    ;; 主屏内容被完整保留，退出备用屏后自动恢复。
-    ;; 对齐上游 tui-alt-screen.ts 的 ENTER_ALT_SCREEN/EXIT_ALT_SCREEN。
     (define (terminal-enter-alt-screen! term)
       (%check-terminal term "terminal-enter-alt-screen!")
       (terminal-write term "\x1b;[?1049h")
@@ -198,10 +190,6 @@
       #t
     ) ;define
 
-    ;; 开启/关闭终端鼠标事件报告（Xterm 模式）：
-    ;; 1000=按键上报，1002=按钮拖动上报，1006=SGR 十进制坐标编码。
-    ;; 关闭时逆序下发，与开启对称。Windows 控制台不走 ANSI 鼠标，序列
-    ;; 无副作用，实际事件由 C++ 层（src/liii_os.cpp）合成 SGR 字节流。
     (define (terminal-mouse-mode! term enable?)
       (%check-terminal term "terminal-mouse-mode!")
       (unless (boolean? enable?)

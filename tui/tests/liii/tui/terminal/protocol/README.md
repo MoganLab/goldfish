@@ -51,3 +51,17 @@ gf doc make-terminal-record
 - `terminal-enter-alt-screen!` - 进入备用屏
 - `terminal-exit-alt-screen!` - 退出备用屏
 - `terminal-mouse-mode!` - 开启/关闭鼠标事件上报
+
+## 设计说明
+
+- `terminal-max-y` 为终端曾渲染到达的最大行索引（0-based）。用于在退出
+  TUI 时把光标定位到整个块的下方，而不是停留在最后一次渲染时光标所在的
+  行（如输入框行），导致 shell prompt 画错位置。未提供实现时回退为当前
+  光标行。
+- 进入备用屏（alt screen）切换到独立的全屏缓冲区，主屏内容被完整保留，
+  退出备用屏后自动恢复，对齐上游 `tui-alt-screen.ts` 的
+  `ENTER_ALT_SCREEN` / `EXIT_ALT_SCREEN`。
+- `terminal-mouse-mode!` 开启/关闭终端鼠标事件报告（Xterm 模式）：
+  1000=按键上报，1002=按钮拖动上报，1006=SGR 十进制坐标编码。关闭时
+  逆序下发，与开启对称。Windows 控制台不走 ANSI 鼠标，序列无副作用，
+  实际事件由 C++ 层（`src/liii_os.cpp`）合成 SGR 字节流。

@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui terminal standard)
   (export make-standard-terminal standard-terminal?)
   (import (scheme base)
@@ -43,13 +42,11 @@
       (visible? %st-visible? %st-visible?-set!)
       (inline? %st-inline? %st-inline?-set!)
       (max-y %st-max-y %st-max-y-set!)
-      ;; 光标状态是否与物理光标一致：write 会推进物理光标使 state 失效
       (cursor-fresh? %st-cursor-fresh? %st-cursor-fresh?-set!)
     ) ;define-record-type
 
     (define (%st-write term text)
       (let ((state (terminal-data term)))
-        ;; write 推进物理光标：跟踪的光标位置失效
         (%st-cursor-fresh?-set! state #f)
         (display text (%st-port state))
       ) ;let
@@ -67,9 +64,6 @@
       ) ;let
     ) ;define
 
-    ;; CR 优先的光标移动：写满整行（末列）后终端处于 autowrap 待换行状态，
-    ;; 必须先用 \r 清除待定状态再做相对移动（对齐上游 \r\n 模式），
-    ;; 否则 Windows conpty 会吞掉最后一列的字符（边框/页脚末字符消失）
     (define (%inline-down-seq state y cur-y max-y)
       (if (<= y max-y)
         (string-append "\r\x1b;[" (number->string (- y cur-y)) "B")
@@ -91,7 +85,6 @@
     (define (%st-inline-seq state x y)
       (let* ((cur-y (%st-cursor-y state))
              (max-y (%st-max-y state))
-             ;; CR 前置：先清待换行状态、归零列，再做垂直/水平相对移动
              (y-seq
                (cond
                 ((< y cur-y) (string-append "\r\x1b;[" (number->string (- cur-y y)) "A"))
@@ -107,16 +100,11 @@
 
     (define (%st-set-cursor! term x y)
       (let* ((state (terminal-data term))
-             ;; 已在同位置且 state 未失效：不重发定位序列，
-             ;; 避免无变化帧仍有输出（同步更新 state 在序列计算之后）
              (unchanged? (and (%st-cursor-fresh? state)
                            (= x (%st-cursor-x state))
                            (= y (%st-cursor-y state))
                          ) ;and
              ) ;unchanged?
-             ;; 先算序列再更新 state：%st-inline-seq 依赖旧光标位置
-             ;; 非.inline 绝对定位同样 CR 前置：写满末列后的待定单元格
-             ;; 必须先被 CR 清除待定状态，否则 conpty 会丢弃该字符
              (seq
                (if (%st-inline? state)
                  (%st-inline-seq state x y)
@@ -142,10 +130,7 @@
       (let ((state (terminal-data term)))
         (%st-cursor-x-set! state 0)
         (%st-cursor-y-set! state 0)
-        ;; 清屏后光标回到原点且无待换行状态：state 重新可信
         (%st-cursor-fresh?-set! state #t)
-        ;; 清屏后全量重绘，曾经的最大行不再有效：重置 inline 追踪，
-        ;; 否则退出 TUI 时 shell prompt 会落在残留区下方
         (%st-max-y-set! state 0)
         (display "\x1b;[2J\x1b;[H" (%st-port state))
       ) ;let

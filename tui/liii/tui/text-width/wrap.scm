@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui text-width wrap)
   (export wrap-text)
   (import (scheme base)
@@ -52,7 +51,6 @@
       ) ;let
     ) ;define
 
-    ;; 收尾：去掉行尾空格后追加选择性复位（不再发 \x1b[0m 全重置）
     (define (%close-line cur-line active-ansi)
       (let* ((trimmed (%trim-rev-line cur-line))
              (raw (apply string-append (reverse trimmed)))
@@ -100,13 +98,10 @@
                    ) ;let
                  ) ;lambda
                 ) ;
-                ;; 裸 ESC（非 CSI/OSC 开头，如不完整 OSC 的残余）：
-                ;; 零宽丢弃，避免 %scan-ascii-word 返回空词不前进导致死循环
                 ((= (bytevector-u8-ref bv i) 27) (loop (+ i 1) acc))
                 ((= (bytevector-u8-ref bv i) 32)
                  (loop (+ i 1) (cons (%make-wrap-token 'space 1 " ") acc))
                 ) ;
-                ;; 逗号作为独立 token，使逗号分隔的长列表可在条目边界折行
                 ((= (bytevector-u8-ref bv i) 44)
                  (loop (+ i 1) (cons (%make-wrap-token 'word 1 ",") acc))
                 ) ;
@@ -232,8 +227,6 @@
       (unless (real? width)
         (type-error "wrap-text: width must be a number")
       ) ;unless
-      ;; 非法 UTF-8 字节替换为 U+FFFD：宽度计算与折行输出都基于合法文本，
-      ;; 与渲染管线的清理行为一致（合法输入返回原串对象，无额外分配）
       (let* ((str (utf8-replace-invalid str)) (w (inexact->exact (floor width))))
         (cond ((<= w 0) (list ""))
               ((string=? str "") (list ""))

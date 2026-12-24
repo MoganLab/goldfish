@@ -37,3 +37,7 @@ gf doc make-screen-buffer
 
 ### 渲染目标规范化
 - `screen-normalize-lines` - 将渲染目标规范化为文本行列表
+
+## 设计说明
+
+`screen-normalize-lines` 常见路径不做任何分配：全部行均无内嵌换行时复用原列表。

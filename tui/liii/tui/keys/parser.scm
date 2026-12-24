@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui keys parser)
   (export parse-key parse-keys)
   (import (scheme base)
@@ -59,14 +58,6 @@
       ) ;if
     ) ;define
 
-    ;; kitty CSI-u / xterm modifyOtherKeys 的通用合成：
-    ;; code 是未修饰键的 Unicode codepoint（可打印键 32..126），
-    ;; mod-code 与 %modifier-prefix 同表（3=alt、5=ctrl、6=shift+ctrl ...）。
-    ;; 无修饰或仅 shift 的可打印键不合成（可打印键的 shift 由终端
-    ;; 直接上报字符本身）；code 或修饰码超出范围的维持 'escape 回落，
-    ;; 不建功能键全量码表。
-    ;; 可打印 code 到键名的映射：空格的键名是 space，
-    ;; 其余可打印键直接用字符本身
     (define (%printable-key-name code)
       (if (= code 32) "space" (string (integer->char code)))
     ) ;define
@@ -155,9 +146,6 @@
       ) ;let
     ) ;define
 
-    ;; 参数段以 '<' 开头的是 SGR 鼠标序列（1006 模式），拼回完整序列
-    ;; （参数段 + 终结字节 M/m）交给 (liii tui mouse) 解析；
-    ;; 非鼠标则回退到普通 CSI 键解析
     (define (%try-parse-mouse param-str term-byte)
       (if (and (> (string-length param-str) 0) (char=? (string-ref param-str 0) #\<))
         (parse-mouse-event (string-append "\x1b;[" param-str (string (integer->char term-byte)))
@@ -278,9 +266,6 @@
       ) ;if
     ) ;define
 
-    ;; ESC ESC 是 Meta 前缀（macOS 终端 Option=Meta/Esc+ 时 Option+键的编码
-    ;; 形式）：消费第二个 ESC，解析剩余序列合成 alt- 组合键（ESC ESC [A →
-    ;; alt-up）；双 ESC 之后无字节或非 CSI/SS3 起始时维持双击 escape 现状
     (define (%parse-meta-escape bv i len)
       (if (>= (+ i 2) len)
         (values 'escape (+ i 1))

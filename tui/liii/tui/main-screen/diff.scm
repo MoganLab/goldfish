@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui main-screen diff)
   (export screen-diff screen-dirty-diff diff-op-type diff-op-index diff-op-text
     screen-diff-has-changes?
@@ -66,7 +65,6 @@
     (define (screen-diff old-lines new-lines)
       (%check-lines old-lines "screen-diff: old-lines")
       (%check-lines new-lines "screen-diff: new-lines")
-      ;; 两个列表只顺序遍历一次，避免逐下标 list-ref 的平方复杂度。
       (let loop
         ((old-rest old-lines) (new-rest new-lines) (index 0) (ops '()))
         (cond

@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui box hstack width)
   (export calculate-hstack-widths repeat-item)
   (import (scheme base) (liii base) (liii error) (liii list))

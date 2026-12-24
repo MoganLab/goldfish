@@ -20,7 +20,6 @@
 ;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 ;; SOFTWARE.
 ;;
-
 (define-library (liii tui loader presets)
   (export spinner-presets spinner-frames-resolve spinner-status-icon)
   (import (liii base) (liii error) (liii list))
