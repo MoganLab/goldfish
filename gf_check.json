@@ -101,8 +101,7 @@
       "compat/",
       "demo/",
       "goldfish/",
-      "library/",
-      "r7rs/scheme/boot.scm"
+      "library/"
     ],
     "define-record-type": [
       {
