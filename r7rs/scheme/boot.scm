@@ -2,18 +2,8 @@
   (set! (*s7* 'scheme-version) 'r7rs)
 ) ;unless
 
-;; [1292] 开启 s7 的 symbol-quote?：reader 将 'x 读为 (quote x) 而非 (#_quote x)，
-;; 对齐 R7RS/Chez 行为；此后所有代码只需处理 (quote x) 形式。
-;; 注意：--mode=s7 不加载本文件，保持纯 s7 默认行为（#_quote）。
 (set! (*s7* 'symbol-quote?) #t)
 
-;; R7RS datum comment #;<datum>：注册 #; reader，读取并丢弃一个 datum。
-;; 配合 s7_scheme_read.c 中 string_read_sharp / file_read_name_or_sharp 对 ';' 的
-;; 单字符分隔，reader 收到的 name 恒为 ";"，其后 datum 留在端口由 (read) 消费。
-;; 返回 (values) 表示该 sharp 常量无值，read_sharp_const 据此继续读下一个 token。
-;; 注意：--mode=s7 不加载本文件，纯 s7 下 #; 不可用（与原行为一致）。
-;; R7RS 7.1.1：被跳过的 datum 必须是完整的合法 datum，其后无 datum（端口
-;; 耗尽返回 #<eof>）时为 read-error。
 (set! *#readers*
   (cons
     (cons #\;
@@ -30,15 +20,6 @@
   ) ;cons
 ) ;set!
 
-;; [1147] 堆增长策略调优：
-;; 1. gc-resize-heap-fraction 默认 0.8，即堆占用超过 20% 就翻倍，且堆只增
-;;    不减；大量库 import 的瞬时峰值会把堆推到数倍于活跃集的大小，RSS 虚
-;;    高且不归还 OS。调低为 0.15（占用超过 85% 才扩容），实测 gf pi 的
-;;    252 库加载链主会话 RSS 60MB -> 37MB、go worker 增量 47MB -> 21MB。
-;; 2. gc-resize-heap-by-4-fraction 默认 0.67，空闲紧张时一次扩容 4 倍，
-;;    峰值越界时堆会从 12MB 直接跳到 49MB；调低为 0.01 后扩容实际上总是
-;;    翻倍，最坏 24MB，行为可预期（s7 要求该值大于 0，无法置 0）。
-;; go worker 会话同样加载本文件，主/worker 会话统一生效。
 (set! (*s7* 'gc-resize-heap-fraction) 0.15)
 (set! (*s7* 'gc-resize-heap-by-4-fraction) 0.01)
 
@@ -65,19 +46,6 @@
   ) ;if
 ) ;define
 
-;; UTF-8 码点编解码原语
-;;
-;; (scheme ...) 系列库只承载 R7RS-small 定义的内容，而 UTF-8 码点编解码属于语言
-;; 底层的字节设施，因此放在自举入口这一层，供 (scheme char) 等 R7RS 库使用，
-;; 避免 R7RS 库反向依赖标准库 (liii unicode)。
-;;
-;; 实现只使用 s7 内建的 rootlet 原语（logior/logand/ash/byte-vector 等），
-;; 不依赖任何 (liii ...) 或 (srfi ...) 库。
-;;
-;; 注意：本文件的符号位于 rootlet，(scheme ...) 库可以直接使用（与
-;; syntax-rules.scm 提供的 syntax-rules / define-syntax 同一惯例）。
-
-;; R7RS 6.11 Exceptions: error-object
 (define-record-type <error-object>
   (%make-error-object kind message irritants)
   error-object?
