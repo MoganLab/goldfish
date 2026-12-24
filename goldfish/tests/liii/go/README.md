@@ -50,33 +50,30 @@ bin/gf doc "函数名"
 
 ### 二、并发任务
 
-- `go` - 将代码调度到后台 worker 线程池并发执行
-- `go-call` - 过程版本的 go，将函数与参数调度到后台 worker 执行
-- `go-apply` - 将 `(apply f args)` 投递到后台 worker，结果按 go-result 协议回传
-- `go-apply/source` - go-apply 的源码级变体，自由变量在调用方给定的捕获环境中解析
-- `go-result` - 同 go，但返回结果 channel（`(ok value)` \| `(error tag args)`），异常不死等
-- `go-result-recv!` - 接收并拆包结果 channel，任务出错时重抛原异常
+推荐接口：
+
+- `go` - 将代码调度到后台 worker 线程池并发执行（fire-and-forget）
+- `spawn-task` - 将 `(apply f args)` 投递到后台 worker，结果按任务结果协议回传
+- `spawn-task/source` - spawn-task 的源码级变体，自由变量在调用方给定的捕获环境中解析
+- `task-result-ok?` / `task-result-error?` - 任务结果信封谓词
+- `task-result-value` / `task-result-error-tag` / `task-result-error-args` - 结果访问器
+- `task-result-recv!` - 接收并拆包结果 channel，任务出错时重抛原异常
 - `go-worker-count` - 查询 worker 线程池配置上限（等于硬件核心数）
 - `go-active-worker-count` - 查询当前已创建的 worker 线程数
 
-### 三、Context（协作式任务取消）
+兼容接口（deprecated，将随下游迁移完成移除）：
 
-- `make-context` / `make-timeout-context` - 创建可取消/超时自动取消的上下文
-- `context?` / `context-done?` - 谓词与状态查询
-- `context-cancel!` - 主动取消，唤醒所有等待者
-- `context-channel` - 取出完成通知 channel，可直接用于 select
+- `go-call` - 过程版本的 go
+- `go-apply` - `spawn-task` 的旧名称
+- `go-apply/source` - `spawn-task/source` 的旧名称
+- `go-result` - 同 go，但返回结果 channel（`(ok value)` \| `(error tag args)`）
+- `go-result-recv!` - `task-result-recv!` 的旧名称
 
-### 四、Fiber（单会话内轻量协程，M:N 阶段一）
+### 三、内部库（不属于公开 API）
 
-- `spawn-fiber` - 创建协程并入就绪队列
-- `fiber-yield!` - 主动让出执行权
-- `fiber-scheduler-run!` - 启动调度器（全阻塞时报 deadlock 错误）
-- `make-fiber-chan` / `fiber-chan?` - fiber 专用通道（无界缓冲）
-- `fiber-send!` / `fiber-recv!` - 协程间收发（recv 挂起不占物理线程）
+- `(liii go internal channel)` - channel 构造与生命周期原语
+- `(liii go internal scheduler)` - fiber 协程、context 与 worker 会话初始化钩子
 
-### 五、调度器内部接口
+以下符号仍从 `(liii go)` 导出，仅供 C++ worker_loop 初始化使用，不属于公开 API：
 
-- `%set-scheduler-idle-return!` - 关闭调度器空闲 park 策略，空闲时直接返回调用方
-- `%run-worker-task` - worker 会话的任务执行入口
-- `%drain-suspended!` - 消费 worker 会话中挂起的调度事件
-- `%go-spawn` - 将任务直接投递到后台 worker 线程池的底层入口
+- `%set-scheduler-idle-return!` / `%run-worker-task` / `%drain-suspended!`

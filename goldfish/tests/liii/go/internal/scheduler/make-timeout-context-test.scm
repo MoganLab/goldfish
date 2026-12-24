@@ -19,7 +19,7 @@
 ;; ----
 ;; 超时由 C++ 层独立定时线程驱动，不占用 worker 线程池。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

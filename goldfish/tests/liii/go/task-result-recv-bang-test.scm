@@ -1,0 +1,54 @@
+;; task-result-recv!
+;; 从任务结果 channel 接收并拆包：成功返回结果值，失败重抛原异常。
+;;
+;; 语法
+;; ----
+;; (task-result-recv! ch)
+;; (task-result-recv! ch timeout-ms)
+;;
+;; 参数
+;; ----
+;; ch : channel
+;; spawn-task / spawn-task/source / go-result 产生的结果 channel。
+;;
+;; timeout-ms : integer
+;; 可选，超时毫秒数；超时抛出 timeout-error。
+;;
+;; 返回值
+;; ----
+;; any
+;; 成功结果 (ok value) 中的 value。
+;;
+;; 错误处理
+;; ----
+;; 收到 (error tag args) 时按 tag 与 args 重抛异常；
+;; 超时抛出 timeout-error；结果对象非法时抛出 type-error。
+
+(import (liii check) (liii go))
+
+(check-set-mode! 'report-failed)
+
+;; 1. 成功路径
+
+(define ch1 (make-chan 1))
+(spawn-task (lambda (x) (+ x 1)) '(1) ch1)
+(check (task-result-recv! ch1 2000) => 2)
+
+;; 2. 失败重抛
+
+(define ch2 (make-chan 1))
+(spawn-task (lambda () (error 'value-error "boom")) '() ch2)
+(check-catch 'value-error (task-result-recv! ch2 2000))
+
+;; 3. 超时
+
+(define ch3 (make-chan 1))
+(check-catch 'timeout-error (task-result-recv! ch3 50))
+
+;; 4. 与 go-result-recv! 等价
+
+(define ch4 (make-chan 1))
+(chan-send! ch4 '(ok 7))
+(check (task-result-recv! ch4) => 7)
+
+(check-report)

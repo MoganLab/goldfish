@@ -21,7 +21,7 @@
 ;; ----
 ;; 若有挂起的接收者，直接唤醒并交付；否则追加到缓冲区。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

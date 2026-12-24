@@ -22,7 +22,7 @@
 ;; 跑法：GOLDFISH_GO_WORKERS=1 bin/gf tests/liii/go/worker-fiber-test.scm
 ;; （强制单 worker，保证任务落在同一 worker 会话）
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

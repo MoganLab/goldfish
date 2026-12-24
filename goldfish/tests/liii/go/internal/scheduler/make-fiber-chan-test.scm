@@ -20,7 +20,7 @@
 ;; fiber-recv! 在无数据时挂起当前协程（不占用物理线程）。
 ;; fiber 通道仅在当前 s7 会话内有效，不能跨 worker 传输。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 
