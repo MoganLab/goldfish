@@ -1801,6 +1801,11 @@ void mark_stack_1(s7_pointer stack, s7_int top);
 /* method_or_bust_p (decl) */
 s7_pointer method_or_bust_p(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer typ);
 
+/* method_or_bust_lp (decl) -- low-overhead method dispatch variant used by the
+ * c-pointer field accessors in s7_c_pointer.c; kept in s7.c because the simpler
+ * method_or_bust_p is measurably slower here (see comment at its definition). */
+s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, uint8_t typ);
+
 
 /* new_cell (macro) */
 #define new_cell(Sc, Obj, Type)			\
@@ -2765,6 +2770,10 @@ void *Realloc(void *ptr, size_t size);
 #define c_pointer(p)                   (T_Ptr(p))->object.cptr.c_pointer
 #define c_pointer_info(p)              (T_Ptr(p))->object.cptr.info
 #define c_pointer_type(p)              (T_Ptr(p))->object.cptr.c_type
+#define c_pointer_weak1(p)             (T_Ptr(p))->object.cptr.weak1
+#define c_pointer_weak2(p)             (T_Ptr(p))->object.cptr.weak2
+#define c_pointer_set_weak1(p, q)      (T_Ptr(p))->object.cptr.weak1 = T_Ext(q)
+#define c_pointer_set_weak2(p, q)      (T_Ptr(p))->object.cptr.weak2 = T_Ext(q)
 #define catch_tag(p)                   (T_Cat(p))->object.rcatch.tag
 #define character(p)                   (T_Chr(p))->object.chr.c
 #define character_name(p)              (T_Chr(p))->object.chr.c_name

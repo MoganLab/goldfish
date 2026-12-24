@@ -203,26 +203,23 @@ bool s7i_is_continuation(s7_pointer p);
 const uint8_t *s7i_uppers_ptr(void);
 
 /* bridge functions for s7_scheme_predicate.c migration */
-s7_pointer s7i_c_pointer_type(s7_pointer p);
 bool s7i_has_methods(s7_pointer p);
 bool s7i_is_funclet(s7_pointer p);
 bool s7i_is_maclet(s7_pointer p);
 s7_pointer s7i_rootlet(s7_scheme *sc);
-s7_pointer s7i_is_c_pointer_symbol(s7_scheme *sc);
+/* s7i_c_pointer_type, s7i_is_c_pointer_symbol migrated to s7_c_pointer.c */
 s7_pointer s7i_is_openlet_symbol(s7_scheme *sc);
 s7_pointer s7i_is_funclet_symbol(s7_scheme *sc);
 
 /* bridge functions for g_c_pointer_info and g_c_pointer_type migration */
-s7_pointer s7i_c_pointer_info_p_p(s7_scheme *sc, s7_pointer cptr);
-s7_pointer s7i_c_pointer_type_p_p(s7_scheme *sc, s7_pointer cptr);
+/* s7i_c_pointer_info_p_p, s7i_c_pointer_type_p_p migrated to s7_c_pointer.c */
 
 /* bridge functions for g_tree_is_cyclic and g_type_of migration */
 bool s7i_tree_is_cyclic(s7_scheme *sc, s7_pointer p);
 s7_pointer s7i_type_of(s7_scheme *sc, s7_pointer p);
 
 /* bridge functions for g_c_pointer_weak1, g_c_pointer_weak2 migration */
-s7_pointer s7i_c_pointer_weak1_p_p(s7_scheme *sc, s7_pointer cptr);
-s7_pointer s7i_c_pointer_weak2_p_p(s7_scheme *sc, s7_pointer cptr);
+/* s7i_c_pointer_weak1_p_p, s7i_c_pointer_weak2_p_p migrated to s7_c_pointer.c */
 
 /* bridge functions for g_tree_leaves migration */
 s7_pointer s7i_tree_leaves_p_p(s7_scheme *sc, s7_pointer p);

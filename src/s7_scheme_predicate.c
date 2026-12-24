@@ -108,14 +108,7 @@ s7_pointer g_arity(s7_scheme *sc, s7_pointer args)
   return(s7_arity(sc, s7_car(args)));
 }
 
-s7_pointer g_is_c_pointer(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer obj = s7_car(args);
-  if (s7_is_c_pointer(obj))
-    return((s7_is_pair(s7_cdr(args))) ? s7_make_boolean(sc, s7i_c_pointer_type(obj) == s7_cadr(args)) : s7_t(sc));
-  if (!s7i_has_active_methods(sc, obj)) return(s7_f(sc));
-  return(s7i_apply_boolean_method(sc, obj, s7i_is_c_pointer_symbol(sc)));
-}
+/* g_is_c_pointer migrated to s7_c_pointer.c */
 
 s7_pointer g_is_openlet(s7_scheme *sc, s7_pointer args)
 {
@@ -220,15 +213,7 @@ s7_pointer g_iterator_sequence(s7_scheme *sc, s7_pointer args)
   return(s7i_iterator_sequence(iter));
 }
 
-s7_pointer g_c_pointer_info(s7_scheme *sc, s7_pointer args)
-{
-  return(s7i_c_pointer_info_p_p(sc, s7_car(args)));
-}
-
-s7_pointer g_c_pointer_type(s7_scheme *sc, s7_pointer args)
-{
-  return(s7i_c_pointer_type_p_p(sc, s7_car(args)));
-}
+/* g_c_pointer_info, g_c_pointer_type migrated to s7_c_pointer.c */
 
 s7_pointer g_c_object_type(s7_scheme *sc, s7_pointer args)
 {
@@ -254,19 +239,7 @@ s7_pointer g_c_object_let(s7_scheme *sc, s7_pointer args)
 
 /* ---- Pattern A: thin wrappers (delegate to one internal helper) ---- */
 
-s7_pointer g_c_pointer_weak1(s7_scheme *sc, s7_pointer args)
-{
-  #define H_c_pointer_weak1 "(c-pointer-weak1 obj) returns the c-pointer weak1 field"
-  #define Q_c_pointer_weak1 s7_make_signature(sc, 2, sc->T, sc->is_c_pointer_symbol)
-  return(s7i_c_pointer_weak1_p_p(sc, s7_car(args)));
-}
-
-s7_pointer g_c_pointer_weak2(s7_scheme *sc, s7_pointer args)
-{
-  #define H_c_pointer_weak2 "(c-pointer-weak2 obj) returns the c-pointer weak2 field"
-  #define Q_c_pointer_weak2 s7_make_signature(sc, 2, sc->T, sc->is_c_pointer_symbol)
-  return(s7i_c_pointer_weak2_p_p(sc, s7_car(args)));
-}
+/* g_c_pointer_weak1, g_c_pointer_weak2 migrated to s7_c_pointer.c */
 
 /* g_tree_leaves migrated to s7_liii_tree.c */
 
