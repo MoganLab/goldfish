@@ -271,6 +271,9 @@ target ("goldfish") do
     add_installfiles("$(projectdir)/gfproject.json", {prefixdir = "share/goldfish"})
     add_installfiles("$(projectdir)/node-rules.json", {prefixdir = "share/goldfish"})
     add_installfiles("$(projectdir)/(tools/**)", {prefixdir = "share/goldfish"})
+    -- tools 目录下的内容不是对外公开 API（而是 gf 各子命令的实现），其 tests 目录
+    -- 仅供开发自测，不随安装包发布，避免安装树里混入大量测试 fixture 和测试脚本。
+    add_installfiles("__remove_$(projectdir)/(tools/**/tests/**)", {prefixdir = "share/goldfish"})
     add_installfiles("$(projectdir)/goldfish/(tests/**)", {prefixdir = "share/goldfish"})
 end
 
