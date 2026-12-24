@@ -142,6 +142,7 @@ jobs:
           set -e
           STAGE="$RUNNER_TEMP/gf-stage"
           mkdir -p "$STAGE/work" "$STAGE/home"
+          bin/gf doc --build-json
           xmake install -o "$STAGE/usr" goldfish
           ROOT="$STAGE/usr/share/goldfish"
           echo "=== installed tree (depth 3) ==="
