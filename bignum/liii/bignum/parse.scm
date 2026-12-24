@@ -282,9 +282,6 @@
   ) ;cond
 ) ;define
 
-;;; 判断 body 是否为非精确形式：含小数点或指数标记（e/E/s/S/f/F/d/D/l/L）。
-;;; 按 R7RS 6.2.1，此类字面量默认为 inexact，除非显式带 #e 前缀。
-
 (define (bn:inexact-form? s)
   (let ((n (string-length s)))
     (let loop
