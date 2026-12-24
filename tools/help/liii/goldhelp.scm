@@ -172,8 +172,6 @@
                ) ;if
              ) ;tools
              (tool-cfg (json-ref tools tool-name))
-             ;; 用户层/项目层的 tools_dir 需相对其自身 gfproject.json 展开，
-             ;; 因此优先取 resolve-tool-bundle 给出的工具配置与基准目录。
              (bundle (and (json-object? tool-cfg) (gfproject-resolve-tool-bundle tool-name)))
              (effective-cfg (if bundle (bundle-ref bundle "merged-tool") tool-cfg))
              (actual-tool (if (json-object? effective-cfg)

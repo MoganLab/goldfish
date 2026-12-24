@@ -197,4 +197,39 @@
   (path-unlink tmp #t)
 ) ;let*
 
+;; 18. gf fmt 行尾标记豁免：右括号后的 ;tag-name 不算解释性注释
+(let* ((tmp (write-tmp "nc-fmt-marker.scm"
+              "(define (foo)\n  (let ((x 1))\n    (+ x 1)\n  ) ;let\n) ;define\n"
+            ) ;write-tmp
+       ) ;tmp
+      ) ;
+  (check (check-no-comment tmp) => '())
+  (path-unlink tmp #t)
+) ;let*
+
+;; 19. 空标记 ) ; 同样豁免（gf fmt 在 tag-name 为空时输出）
+(let* ((tmp (write-tmp "nc-fmt-empty-marker.scm" "(define (foo)\n  1\n) ;\n")))
+  (check (check-no-comment tmp) => '())
+  (path-unlink tmp #t)
+) ;let*
+
+;; 20. 右括号后的真实解释性注释仍违规（含空格的中文说明）
+(let* ((tmp (write-tmp "nc-real-comment.scm" "(define (foo)\n  1\n) ; 这是说明\n"))
+      ) ;
+  (let ((viols (check-no-comment tmp)))
+    (check (length viols) => 1)
+    (check (car (kinds viols)) => 'line-comment)
+  ) ;let
+  (path-unlink tmp #t)
+) ;let*
+
+;; 21. 非右括号开头的行注释仍违规（行首 ; 说明）
+(let* ((tmp (write-tmp "nc-leading-comment.scm" "(define (foo)\n; 说明\n  1)\n")))
+  (let ((viols (check-no-comment tmp)))
+    (check (length viols) => 1)
+    (check (car (kinds viols)) => 'line-comment)
+  ) ;let
+  (path-unlink tmp #t)
+) ;let*
+
 (check-report)

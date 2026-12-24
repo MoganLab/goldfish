@@ -24,7 +24,7 @@
   (export %state-i %state-line %set-state-i! %set-state-line!
     %advance-state-line! %next-newline %blank-line? %delimiter? %skip-string
     %skip-char-literal %skip-list %skip-bracket %skip-atom %skip-bar-symbol
-    %absorb-block %skip-datum
+    %absorb-block %skip-datum %fmt-close-marker?
   ) ;export
   (begin
 
@@ -48,6 +48,64 @@
       (let loop
         ((j i))
         (if (>= j len) len (if (char=? (string-ref src j) #\newline) j (loop (+ j 1))))
+      ) ;let
+    ) ;define
+
+    ;; 判断位于 src 位置 semi 的行注释是否为 gf fmt 生成的右括号行尾标记。
+    ;; gf fmt 在多行列表闭合时输出形如 "<缩进>) ;tag-name" 的行，其中 tag-name
+    ;; 是 opener 关键字（如 define/let/if/begin）或空字符串。这类标记由格式化器
+    ;; 自动维护，不属本规则禁止的解释性注释，故予以豁免。判据：从分号向前回溯，
+    ;; 跳过空白后必须紧邻 )，且继续向前到行首只允许 ) 与空白；从分号向后到行尾，
+    ;; 只允许 Scheme 标识符字符（不含空白）或为空。
+    (define %ident-chars
+      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!*?<>+/=_~."
+    ) ;define
+    (define (%fmt-close-marker? src semi len)
+      (define (ident-char? c)
+        (let loop
+          ((k 0) (n (string-length %ident-chars)))
+          (if (>= k n) #f (if (char=? c (string-ref %ident-chars k)) #t (loop (+ k 1) n)))
+        ) ;let
+      ) ;define
+      (let ((back-ok
+              (let loop-back
+                ((k (- semi 1)))
+                (cond ((< k 0) #f)
+                      ((char=? (string-ref src k) #\newline) #f)
+                      ((or (char=? (string-ref src k) #\space) (char=? (string-ref src k) #\tab))
+                       (loop-back (- k 1))
+                      ) ;
+                      ((char=? (string-ref src k) #\))
+                       (let loop-back2
+                         ((m (- k 1)))
+                         (cond
+                          ((or (< m 0) (char=? (string-ref src m) #\newline)) #t)
+                          ((or (char=? (string-ref src m) #\space) (char=? (string-ref src m) #\tab))
+                           (loop-back2 (- m 1))
+                          ) ;
+                          ((char=? (string-ref src m) #\)) (loop-back2 (- m 1)))
+                          (else #f)
+                         ) ;cond
+                       ) ;let
+                      ) ;
+                      (else #f)
+                ) ;cond
+              ) ;let
+            ) ;back-ok
+           ) ;
+        (and back-ok
+          (let ((eol (%next-newline src (+ semi 1) len)))
+            (let loop-fwd
+              ((k (+ semi 1)))
+              (if (>= k eol)
+                #t
+                (let ((c (string-ref src k)))
+                  (if (ident-char? c) (loop-fwd (+ k 1)) #f)
+                ) ;let
+              ) ;if
+            ) ;let
+          ) ;let
+        ) ;and
       ) ;let
     ) ;define
 
