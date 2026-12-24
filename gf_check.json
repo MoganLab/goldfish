@@ -98,7 +98,6 @@
     ],
     "no-comment": [
       "bench/",
-      "bignum/",
       "compat/",
       "demo/",
       "goldfish/",
