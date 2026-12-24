@@ -12,8 +12,8 @@ on:
       - '*'
 jobs:
   package-debian:
-    # cd-ubuntu2204-* 临时测试 tag 只跑 Ubuntu job，跳过无关打包
-    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') }}
+    # cd-ubuntu2204-* / cd-debian-arm64-* 临时测试 tag 只跑对应 job，跳过无关打包
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') && !startsWith(github.ref, 'refs/tags/cd-debian-arm64-') }}
     runs-on: ubuntu-22.04
     container: debian:trixie
     env:
@@ -163,7 +163,173 @@ jobs:
         files: |
           tmp/build/xpack/goldfish/*.deb
 
+  package-debian-arm64:
+    # cd-ubuntu2204-* 临时测试 tag 只跑 Ubuntu job，跳过 ARM64 打包
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') }}
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    env:
+      XMAKE_ROOT: y
+      DEBIAN_FRONTEND: noninteractive
+      GOLDFISH_PACK_DISTRO: debian13
+
+    steps:
+    - name: Install Dependencies
+      run: |
+        echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list
+        apt-get update
+        apt-get install -y \
+          git \
+          curl \
+          7zip \
+          unzip \
+          ca-certificates \
+          build-essential \
+          pkg-config \
+          devscripts \
+          debhelper \
+          ninja-build
+        # 见 package-debian job 同名步骤说明：用 trixie 主仓库 cmake 覆盖镜像残留的野生 /usr/bin/cmake
+        apt-get install -y cmake
+        apt-get install -y -t trixie-backports xmake
+
+    - name: Assert Debian on ARM64
+      run: |
+        set -e
+        . /etc/os-release
+        echo "ID=$ID VERSION_ID=$VERSION_ID PRETTY_NAME=$PRETTY_NAME"
+        test "$ID" = debian
+        arch="$(uname -m)"
+        echo "uname -m: $arch"
+        test "$arch" = aarch64
+
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+
+    - name: git add safe directory
+      run: git config --global --add safe.directory '*'
+
+    - name: Determine Version
+      id: get_version
+      run: |
+        REF_NAME="${{ github.ref }}"
+        MANUAL_VER="${{ inputs.manual_version }}"
+        if [ -n "$MANUAL_VER" ]; then
+          RAW_VERSION="$MANUAL_VER"
+        elif [[ "$REF_NAME" == refs/tags/* ]]; then
+          RAW_VERSION=${REF_NAME#refs/tags/}
+          RAW_VERSION=${RAW_VERSION//\//}
+        else
+          RAW_VERSION=$(date +%Y.%m.%d)
+        fi
+        if [[ "$RAW_VERSION" == v* ]]; then
+          CLEAN_VERSION=${RAW_VERSION#v}
+        else
+          CLEAN_VERSION="$RAW_VERSION"
+        fi
+        echo "VERSION_TAG=$RAW_VERSION" >> $GITHUB_ENV
+        echo "VERSION_NUM=$CLEAN_VERSION" >> $GITHUB_ENV
+        echo "Version tag: $RAW_VERSION"
+        echo "Version num: $CLEAN_VERSION"
+
+    - name: set XMAKE_GLOBALDIR
+      run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> $GITHUB_ENV
+
+    - name: xmake repo --update
+      run: xmake repo --update
+
+    - name: cache packages from xrepo
+      uses: actions/cache@v3
+      with:
+        path: |
+          ${{ env.XMAKE_GLOBALDIR }}/.xmake/packages
+        key: debian-13-arm64-xrepo-${{ hashFiles('**/xmake.lua') }}
+
+    - name: Fetch xmake deb template
+      run: |
+        TEMPLATE_ROOT=.tmp/xpack-deb-template/debian
+        BASE_URL=https://raw.githubusercontent.com/xmake-io/xmake/v3.0.8/xmake/scripts/xpack/deb/debian
+
+        mkdir -p "$TEMPLATE_ROOT/source"
+        curl -fsSL "$BASE_URL/README.Debian" -o "$TEMPLATE_ROOT/README.Debian"
+        curl -fsSL "$BASE_URL/changelog" -o "$TEMPLATE_ROOT/changelog"
+        curl -fsSL "$BASE_URL/control" -o "$TEMPLATE_ROOT/control"
+        curl -fsSL "$BASE_URL/copyright" -o "$TEMPLATE_ROOT/copyright"
+        curl -fsSL "$BASE_URL/rules" -o "$TEMPLATE_ROOT/rules"
+        curl -fsSL "$BASE_URL/source/format" -o "$TEMPLATE_ROOT/source/format"
+        sed -i '2a export XMAKE_ROOT=y' "$TEMPLATE_ROOT/rules"
+        sed -i "2a export XMAKE_GLOBALDIR=${XMAKE_GLOBALDIR}" "$TEMPLATE_ROOT/rules"
+        chmod +x "$TEMPLATE_ROOT/rules"
+
+    - name: Config and Build
+      run: |
+        sed -i 's|"deb", "rpm", "srpm"|"deb"|g' xmake.lua
+        sed -i '/set_formats("deb")/a\        set_specfile(".tmp/xpack-deb-template/debian")' xmake.lua
+        xmake config -vyD -o tmp/build
+        xmake build goldfish
+
+    - name: Build function doc index
+      run: ./bin/gf doc --build-json
+
+    - name: Package
+      run: xmake pack -f deb -vyD goldfish
+
+    - name: Verify package name
+      run: |
+        DIR="tmp/build/xpack/goldfish"
+        echo "Expected arch: arm64, distro suffix: debian13"
+        ls -lh "$DIR"/*.deb
+        if ! ls "$DIR"/*-arm64-*-debian13.deb >/dev/null 2>&1; then
+          echo "::error::产物文件名里没找到 arm64 + debian13 标识，检查 GOLDFISH_PACK_DISTRO 是否生效及 runner 架构"
+          exit 1
+        fi
+
+    - name: Create summary table
+      run: |
+        echo "## 生成的包文件 (Debian 13 ARM64)" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "| 类型 | 文件名 | 大小 | 版本 | 架构 |" >> $GITHUB_STEP_SUMMARY
+        echo "|------|--------|------|------|------|" >> $GITHUB_STEP_SUMMARY
+
+        DIR="tmp/build/xpack/goldfish"
+
+        for deb in "$DIR"/*.deb; do
+            if [ -f "$deb" ]; then
+                size=$(ls -lh "$deb" | awk '{print $5}')
+                info=$(dpkg-deb -f "$deb" 2>/dev/null)
+                pkg=$(echo "$info" | grep "^Package" | cut -d' ' -f2- || echo "")
+                ver=$(echo "$info" | grep "^Version" | cut -d' ' -f2- || echo "")
+                arch=$(echo "$info" | grep "^Architecture" | cut -d' ' -f2- || echo "")
+
+                echo "| Debian 13 ARM64 | \`$(basename "$deb")\` | $size | $ver | $arch |" >> $GITHUB_STEP_SUMMARY
+            fi
+        done
+
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "*目录: \`$DIR\`*" >> $GITHUB_STEP_SUMMARY
+
+    - name: Upload Debian ARM64 package artifact
+      uses: actions/upload-artifact@v4
+      if: github.event_name == 'workflow_dispatch'
+      with:
+        name: goldfish-debian-arm64-package
+        path: tmp/build/xpack/goldfish/*.deb
+        retention-days: 30
+        if-no-files-found: error
+
+    - name: Release
+      uses: softprops/action-gh-release@v1
+      if: startsWith(github.ref, 'refs/tags/')
+      with:
+        prerelease: true
+        files: |
+          tmp/build/xpack/goldfish/*.deb
+
   package-ubuntu-2204:
+    # cd-debian-arm64-* 临时测试 tag 只跑 ARM64 job，跳过 Ubuntu 打包
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-debian-arm64-') }}
     runs-on: ubuntu-22.04
     env:
       XMAKE_ROOT: y
@@ -334,7 +500,7 @@ jobs:
           tmp/build/xpack/goldfish/*.deb
 
   package-windows-zip:
-    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') && !startsWith(github.ref, 'refs/tags/cd-debian-arm64-') }}
     runs-on: windows-2025
     env:
       XMAKE_GLOBALDIR: ${{ github.workspace }}/.xmake-global
@@ -431,7 +597,7 @@ jobs:
           tmp/build/xpack/goldfish/*.zip
 
   package-macos:
-    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/cd-ubuntu2204-') && !startsWith(github.ref, 'refs/tags/cd-debian-arm64-') }}
     # GitHub 已退役 Intel macOS runner（macos-13 于 2025-12 下线），
     # 当前所有 macOS runner 均为 Apple Silicon (arm64)，故只产出 arm64 包。
     # Intel Mac 用户走源码编译（Homebrew formula 回退到 build）。
