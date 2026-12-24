@@ -51,7 +51,6 @@
       ) ;let
     ) ;define
 
-    ;; 解包 R7RS 导入集修饰符（only, except, prefix, rename）
     (define (%unwrap-import-set set)
       (cond ((not (pair? set)) #f)
             ((memq (car set) '(only except prefix rename)) (%unwrap-import-set (cadr set)))
@@ -60,7 +59,6 @@
       ) ;cond
     ) ;define
 
-    ;; 从单条顶层 AST 提取导入库名列表
     (define (%form-imported-libs form)
       (cond ((not (pair? form)) '())
             ((eq? (car form) 'import)
@@ -98,7 +96,6 @@
       ) ;catch
     ) ;define
 
-    ;; 从文件中提取所有 (import ...) 库名列表（进程内按路径缓存）
     (define (extract-file-imports file-path)
       (cond ((not (file-exists? file-path)) '())
             ((hash-table-contains? *imports-cache* file-path)
@@ -136,7 +133,6 @@
       ) ;let
     ) ;define
 
-    ;; 从当前文件路径推导所属板块根目录（如 tools/pi/、demo/）
     (define (%current-file-root current-file)
       (if (not (string? current-file))
         #f
@@ -181,7 +177,6 @@
       *cached-base-roots*
     ) ;define
 
-    ;; 收集全局搜索路径（镜像 src/goldfish.hpp 的 load-path 顺序）
     (define (%search-roots current-file)
       (let ((cur-root (%current-file-root current-file)) (base (%base-search-roots)))
         (if (and cur-root (path-dir? (path cur-root))) (cons cur-root base) base)
@@ -207,7 +202,6 @@
       ) ;let*
     ) ;define
 
-    ;; 定位启动时隐式加载的 R7RS 引导文件
     (define (%find-boot-files)
       (let* ((gf-lib (gfproject-get-gf-lib))
              (bases
@@ -235,7 +229,6 @@
       ) ;let*
     ) ;define
 
-    ;; 递归收集目录下所有普通文件
     (define (%collect-dir-files dir)
       (if (not (path-dir? (path dir)))
         '()
@@ -261,7 +254,6 @@
       ) ;if
     ) ;define
 
-    ;; 推导测试所属测试根下的 resources/ 目录（如 tests/resources、library/tests/resources）
     (define (%find-resources-dir test-file)
       (let ((norm (%norm-path test-file)))
         (cond ((string-starts? norm "tests/") "tests/resources")
@@ -275,7 +267,6 @@
       ) ;let
     ) ;define
 
-    ;; 读取文件头部注释中的 @test-no-cache / @test-depends: 指令
     (define (%read-header-lines file-path)
       (if (not (file-exists? file-path))
         '()
@@ -365,7 +356,6 @@
       *boot-deps-cache*
     ) ;define
 
-    ;; 递归解析测试文件、引导文件、resources/ 及 @test-depends 全部依赖，按字母序返回
     (define (find-test-dependencies test-file)
       (if (not (file-exists? test-file))
         '()

@@ -14,8 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; 从当前目录向上定位项目配置，使 gf test 进入 domain 目录后仍能读取
-;; 项目根部的 gfproject.json，并按 depends-on 构造完整的库搜索路径。
 (define-library (liii goldtest-project)
   (import (scheme base)
     (liii json)
@@ -154,7 +152,6 @@
       ) ;let
     ) ;define
 
-    ;; 当前 domain 在前，depends-on 按深度优先展开；seen 同时去重并防环。
     (define (%domain-roots domain domains)
       (let loop
         ((names (cons (cdr (assq 'name domain)) (cdr (assq 'depends-on domain))))
@@ -180,7 +177,6 @@
       ) ;let
     ) ;define
 
-    ;; 这些域根已内置在 *load-path*，运行其测试无需 -I 追加搜索路径。
     (define %builtin-domain-roots
       '("" "goldfish/" "r7rs/" "library/" "bignum/" "cmark/" "tui/")
     ) ;define

@@ -44,8 +44,6 @@
         (parser :add-argument '((name . "all") (action . store-true)))
         (parser
           :add-argument
-          ;; 默认 0.7：按 CPU 核数 70% 取并发，向下取整，至少 1。
-          ;; 见 parse-test-jobs 对 0、(0,1) 比例、整数计数的分别处理。
           '((name . "jobs") (short . "j") (type . number) (default . 0.7))
         ) ;parser
         (parser :add-argument '((name . "help")
@@ -92,13 +90,6 @@
       ) ;let
     ) ;define
 
-    ;; -j / --jobs 语义：
-    ;;   0           -> 等于 CPU 核数（1:1 占满）
-    ;;   (0, 1) 小数 -> 按 CPU 核数的比例取值，向下取整，至少 1
-    ;;   >= 1 整数   -> 直接作为并发数
-    ;;   其它（负数、>=1 的小数等）-> value-error
-    ;; 默认 0.7：3 核取 2、16 核取 11，既不在低核机器上挤兑子进程创建，
-    ;; 也不在高核机器上过度并发。
     (define (parse-test-jobs args)
       (let ((parser (make-test-arg-parser)))
         (parser :parse-argv args)
