@@ -12,7 +12,6 @@
 ;; WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
-
 ;; (liii goldfmt marker) - goldfmt 内部标记符号
 ;;
 ;; 内部模块，不对外发布：仅供 (liii goldfmt ...) 同库兄弟模块导入。

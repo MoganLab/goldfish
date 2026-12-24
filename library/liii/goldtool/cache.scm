@@ -13,7 +13,6 @@
 ;; License for the specific language governing permissions and limitations
 ;; under the License.
 ;;
-
 ;; Goldfish 工具共享缓存：空文件存在即表示对应内容已通过检查/处理。
 ;; 缓存键为文件内容的 SHA-256；缓存目录按工具名、Goldfish 版本与额外路径段隔离。
 

@@ -12,7 +12,6 @@
 ;; WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
-
 ;; (hint liii json) - (liii json) 的类型接口
 ;;
 ;; 本库只提供类型签名数据，不导出 (liii json) 的任何过程，
