@@ -1,0 +1,174 @@
+name: CI on Debian 13 ARM64
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'bignum/**'
+      - 'goldfish/**'
+      - 'json/**'
+      - 'library/**'
+      - 'cmark/**'
+      - 'r7rs/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'tui/**'
+      - 'tools/**'
+      - 'xmake/**'
+      - 'xmake.lua'
+      - '.github/workflows/ci-debian-13-arm64.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'bignum/**'
+      - 'goldfish/**'
+      - 'json/**'
+      - 'library/**'
+      - 'cmark/**'
+      - 'r7rs/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'tui/**'
+      - 'tools/**'
+      - 'xmake/**'
+      - 'xmake.lua'
+      - '.github/workflows/ci-debian-13-arm64.yml'
+  workflow_dispatch:
+
+env:
+  XMAKE_ROOT: y
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  build:
+    container: debian:13
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: true
+    steps:
+      - name: Assert Debian 13 on ARM64
+        run: |
+          set -e
+          . /etc/os-release
+          echo "ID=$ID VERSION_ID=$VERSION_ID PRETTY_NAME=$PRETTY_NAME"
+          test "$ID" = debian
+          test "$VERSION_ID" = "13"
+          arch="$(uname -m)"
+          echo "uname -m: $arch"
+          test "$arch" = aarch64
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y git 7zip unzip curl build-essential pkg-config ninja-build python3
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: git add safe directory
+        run: git config --global --add safe.directory '*'
+
+      - name: set XMAKE_GLOBALDIR
+        run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> $GITHUB_ENV
+
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: v3.0.8
+          actions-cache-folder: '.xmake-cache'
+          actions-cache-key: 'debian-13-arm64'
+
+      - name: xmake repo --update
+        run: xmake repo --update
+
+      - name: cache packages from xrepo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.XMAKE_GLOBALDIR }}/.xmake/packages
+          key: debian-13-arm64-xrepo-${{ hashFiles('**/xmake.lua') }}
+
+      - name: cache test results
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/goldfish/test
+          key: debian-13-arm64-test-cache-${{ github.sha }}
+          restore-keys: |
+            debian-13-arm64-test-cache-
+
+      - name: Detect changes
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            core:
+              - 'src/**'
+              - 'json/**'
+              - 'xmake/**'
+              - 'xmake.lua'
+              - '.github/workflows/ci-debian-13-arm64.yml'
+            r7rs:
+              - 'r7rs/**'
+            goldfish:
+              - 'goldfish/**'
+            library:
+              - 'library/**'
+            cmark:
+              - 'cmark/**'
+            bignum:
+              - 'bignum/**'
+            tui:
+              - 'tui/**'
+            tools_shared:
+              - 'tools/test/**'
+              - 'tools/*.py'
+            tools_fmt:
+              - 'tools/fmt/**'
+            tools_check:
+              - 'tools/check/**'
+            tools_doc:
+              - 'tools/doc/**'
+            tools_fix:
+              - 'tools/fix/**'
+            tools_pi:
+              - 'tools/pi/**'
+            tools_repl:
+              - 'tools/repl/**'
+
+      - name: config
+        run: xmake config -vD --policies=build.ccache -o tmp/build -m releasedbg --yes
+      - name: build
+        run: xmake build --yes -vD goldfish
+      - name: run r7rs tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
+        run: bin/gf test r7rs/tests/
+      - name: run goldfish tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
+        run: bin/gf test goldfish/tests/
+      - name: run library tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true'
+        run: bin/gf test library/tests/
+      - name: run cmark tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.cmark == 'true'
+        run: bin/gf test cmark/tests/
+      - name: run bignum tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.bignum == 'true'
+        run: bin/gf test bignum/tests/
+      - name: run tui tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tui == 'true'
+        run: bin/gf test tui/tests/
+      - name: run tools/fmt tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_fmt == 'true'
+        run: bin/gf test tools/fmt/tests
+      - name: run tools/check tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_check == 'true'
+        run: bin/gf test tools/check/tests
+      - name: run tools/doc tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_doc == 'true'
+        run: bin/gf test tools/doc/tests
+      - name: run tools/fix tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_fix == 'true'
+        run: bin/gf test tools/fix/tests
+      - name: run tools/pi tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_pi == 'true'
+        run: bin/gf test tools/pi/tests
+      - name: run tools/repl tests
+        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true' || steps.filter.outputs.library == 'true' || steps.filter.outputs.tui == 'true' || steps.filter.outputs.tools_shared == 'true' || steps.filter.outputs.tools_repl == 'true'
+        run: bin/gf test tools/repl/tests
