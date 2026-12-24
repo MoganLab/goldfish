@@ -22,3 +22,8 @@ bin/gf doc "函数名"
 ### 三、钩子与依赖注入
 - `set-exported-name-to-test-stem-fn!` - 设置符号名转测试名主干的函数
 - `set-find-library-source-fn!` - 设置根据测试目录查找库源码路径的函数
+- `set-find-test-dir-fn!` - 设置根据库源码查找测试目录的函数
+
+延迟绑定 `find-test-dir-for-library-source` 与 `exported-name->test-stem` 以避免循环依赖。
+直接在 C 层实现的导出名（s7 内置函数/宏，如 `(scheme file)` 的 `open-input-file`）
+绑定在 rootlet 顶层环境中，不属于重导出，其单元测试允许留在当前库目录。

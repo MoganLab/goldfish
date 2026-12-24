@@ -24,3 +24,8 @@ bin/gf doc "函数名"
 - `exclude-entry->path` - 将配置排除项统一转换为路径模式字符串
 - `path-matches-exclude?` - 判断相对路径是否命中单条排除模式
 - `file-excluded?` - 判断文件路径是否匹配排除规则列表中的任意一项
+- `filter-excluded-violations` - 过滤命中排除项的违规项
+
+`filter-excluded-violations` 同时约束被检查文件路径与规则推导出的期望路径（如
+缺失的 README.md、缺失的单测文件），目录级检查推导出的违规路径同样受排除项
+约束，否则按目录排除的豁免配置对目录级检查无效。

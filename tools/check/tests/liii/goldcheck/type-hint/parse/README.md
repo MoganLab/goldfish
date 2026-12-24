@@ -32,3 +32,8 @@ bin/gf doc "函数名"
 - `def-line` - 提取 define 定义所在的源码行号
 - `def-expr` - 提取 define 定义对应的原始 S 表达式
 - `def-bodies` - 提取 define 的函数体表达式列表
+
+def 记录为 `(name kind arity line expr)` 五元组：`kind` 取 `lambda` / `case-lambda` /
+`rest` / `value` / `star`；`arity` 在 `lambda` 时为参数个数，`case-lambda`/`star` 时为
+参数个数列表，其余为 `#f`。`case-lambda` 子句形参可能为点对（如 `(< . gens)`），
+无常规 body，跳过这类子句。

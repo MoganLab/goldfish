@@ -71,7 +71,6 @@
     ) ;define
 
     (define (check-doc-body body next-body l-num rel-path state)
-      ;; state: (fn-name fn-line has-desc has-syntax has-params has-ret first-sec-seen seen-secs viols)
       (let ((fn-name (list-ref state 0))
             (fn-line (list-ref state 1))
             (has-desc (list-ref state 2))

@@ -14,3 +14,5 @@ bin/gf doc "函数名"
 ### 一、胶水符号使用规则检查
 - `check-no-glue` - 检查单文件中 glue 是否只在 define-library 中使用且未被直接导出
 - `check-no-glue-duplicates` - 检查同一 glue 是否被多个 define-library 重复使用
+
+library-info 形如 `(path owner-index name bindings exports refs exported-glue)`。

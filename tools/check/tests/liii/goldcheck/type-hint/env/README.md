@@ -28,3 +28,10 @@ bin/gf doc "函数名"
 - `build-env` - 为目标库构建包含自身签名、依赖项穿透及基础内建签名的类型环境
 - `build-import-env` - 由源码文件 import 列表构建类型环境（任意文件检查入口）
 - `full-coverage?` - 判断目标原库导出的所有符号是否在类型环境中完全覆盖
+
+类型环境为自身 hint 登记 + import 穿透 + s7 内建基础过程（car/cdr/string-append
+等在 s7 中全局可见，不依赖 import）。自身登记优先，其次 import，最后内建层。
+沿原库 import 递归时已访问（环或共享依赖）返回空环境，保持首次计算的顺序语义。
+hint 根按 domain 推导：板块 hint 根（`r7rs/hint`、`goldfish/hint`）下登记的
+hint 可能对应任一板块的库，依次尝试 r7rs/ goldfish/ library/；工具 hint 根
+（`tools/<tool>/hint`）的原库位于同层工具目录。

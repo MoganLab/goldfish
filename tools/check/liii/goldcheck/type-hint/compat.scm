@@ -13,16 +13,12 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; 类型兼容规则：实参类型能否作为形参类型传入。
-;; 供文件级静态检查（type-hint infer）使用。
 
 (define-library (liii goldcheck type-hint compat)
   (import (scheme base) (liii list))
   (export %accepts?)
   (begin
 
-    ;; 已知互斥的标量类型分组；number 系同组内成层次；
-    ;; pair?/list?/null? 同属结构组，与标量组互斥但组内保守
     (define %type-groups
       '((number? integer? real? rational?)
         (string?)
@@ -44,7 +40,6 @@
       ) ;let
     ) ;define
 
-    ;; actual 可作为 expected 传入
     (define (%accepts? expected actual)
       (cond ((eq? expected 'any?) #t)
             ((not actual) #t)
@@ -63,8 +58,6 @@
              ) ;and
             ) ;
             ((pair? expected)
-             ;; 期望类型为联合类型：实际类型至少要能被其中一个成员接受；
-             ;; #f 成员对应“可能为假”，实参为 #f 时按 unknown 处理，故跳过
              (if (eq? (car expected) 'or)
                (let loop
                  ((ms (cdr expected)))
@@ -79,9 +72,7 @@
             ) ;
             ((symbol? expected)
              (or (eq? actual expected)
-               ;; number 层次：integer?/real?/rational? 可传 number?
                (and (memq actual '(integer? real? rational?)) (eq? expected 'number?))
-               ;; 涉及未知谓词（如 alist? 等自定义类型）时不判定冲突
                (not
                  (and (%group-of actual)
                    (%group-of expected)

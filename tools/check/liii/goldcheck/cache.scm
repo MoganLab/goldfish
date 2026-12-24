@@ -14,7 +14,6 @@
 ;; under the License.
 ;;
 
-;; gf check 规则级缓存：空文件存在即表示该规则检查通过。
 
 (define-library (liii goldcheck cache)
   (import (scheme base) (liii base) (liii goldtool cache))

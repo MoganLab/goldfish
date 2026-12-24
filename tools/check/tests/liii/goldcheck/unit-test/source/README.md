@@ -29,3 +29,12 @@ gf doc liii/goldcheck/unit-test/source "函数名"
 - `check-missing-exported-tests` - 检查测试目录下是否缺失对应库本地实现导出函数的单元测试
 - `check-reexported-tests` - 检查测试目录下是否存在重导出函数的单元测试并提示移动目录
 - `check-reexported-test-file` - 检查单个单元测试文件是否属于非本库实现的重导出函数
+
+hint 目录（类型提示库）不参与库源码与测试目录的互推导。
+
+## 子模块文档
+
+- [`(liii goldcheck unit-test source board)`](board/README.md) - 板块基准目录与候选源码路径
+- [`(liii goldcheck unit-test source exports)`](exports/README.md) - 导出名提取
+- [`(liii goldcheck unit-test source parse)`](parse/README.md) - 文件路径与库标识转换、语法表单提取
+- [`(liii goldcheck unit-test source reexport)`](reexport/README.md) - 定义库查找与重导出检查

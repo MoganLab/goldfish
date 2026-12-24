@@ -1,6 +1,19 @@
 # (liii goldcheck type-hint) 模块函数分类索引
 
-type-hint 规则顶层接口，校验 goldfish/hint/ 下 hint 库的结构与签名合法性，支持全量扫描、跨库重复签名检查及覆盖率状态统计展示。
+type-hint 规则校验各板块 `hint/` 下 hint 库的结构与签名合法性。只读源码数据
+（read 后遍历），不 eval、不加载被检查的库。hint 库目录按 domain 推导（与 tests
+目录同源），即 `r7rs/hint`、`goldfish/hint`、`library/hint` 与 `tools/<tool>/hint`。
+
+单文件检查为三层结构：
+
+1. 目标库自身 hint 与原库匹配（`check-type-hint`：A1-B7）；
+2. import 闭包中各库的 hint 匹配（`check-dep-hints`，同一套规则）；
+3. 综合 hint 环境对原库函数体做类型推断（`check-infer`）。
+
+有自身 hint 的库执行 ① ② ③；无 hint 的库执行 ② 与 import 环境推断
+（`check-file-infer`）。命令行入口的状态行按目标可达 hint 显示，无目标时回退
+全仓总览；全局扫描时跳过已由 `check-type-hint-file` 完整检查的目标 hint 文件，
+避免同一违规重复报告，跨文件重复登记检查仍需全量 hint 文件参与。
 
 ## 查看函数文档
 
@@ -21,3 +34,18 @@ bin/gf doc "函数名"
 ### 二、覆盖状态展示
 - `type-hint-status-lines` - 生成 hint 库覆盖状态的摘要文本行列表
 - `display-type-hint-statuses` - 向终端打印 hint 库覆盖状态摘要
+
+## 子模块文档
+
+- [`(liii goldcheck type-hint checks)`](checks/README.md) - Hint 库自身结构校验与原库交叉校验
+- [`(liii goldcheck type-hint compat)`](compat/README.md) - 类型兼容判断
+- [`(liii goldcheck type-hint env)`](env/README.md) - 类型环境构建与覆盖率评估
+- [`(liii goldcheck type-hint hint-data)`](hint-data/README.md) - 名称与路径推导、签名解析
+- [`(liii goldcheck type-hint infer)`](infer/README.md) - 函数体调用类型推导
+- [`(liii goldcheck type-hint narrow)`](narrow/README.md) - 类型与控制流收窄
+- [`(liii goldcheck type-hint owner)`](owner/README.md) - 签名归属与重复校验
+- [`(liii goldcheck type-hint parse)`](parse/README.md) - define-library 文件只读解析
+- [`(liii goldcheck type-hint target)`](target/README.md) - 依赖 hint 结构检查
+- [`(liii goldcheck type-hint type)`](type/README.md) - 表达式类型推导
+- [`(liii goldcheck type-hint util)`](util/README.md) - 字符串与列表处理
+- [`(liii goldcheck type-hint value)`](value/README.md) - 表达式类型聚合

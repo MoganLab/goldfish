@@ -14,7 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; hint 库数据的提取与推导：名称约定、路径映射、签名语法。
 
 (define-library (liii goldcheck type-hint hint-data)
   (import (scheme base)
@@ -36,17 +35,12 @@
   ) ;export
   (begin
 
-    ;; 库实现所在的源码根：R7RS 板块 r7rs/ 、语言层 goldfish/ 与标准库层 library/。
-    ;; hint 库按板块存放（r7rs/hint/ goldfish/hint/），其对应的原库可能位于任一源码根。
     (define library-source-roots '("r7rs" "goldfish" "library"))
 
-    ;; [1292] 开启 symbol-quote? 后 read 对 'X 产生 (quote X)，首项即普通符号 quote
     (define (quote-marker? x)
       (eq? x 'quote)
     ) ;define
 
-    ;; 约定查询函数名：hint- + 原库名各部分用 / 连接
-    ;; 原库名 = hint 库名去掉首部 hint；非 hint 开头时保守用全名
     (define (query-func-name lib-name-syms)
       (let ((orig
               (if (and (pair? lib-name-syms) (eq? (car lib-name-syms) 'hint))
@@ -60,7 +54,6 @@
       ) ;let
     ) ;define
 
-    ;; 路径组件中 "hint" 之前与之后的组件：(前缀 hint 后段)
     (define (hint-tail-comps comps)
       (let loop
         ((pre '()) (rest comps))
@@ -71,14 +64,12 @@
       ) ;let
     ) ;define
 
-    ;; 路径 -> 预期库名：(hint liii clean)；无 hint 目录段时 #f
     (define (expected-lib-name hint-path)
       (let ((r (hint-tail-comps (split-slash (normalize-sep hint-path)))))
         (if r (cons 'hint (map string->symbol (map strip-scm (cdr r)))) #f)
       ) ;let
     ) ;define
 
-    ;; 原库候选路径：hint 同层路径优先，其次语言层与标准库层。
     (define (orig-lib-candidates r)
       (let* ((tail (cdr r))
              (pre (car r))
@@ -131,8 +122,6 @@
       ) ;or
     ) ;define
 
-    ;; hint 路径 -> 原库路径：删除路径中的 "hint" 目录段；
-    ;; 原库可能位于语言层或标准库层，按候选顺序取首个存在的文件。
     (define (orig-lib-path hint-path)
       (let ((r (hint-tail-comps (split-slash (normalize-sep hint-path)))))
         (if r
@@ -150,7 +139,6 @@
       ) ;let
     ) ;define
 
-    ;; hint 签名变量：value define 且名字 hint 前缀（含 hint+、hint= 等）
     (define (hint-var-defs info)
       (filter
         (lambda (d)
@@ -162,14 +150,12 @@
       ) ;filter
     ) ;define
 
-    ;; 变量 define 的签名数据：兼容 (quote X) 与直接列表
     (define (signature-value d)
       (let ((v (caddr (def-expr d))))
         (if (and (pair? v) (pair? (cdr v)) (quote-marker? (car v))) (cadr v) v)
       ) ;let
     ) ;define
 
-    ;; case 表达式 -> 登记条目 ((name var line) ...)
     (define (case-entries expr)
       (let loop
         ((clauses (cdr expr)) (acc '()))
@@ -195,7 +181,6 @@
       ) ;let
     ) ;define
 
-    ;; 按约定名查找查询函数的 def 记录
     (define (query-define info qname)
       (let loop
         ((ds (lib-defines info)))
@@ -206,7 +191,6 @@
       ) ;let
     ) ;define
 
-    ;; 查询函数体中首个 (case name ...) 的登记条目
     (define (registered-entries info qname)
       (let ((qd (query-define info qname)))
         (let find-case
@@ -220,7 +204,6 @@
       ) ;let
     ) ;define
 
-    ;; 在 def 记录列表中按名字查找
     (define (find-def name ds)
       (let loop
         ((ds ds))
@@ -231,9 +214,6 @@
       ) ;let
     ) ;define
 
-    ;; ---------- 签名语法 ----------
-
-    ;; 类型：符号或 (or #f T ...)
     (define (type-ok? t)
       (cond ((symbol? t) #t)
             ((and (pair? t) (eq? (car t) 'or) (proper-list? t))
@@ -243,7 +223,6 @@
       ) ;cond
     ) ;define
 
-    ;; 签名 -> (参数类型列表 返回类型)；语法坏返回 #f
     (define (signature-parts sig)
       (let loop
         ((l sig) (params '()))
@@ -266,7 +245,6 @@
       ) ;and
     ) ;define
 
-    ;; 单条签名 -> -> 前参数个数；语法坏返回 #f
     (define (signature-arity sig)
       (let ((parts (signature-parts sig)))
         (if parts (length (car parts)) #f)

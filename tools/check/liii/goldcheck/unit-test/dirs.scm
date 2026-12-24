@@ -63,9 +63,6 @@
     ) ;define
 
     (define (check-single-test-dir parent)
-      ;; 目录不存在（仅由源码反向推导出的期望路径）时，文档性检查
-      ;; （README、废弃单文件）无意义；但缺失单测的报告必须保留，
-      ;; 否则无测试目录的库会被漏报。
       (let* ((rel-parent (relativize-path parent))
              (doc-viols
                (if (path-dir? (path parent))
@@ -92,8 +89,6 @@
       ) ;cond
     ) ;define
 
-    ;; 把文件集合一次性规范化为已排序向量，成员查询用二分，
-    ;; 避免 check-dir-test-files 对每个条目线性扫描整个文件列表。
     (define (files->norm-set files)
       (list->vector
         (sort!
@@ -144,7 +139,6 @@
     ) ;define
 
     (define (check-unit-test-dirs files)
-      "检查所有测试文件或源码文件所属的测试目录：包含 README.md，无废弃单测试文件，导出函数均有单测，且目录下单测文件合规。"
       (let ((norm-set (files->norm-set files)))
         (let loop
           ((rem files) (seen '()) (viols '()))

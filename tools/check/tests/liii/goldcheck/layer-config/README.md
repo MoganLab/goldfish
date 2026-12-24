@@ -26,3 +26,7 @@ bin/gf doc "函数名"
 ### 三、层对象属性访问
 - `layer-name-of` - 获取分层的名称
 - `layer-libs-of` - 获取分层包含的库名匹配 pattern vector
+
+规则对象内联于 `rules.layer-order`；或有 `file` 键时从外部 JSON 文件加载
+（相对仓库根，如 `gf_check_layer_order.json`）。域表解析按优先级取 cfg 提供的
+显式 domain 数组、cfg 为测试桩、以及从 `gfproject.json` 加载的 domains。

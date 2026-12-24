@@ -156,7 +156,6 @@
     ) ;define
 
     (define (check-unit-test file-path)
-      "检查单元测试文件结构规范：文档置顶、包含函数名/描述/语法/参数/返回值、末尾为(check-report)且上方有空行。"
       (let* ((rel-path (relativize-path file-path)) (norm-path (normalize-sep file-path)))
         (if (string-ends? norm-path "-test.scm")
           (let* ((dir-path (substring norm-path 0 (- (string-length norm-path) 9)))
@@ -210,7 +209,6 @@
     ) ;define
 
     (define (unit-test-file? file-path)
-      "判断文件是否为应遵循单元测试规范的测试文件（以 -test.scm 结尾，排除源码文件与测试夹具）。"
       (let* ((rel (relativize-path file-path)) (norm (normalize-sep rel)))
         (and (string-ends? norm "-test.scm")
           (not (source-dir-without-tests? norm))

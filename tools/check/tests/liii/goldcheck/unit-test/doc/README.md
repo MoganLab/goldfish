@@ -16,3 +16,5 @@ bin/gf doc "函数名"
 - `comment-body` - 提取行注释的分号后有效正文
 - `extract-doc-entries` - 从行列表中提取顶部连续注释条目
 - `check-doc-elements` - 校验文档注释结构是否包含必须的小节
+
+状态为 `(fn-name fn-line has-desc has-syntax has-params has-ret first-sec-seen seen-secs viols)`。

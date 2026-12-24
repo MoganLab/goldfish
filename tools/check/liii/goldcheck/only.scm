@@ -27,7 +27,6 @@
   ) ;export
   (begin
 
-    ;; 规则对象改写 enabled
     (define (%with-enabled rule enabled)
       (cons (cons "enabled" enabled)
         (filter
@@ -37,7 +36,6 @@
       ) ;cons
     ) ;define
 
-    ;; --only 模式的 cfg：只启用指定规则，excludes 保持生效
     (define (restrict-check-config cfg only-name)
       (let* ((rules
                (let ((r (json-ref cfg "rules")))
@@ -81,7 +79,6 @@
     ) ;define
 
     (define (single-rule-config cfg rule-name all-rule-names)
-      "构造仅启用指定规则的新配置，保留该规则自身的 exclude 等字段。"
       (let ((rules (if cfg (json-ref cfg "rules") '())))
         (let ((new-rules
                 (map

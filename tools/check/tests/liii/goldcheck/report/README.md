@@ -20,3 +20,5 @@ bin/gf doc "函数名"
 - `violation-display-hint` - 生成超出上限截断时的提示说明行
 - `report-and-exit` - 统计所有规则执行结果，输出报告并以对应状态码退出
 - `display-help` - 输出 `gf check` 命令的完整帮助说明文本
+
+违规展示条数受 cap 限制，提示说明行不计入实际展示条数。

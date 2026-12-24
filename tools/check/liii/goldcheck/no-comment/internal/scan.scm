@@ -14,10 +14,6 @@
 ;; under the License.
 ;;
 
-;; no-comment 规则的词法跳过辅助：以 (cons i line) 作为可变状态，
-;; 各 skip 过程直接更新 car（位置 i）与 cdr（行号 line），并在跨行时
-;; 调用传入的 on-newline 回调（用于主模块同步行首标志）。datum 注释
-;; 内部的嵌套块注释与 datum 由本模块吸收，不交回主状态机分派。
 
 (define-library (liii goldcheck no-comment internal scan)
   (import (scheme base) (liii string) (liii goldcheck no-comment internal raw))
@@ -51,12 +47,6 @@
       ) ;let
     ) ;define
 
-    ;; 判断位于 src 位置 semi 的行注释是否为 gf fmt 生成的右括号行尾标记。
-    ;; gf fmt 在多行列表闭合时输出形如 "<缩进>) ;tag-name" 的行，其中 tag-name
-    ;; 是 opener 关键字（如 define/let/if/begin）或空字符串。这类标记由格式化器
-    ;; 自动维护，不属本规则禁止的解释性注释，故予以豁免。判据：从分号向前回溯，
-    ;; 跳过空白后必须紧邻 )，且继续向前到行首只允许 ) 与空白；从分号向后到行尾，
-    ;; 只允许 Scheme 标识符字符（不含空白）或为空。
     (define %ident-chars
       "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!*?<>+/=_~."
     ) ;define
@@ -138,7 +128,6 @@
       ) ;or
     ) ;define
 
-    ;; 双引号字符串，st 的 i 指向起始 "
     (define (%skip-string src len st on-newline)
       (let loop
         ((j (+ (%state-i st) 1)) (escaped #f))
@@ -156,7 +145,6 @@
       ) ;let
     ) ;define
 
-    ;; 字符字面量 #\X，st 的 i 指向 #；命名/十六进制写法整体跳过
     (define (%skip-char-literal src len st on-newline)
       (let ((i (%state-i st)))
         (if (< (+ i 2) len)
@@ -186,7 +174,6 @@
       ) ;let
     ) ;define
 
-    ;; 列表 (...)，st 的 i 指向 (；统计括号深度，跳过内部串/字符字面量
     (define (%skip-list src len st on-newline)
       (let loop
         ((j (+ (%state-i st) 1)) (depth 1))
@@ -244,7 +231,6 @@
       ) ;let
     ) ;define
 
-    ;; 原子：扫描到下一个分隔符或 # 之前
     (define (%skip-atom src len st)
       (let loop
         ((j (%state-i st)))
@@ -257,7 +243,6 @@
       ) ;let
     ) ;define
 
-    ;; |...| 符号，st 的 i 指向起始 |
     (define (%skip-bar-symbol src len st on-newline)
       (let loop
         ((j (+ (%state-i st) 1)) (escaped #f))
@@ -275,7 +260,6 @@
       ) ;let
     ) ;define
 
-    ;; 吸收一个块注释（datum 内部嵌套用），st 的 i 指向 #|
     (define (%absorb-block src len st on-newline)
       (let loop
         ((j (+ (%state-i st) 2)) (level 1))

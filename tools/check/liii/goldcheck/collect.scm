@@ -41,7 +41,6 @@
     ) ;define
 
     (define (file-suffix-in? s suffixes)
-      "判断路径 s 的文件名是否以 suffixes 中任一后缀（不带点）结尾。"
       (let loop
         ((sx suffixes))
         (if (null? sx)
@@ -144,7 +143,6 @@
     ) ;define
 
     (define (resolve-no-crlf-files parser cfg)
-      "为 no-crlf 规则解析目标文件：全仓时按配置 suffix/path 限定，\n显式 PATH 与 --changed-since 时按用户指定范围（仅保留存在的文件）并按 suffix 过滤。"
       (let* ((suffixes (check-rule-suffixes cfg "no-crlf"))
              (all? (parser 'all))
              (since
@@ -171,7 +169,6 @@
           ) ;all?
           (since
             (filter (lambda (f) (file-suffix-in? f suffixes))
-              ;; 必须过滤掉已删除的文件，否则 check-no-crlf 会去读不存在的路径
               (if (null? positionals)
                 (changed-existing-files-since since)
                 (apply append

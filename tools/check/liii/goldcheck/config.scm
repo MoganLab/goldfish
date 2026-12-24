@@ -186,8 +186,6 @@
       cfg
     ) ;define
 
-    ;; ---- 配置访问器 -----------------------------------------------------
-
     (define (%rule-field cfg rule-name field)
       (if (or (not cfg) (json-null? cfg))
         #f
@@ -208,14 +206,12 @@
     ) ;define
 
     (define (check-rule-suffixes cfg rule-name)
-      "读取规则配置的 suffix 字段（不带点的后缀名数组）。默认 (\"scm\")。"
       (let ((v (%rule-field cfg rule-name "suffix")))
         (if (and v (json-array? v)) (filter string? (vector->list v)) '("scm"))
       ) ;let
     ) ;define
 
     (define (check-rule-paths cfg rule-name)
-      "读取规则配置的 path 字段（目录白名单数组）。默认 () 表示全仓。"
       (let ((v (%rule-field cfg rule-name "path")))
         (if (and v (json-array? v)) (filter string? (vector->list v)) '())
       ) ;let

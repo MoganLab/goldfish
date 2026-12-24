@@ -234,7 +234,6 @@
     ) ;define
 
     (define (hint-source-path? norm)
-      ;; hint 目录（类型提示库）不参与库源码与测试目录的互推导。
       (or (string-starts? norm "hint/") (string-contains? norm "/hint/"))
     ) ;define
 

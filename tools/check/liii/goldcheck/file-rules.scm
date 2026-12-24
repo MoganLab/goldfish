@@ -14,8 +14,6 @@
 ;; under the License.
 ;;
 
-;; 单文件规则分派辅助：把启用判断 + exclude 过滤 + 规则检查封装为
-;; check-file-rule-* 过程，供 goldcheck.scm 的 check-file 线性串联。
 
 (define-library (liii goldcheck file-rules)
   (import (scheme base)

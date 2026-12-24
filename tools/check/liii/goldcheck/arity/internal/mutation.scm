@@ -5,8 +5,6 @@
   (import (scheme base) (liii goldcheck arity internal signature))
   (export %suppress-mutations)
   (begin
-    ;; Collect assignments visible outside this expression. For unfamiliar
-    ;; syntax, keep potential assignments rather than trust a stale signature.
     (define (%targets-in forms)
       (if (pair? forms) (append (%targets (car forms)) (%targets-in (cdr forms))) '())
     ) ;define
@@ -57,7 +55,6 @@
                         (names (if (eq? head 'define*) (%star-formals-names formals) (%formals-names formals))
                         ) ;names
                        ) ;
-                   ;; Default expressions can refer to outer bindings.
                    (append (%targets-in formals)
                      (%without (%targets-in (cdr args)) (or names '()))
                    ) ;append

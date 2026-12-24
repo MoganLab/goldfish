@@ -15,3 +15,12 @@ bin/gf doc "函数名"
 - `normalize-import-mapping` - 规范化导入修饰形式
 - `reexport-owner` - 查询再导出符号的唯一所有者
 - `procedure-arity` - 查询过程的参数 arity
+
+## 子模块文档
+
+各函数由以下子模块实现：
+
+- [`(liii goldcheck analysis arity)`](arity/README.md) - `procedure-arity`
+- [`(liii goldcheck analysis import)`](import/README.md) - `normalize-import-mapping`
+- [`(liii goldcheck analysis library)`](library/README.md) - `resolve-library`
+- [`(liii goldcheck analysis reexport)`](reexport/README.md) - `reexport-owner`

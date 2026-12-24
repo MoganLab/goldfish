@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; 类型环境加载：沿 import/再导出关系穿透查找过程签名。
 
 (define-library (liii goldcheck type-hint env)
   (import (scheme base)
@@ -45,9 +44,6 @@
       ) ;let
     ) ;define
 
-    ;; 全局 hint 根：按 domain 推导（与 tests 目录同源），
-    ;; 各板块的 hint 库分别位于 r7rs/hint、goldfish/hint、library/hint
-    ;; 与 tools/<tool>/hint 下，推断时需要跨板块查找对应库的 hint 与原库。
     (define (global-hint-roots)
       (gfproject-hint-dirs)
     ) ;define
@@ -59,9 +55,6 @@
       ) ;map
     ) ;define
 
-    ;; hint 文件关联的全局 hint 根：
-    ;; 工具 hint 根（tools/<name>/hint）取 tools 段之前的路径为前缀，
-    ;; 板块 hint 根（<板块>/hint）取板块目录的同级为前缀。
     (define (global-hint-roots-of hint-file)
       (let loop
         ((pre '()) (rest (split-slash (normalize-sep hint-file))))
@@ -101,9 +94,6 @@
       ) ;let
     ) ;define
 
-    ;; ---------- 归属库分析（A7） ----------
-
-    ;; 路径 -> 库信息 的缓存，避免同一文件被重复解析
     (define %lib-info-cache '())
 
     (define (cached-library-info path)
@@ -121,8 +111,6 @@
       ) ;if
     ) ;define
 
-    ;; 原库及其 import 闭包，按广度优先顺序返回 (深度 . 库信息)；
-    ;; 深度 0 为原库自身。
     (define (source-closure oinfo roots)
       (let loop
         ((queue (lib-imports oinfo))
@@ -151,7 +139,6 @@
       ) ;let
     ) ;define
 
-    ;; 闭包中本地 define 了 name 的库，按广度优先顺序
     (define (defining-libs name closure)
       (filter
         (lambda (c) (assq name (lib-defines (cdr c))))
@@ -159,7 +146,6 @@
       ) ;filter
     ) ;define
 
-    ;; 闭包中导出了 name 的库，按广度优先顺序
     (define (exporting-libs name closure)
       (filter
         (lambda (c) (memq name (lib-exports (cdr c))))
@@ -167,7 +153,6 @@
       ) ;filter
     ) ;define
 
-    ;; 库对应的 hint 库文件路径；不存在返回 #f
     (define (hint-lib-file lib-name roots)
       (library-file roots lib-name #f)
     ) ;define
@@ -200,10 +185,6 @@
     ) ;define
 
     (define (source-roots-of hint-root)
-      ;; hint 根 -> 原库源码根列表。
-      ;; 板块 hint 根（r7rs/hint、goldfish/hint）下登记的 hint 可能对应任一
-      ;; 板块的库，因此依次尝试 r7rs/ goldfish/ library/；工具 hint 根
-      ;; （tools/<tool>/hint）的原库位于同层工具目录。
       (let* ((comps (split-slash (normalize-sep hint-root)))
              (source
                (if
@@ -272,12 +253,8 @@
       ) ;let
     ) ;define
 
-    ;; 库级类型环境缓存：lib -> 环境绑定列表。
-    ;; 批量检查源码文件时同一库的环境会被反复请求，避免重复解析。
     (define %lib-env-cache '())
 
-    ;; 返回 (类型环境 已访问库)：沿原库 import 递归，保留公开导出绑定。
-    ;; 已访问（环或共享依赖）时返回空环境，保持首次计算的顺序语义。
     (define (load-library-env lib-syms roots visited)
       (if (member lib-syms visited equal?)
         (list '() visited)
@@ -299,9 +276,6 @@
       ) ;if
     ) ;define
 
-    ;; 类型环境：自身 hint 登记 + import 穿透 + s7 内建基础过程。
-    ;; 自身登记优先，其次 import，最后内建层（car/cdr/string-append 等
-    ;; 在 s7 中全局可见，不依赖 import）。
     (define (build-env oinfo hint-file)
       (let* ((roots (hint-roots-of hint-file))
              (own-info (parse-library-file hint-file))
@@ -313,13 +287,10 @@
       ) ;let*
     ) ;define
 
-    ;; 导出全覆盖：原库每个导出名字都在类型环境中有签名。
     (define (full-coverage? env oinfo)
       (every (lambda (name) (assq name env)) (lib-exports oinfo))
     ) ;define
 
-    ;; 仓库根前缀：优先 g_project-root；测试子进程等场景下不可用时，
-    ;; 从 cwd 向上探测仓库根（含 goldfish/ 与 gf_check.json 的目录）
     (define (repo-root-prefix)
       (let ((root (or (gfproject-root) (find-repo-root))))
         (if (and root (string? root) (not (string=? root "")))
@@ -329,15 +300,12 @@
       ) ;let
     ) ;define
 
-    ;; 仓库全部 hint 根（带仓库前缀）：检查任意源码文件时按 import 定位 hint。
     (define (all-hint-roots)
       (let ((prefix (repo-root-prefix)))
         (map (lambda (d) (string-append prefix d)) (global-hint-roots))
       ) ;let
     ) ;define
 
-    ;; 源码文件 import 列表 -> 类型环境：依赖穿透 + scheme base 内建层。
-    ;; 与 build-env 的差别：不含自身 hint 登记（任意源码文件通常没有 hint）。
     (define (build-import-env imports)
       (let* ((roots (all-hint-roots))
              (deps (car (dependency-env imports roots '())))

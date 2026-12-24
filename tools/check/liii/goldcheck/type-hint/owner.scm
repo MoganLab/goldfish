@@ -14,13 +14,6 @@
 ;; limitations under the License.
 ;;
 
-;; A7 校验：hint 库中签名声明的归属唯一性。
-;;
-;; A7a 归属正确性：再导出的过程不得在再导出库的 hint 中本地声明，
-;;     签名应声明在实现库的 hint 中；实现库没有 hint 库时放行。
-;; A7b 库内重复声明：同一 hint 变量被多次 define；同一函数名在查询
-;;     函数中被重复登记。
-;; A7c 跨库重复声明：同一函数名不得在多个 hint 库中被声明。
 
 (define-library (liii goldcheck type-hint owner)
   (import (scheme base)
@@ -37,9 +30,6 @@
   (export check-a7 check-type-hint-duplicates)
   (begin
 
-    ;; ---------- A7a 归属正确性 ----------
-
-    ;; 实现库名 -> 提示信息
     (define (owner-message name owner-name)
       (string-append (symbol->string name)
         ": signature belongs to ("
@@ -50,10 +40,6 @@
       ) ;string-append
     ) ;define
 
-    ;; 再导出的过程不得在再导出库 hint 中声明签名。
-    ;; 原库无本地 define 时，import 闭包中本地定义了 name 的库即为实现库；
-    ;; 实现库有对应 hint 库时，签名应声明在实现库中。
-    ;; 实现库没有 hint 库时放行（fallback 声明）；实现库不唯一时放行。
     (define (check-a7-owner rel oinfo closure roots e)
       (let* ((name (car e)) (line (list-ref e 2)))
         (if (assq name (lib-defines oinfo))
@@ -77,9 +63,6 @@
       ) ;let
     ) ;define
 
-    ;; ---------- A7b 库内重复声明 ----------
-
-    ;; 同一 hint 变量被多次 define
     (define (check-a7-dupdef rel info)
       (let loop
         ((vs (hint-var-defs info)) (acc '()))
@@ -103,7 +86,6 @@
       ) ;list
     ) ;define
 
-    ;; 同一函数名在查询函数中被重复登记
     (define (check-a7-dupreg rel info)
       (let loop
         ((es (registered-entries info (query-func-name (lib-name info)))) (acc '()))
@@ -146,9 +128,6 @@
       ) ;let
     ) ;define
 
-    ;; ---------- A7c 跨库重复声明 ----------
-
-    ;; hint 库中登记的函数名列表
     (define (hint-registered-names hint-file)
       (let ((info (parse-library-file hint-file)))
         (if (not info)
@@ -158,7 +137,6 @@
       ) ;let
     ) ;define
 
-    ;; 声明了 name 的其它 hint 库
     (define (duplicate-hint-files name tables self)
       (filter
         (lambda (t) (and (not (string=? (car t) self)) (memq name (cdr t))))

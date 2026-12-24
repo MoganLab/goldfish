@@ -18,3 +18,10 @@ bin/gf doc "函数名"
 
 ### 二、文档标准段落定义
 - `%standard-sections` - 单元测试文件文档注释标准小节标题列表（由 doc 子模块实现）
+
+## 子模块文档
+
+- [`(liii goldcheck unit-test dirs)`](dirs/README.md) - 测试目录规范检查
+- [`(liii goldcheck unit-test doc)`](doc/README.md) - 文档解析与校验
+- [`(liii goldcheck unit-test file)`](file/README.md) - 测试文件内容读取与规范检查
+- [`(liii goldcheck unit-test source)`](source/README.md) - 源码与测试目录双向定位
