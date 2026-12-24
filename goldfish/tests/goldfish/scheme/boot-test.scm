@@ -2,13 +2,20 @@
 (check-set-mode! 'report-failed)
 
 ;; 默认库搜索路径覆盖语言层、标准库层和当前项目根目录。
+;; goldfish-dir 统一指向 goldfish domain 根目录：源码态为 <repo>/goldfish，
+;; 安装态为 <prefix>/share/goldfish/goldfish（issue #1899 后两套布局同构），
+;; 因此运行库 liii/srfi/hint 都在其下，其他 domain（r7rs/library/cmark/...）
+;; 在其兄弟目录（goldfish-dir 的父目录下）。
 (let* ((goldfish-dir (((rootlet) 'g_goldfish-library-dir)))
+       (parent-dir (path->string (path-parent (path goldfish-dir))))
        (installed-library (path->string (path-join (path goldfish-dir) "library")))
-       (source-library
-         (path->string (path-join (path-parent (path goldfish-dir)) "library"))
-       ) ;path->string
+       (source-library (path->string (path-join (path-parent (path goldfish-dir)) "library")))
        (library-dir (if (path-dir? installed-library) installed-library source-library))
       ) ;
+  ;; goldfish domain 根目录下必须存在语言库标志文件 liii/base.scm
+  (check-true (path-file? (path->string (path-join (path goldfish-dir) "liii" "base.scm"))))
+  ;; r7rs domain 应在 goldfish-dir 的兄弟目录下
+  (check-true (path-dir? (path->string (path-join (path parent-dir) "r7rs"))))
   (check-true (member "." *load-path*))
   (check-true (member goldfish-dir *load-path*))
   (check-true (member library-dir *load-path*))

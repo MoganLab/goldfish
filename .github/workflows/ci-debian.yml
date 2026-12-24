@@ -10,7 +10,6 @@ on:
       - 'cmark/**'
       - 'r7rs/**'
       - 'src/**'
-      - 'tests/**'
       - 'tui/**'
       - 'tools/**'
       - 'xmake/**'
@@ -27,7 +26,6 @@ on:
       - 'cmark/**'
       - 'r7rs/**'
       - 'src/**'
-      - 'tests/**'
       - 'tui/**'
       - 'tools/**'
       - 'xmake/**'
@@ -134,6 +132,12 @@ jobs:
           ldd bin/gf | grep 'libssl\.so\.3 =>'
           ldd bin/gf | grep 'libcrypto\.so\.3 =>'
           ! ldd bin/gf | grep 'not found'
+
+      # 安装前生成函数索引（ci-debian 原本缺失，与 package.yml 对齐）。
+      # 索引文件随 goldfish/tests 等一起进入安装树，供安装后 gf doc 离线查询。
+      - name: build function library index
+        run: bin/gf doc --build-json
+
       - name: run r7rs tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
         run: bin/gf test r7rs/tests/
