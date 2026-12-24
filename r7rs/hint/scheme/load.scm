@@ -13,8 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint scheme load) - (scheme load) 的类型接口
-
 (define-library (hint scheme load)
   (import (scheme base))
   (export hint-scheme/load)

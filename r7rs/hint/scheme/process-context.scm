@@ -13,8 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint scheme process-context) - (scheme process-context) 的类型接口
-
 (define-library (hint scheme process-context)
   (import (scheme base))
   (export hint-scheme/process-context)

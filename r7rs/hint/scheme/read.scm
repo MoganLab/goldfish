@@ -13,8 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint scheme read) - (scheme read) 的类型接口
-
 (define-library (hint scheme read)
   (import (scheme base))
   (export hint-scheme/read)

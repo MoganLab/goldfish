@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; (scheme lazy) - R7RS-small 4.2.5 delayed evaluation
 ;;
 ;; 实现基于 SRFI 45 (André van Tonder, 2004) 的参考实现思路：

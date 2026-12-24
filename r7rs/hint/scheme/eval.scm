@@ -13,8 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint scheme eval) - (scheme eval) 的类型接口
-
 (define-library (hint scheme eval)
   (import (scheme base))
   (export hint-scheme/eval)

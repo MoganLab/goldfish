@@ -13,7 +13,6 @@
 ;; License for the specific language governing permissions and limitations
 ;; under the License.
 ;;
-
 ;; ; (scheme complex) library for R7RS
 ;; ; Complex number operations
 
@@ -21,6 +20,3 @@
   (export make-rectangular make-polar real-part imag-part magnitude angle)
   (import (scheme base))
 ) ;define-library
-
-;; Note: These functions are implemented in the underlying S7 scheme engine
-;; and are made available through the library export mechanism.

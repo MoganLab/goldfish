@@ -102,7 +102,7 @@
       "demo/",
       "goldfish/",
       "library/",
-      "r7rs/"
+      "r7rs/scheme/boot.scm"
     ],
     "define-record-type": [
       {

@@ -13,8 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint scheme write) - (scheme write) 的类型接口
-
 (define-library (hint scheme write)
   (import (scheme base))
   (export hint-scheme/write)

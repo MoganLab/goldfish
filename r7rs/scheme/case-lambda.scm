@@ -13,7 +13,6 @@
 ;; License for the specific language governing permissions and limitations
 ;; under the License.
 ;;
-
 ;; Copyright (C) Lars T Hansen (1999). All Rights Reserved.
 ;;
 ;; Permission is hereby granted, free of charge, to any person obtaining

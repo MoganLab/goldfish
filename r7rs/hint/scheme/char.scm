@@ -13,8 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 
-;; (hint scheme char) - (scheme char) 的类型接口
-
 (define-library (hint scheme char)
   (import (scheme base))
   (export hint-scheme/char)
