@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; (hint liii base) - (liii base) 的类型接口
 ;;
 ;; 本库只提供类型签名数据，不导出 (liii base) 的任何过程，
