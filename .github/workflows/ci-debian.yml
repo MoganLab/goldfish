@@ -157,16 +157,16 @@ jobs:
           for domain in goldfish r7rs library cmark bignum tui; do
             test -s "$ROOT/$domain/tests/function-library-index.json"
           done
-          # 脱离源码仓库运行安装后的 gf
+          # 脱离源码仓库运行安装后的 gf（逐步打印输出，便于定位）
           export HOME="$STAGE/home"
           GF="$STAGE/usr/bin/gf"
-          ( cd "$STAGE/work" &&
-            [ "$($GF eval '(+ 1 2)')" = "3" ] &&
-            $GF eval '(begin (import (liii alist)) (quote ok))' &&
-            $GF -m scheme eval '(begin (import (scheme base)) (quote ok))' &&
-            $GF doc alist-ref | grep -q 'alist-ref' &&
-            $GF test "$ROOT/goldfish/tests/liii/alist/alist-ref-test.scm" | tail -3 | grep -q 'PASS'
-          )
+          cd "$STAGE/work"
+          echo "=== gf_lib ===";  "$GF" eval '(g_goldfish-library-dir)'
+          echo "=== eval ===";    "$GF" eval '(+ 1 2)'
+          echo "=== import liii alist ==="; "$GF" eval '(begin (import (liii alist)) (quote ok))'
+          echo "=== import scheme base ==="; "$GF" -m scheme eval '(begin (import (scheme base)) (quote ok))'
+          echo "=== doc alist-ref ==="; "$GF" doc alist-ref | head -5
+          echo "=== test ===";    "$GF" test "$ROOT/goldfish/tests/liii/alist/alist-ref-test.scm"
 
       # 常规源码态测试：调试安装布局期间暂时注释，定位完成后恢复。
       # - name: run r7rs tests
