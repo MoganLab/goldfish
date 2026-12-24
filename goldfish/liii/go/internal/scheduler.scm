@@ -24,8 +24,8 @@
   (export make-context make-timeout-context context? context-done?
     context-cancel! context-channel spawn-fiber fiber-yield!
     fiber-scheduler-run! make-fiber-chan fiber-chan? fiber-send! fiber-recv!
-    %fiber-chan-send! %fiber-chan-recv!
-    %set-scheduler-idle-return! %run-worker-task %drain-suspended!
+    %fiber-chan-send! %fiber-chan-recv! %set-scheduler-idle-return!
+    %run-worker-task %drain-suspended!
   ) ;export
   (begin
     (define-record-type <go-context>
