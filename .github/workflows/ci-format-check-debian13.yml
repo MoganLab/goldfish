@@ -58,7 +58,8 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y git 7zip unzip curl build-essential pkg-config ninja-build clang-format-19
+          apt-get install -y git 7zip unzip curl build-essential pkg-config ninja-build clang-format-19 \
+            libcurl4-openssl-dev libssl-dev ca-certificates
 
       - uses: actions/checkout@v4
         with:

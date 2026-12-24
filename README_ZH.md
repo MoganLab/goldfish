@@ -122,6 +122,16 @@ scoop install goldfish
 scoop uninstall goldfish
 ```
 
+### Debian 13 源码构建与打包
+在 Debian 13（trixie）上默认动态链接系统 `libcurl` 和 OpenSSL（`libcurl.so.4`、`libssl.so.3`、`libcrypto.so.3`），并对 Release 构建启用 `-Os`、Sections GC 和 LTO 以减小体积：
+```bash
+sudo apt install build-essential pkg-config xmake libcurl4-openssl-dev libssl-dev ca-certificates
+xmake f -m release -y
+xmake build goldfish
+ldd bin/gf  # 应看到系统 libcurl.so.4 / libssl.so.3 / libcrypto.so.3
+```
+如需回退到旧的全静态 curl/OpenSSL 构建（用于体积对比），可执行 `xmake f --system-curl=n`。打包 `.deb` 前请先安装 `devscripts debhelper` 并执行 `./bin/gf doc --build-json`，再运行 `xmake pack -f deb goldfish`，包模板位于 `packaging/deb/debian`。
+
 ## 命令行技巧
 如果您手动从源码编译，可以在 `bin/gf` 找到可执行文件。
 

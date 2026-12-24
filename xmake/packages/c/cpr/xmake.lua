@@ -15,6 +15,7 @@ package("cpr")
     set_sourcedir(path.join(os.scriptdir(), "../../../../3rdparty/cpr"))
 
     add_configs("ssl", {description = "Enable SSL.", default = false, type = "boolean"})
+    add_configs("system-curl", {description = "Link against system pkg-config libcurl (Debian 13).", default = false, type = "boolean"})
 
     add_deps("cmake")
     if is_plat("mingw", "linux") then
@@ -23,9 +24,17 @@ package("cpr")
     add_links("cpr")
 
     on_load(function (package)
-        -- TLS 能力由 libcurl 自身（openssl/openssl3）提供，cpr 只是透传 CPR_ENABLE_SSL；
-        -- 不带额外 configs，保证 libcurl 解析为同一实例
-        package:add("deps", "libcurl")
+        if package:config("system-curl") then
+            -- 使用系统 pkg-config 的 libcurl（动态 libcurl.so），避免拉取并编译静态 curl/openssl
+            package:add("deps", "pkgconfig::libcurl")
+            if package:config("ssl") then
+                package:add("deps", "pkgconfig::openssl")
+            end
+        else
+            -- TLS 能力由 libcurl 自身（openssl/openssl3）提供，cpr 只是透传 CPR_ENABLE_SSL；
+            -- 不带额外 configs，保证 libcurl 解析为同一实例
+            package:add("deps", "libcurl")
+        end
     end)
 
     on_install("!wasm and !bsd", function (package)
@@ -50,6 +59,35 @@ package("cpr")
         table.insert(configs, "-DCMAKE_BUILD_TYPE=" .. (package:debug() and "Debug" or "Release"))
         table.insert(configs, "-DBUILD_SHARED_LIBS=" .. (package:config("shared") and "ON" or "OFF"))
         table.insert(configs, "-DCPR_ENABLE_SSL=" .. (package:config("ssl") and "ON" or "OFF"))
+        if package:config("system-curl") then
+            -- 显式引导 CMake 到动态 libcurl.so（libcurl4-openssl-dev 同时提供 libcurl.a，
+            -- 默认 FindCURL 可能优先选中静态库导致没有真正动态链接）。
+            local libcurl_so = nil
+            local libcurl_dep = package:dep("pkgconfig::libcurl")
+            local libfiles = libcurl_dep and libcurl_dep:get("libfiles")
+            if libfiles then
+                for _, lf in ipairs(libfiles) do
+                    if lf:match("libcurl\\.so$") then
+                        libcurl_so = lf
+                        break
+                    end
+                end
+            end
+            if not libcurl_so then
+                for _, cand in ipairs({"/usr/lib/x86_64-linux-gnu/libcurl.so",
+                                       "/usr/lib/aarch64-linux-gnu/libcurl.so",
+                                       "/usr/lib/libcurl.so"}) do
+                    if os.isfile(cand) then
+                        libcurl_so = cand
+                        break
+                    end
+                end
+            end
+            assert(libcurl_so, "system libcurl.so not found")
+            table.insert(configs, "-DCURL_USE_STATIC_LIBS=OFF")
+            table.insert(configs, "-DCURL_LIBRARY_RELEASE=" .. libcurl_so)
+            table.insert(configs, "-DCURL_LIBRARY=" .. libcurl_so)
+        end
         if package:config("ssl") and package:is_plat("windows", "mingw") then
             -- CPR 在 Windows 上会优先选择 WinSSL，显式复用 libcurl 的 OpenSSL。
             table.insert(configs, "-DOPENSSL_ROOT_DIR=" .. package:dep("libcurl"):dep("openssl3"):installdir())
@@ -58,7 +96,11 @@ package("cpr")
 
         local opt = {}
         opt.builddir = path.join(package:builddir(), "build")
-        opt.packagedeps = {"libcurl"}
+        if package:config("system-curl") then
+            opt.packagedeps = package:config("ssl") and {"pkgconfig::libcurl", "pkgconfig::openssl"} or {"pkgconfig::libcurl"}
+        else
+            opt.packagedeps = {"libcurl"}
+        end
         if package:is_plat("windows") and package:has_tool("cxx", "cl", "clang_cl") then
             opt.cxflags = {"/EHsc"}
         end

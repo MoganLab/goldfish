@@ -37,14 +37,13 @@ jobs:
           pkg-config \
           devscripts \
           debhelper \
-          ninja-build
+          ninja-build \
+          libcurl4-openssl-dev \
+          libssl-dev
         # 镜像预装的 /usr/bin/cmake 是 trixie 主仓库的动态链接版，依赖
         # librhash1/libuv1t64/libjsoncpp26 等运行时库，但这些库未随镜像提供，
         # 导致 cmake 启动即 "error while loading shared libraries: librhash.so.1"。
-        # trixie-backports 的 cmake 4.4.5 是静态链接版，其依赖声明不含上述库，
-        # apt 不会补齐它们；且与镜像预装 cmake 路径冲突时也未正确覆盖。
-        # 改用 trixie 主仓库 cmake（3.31.6），其依赖声明完整，apt 会一并装上
-        # librhash1/libuv1t64/libjsoncpp26，并覆盖镜像里残留的野生 /usr/bin/cmake。
+        # 改用 trixie 主仓库 cmake（3.31.6），其依赖声明完整，apt 会一并装上。
         apt-get install -y cmake
         apt-get install -y -t trixie-backports xmake
 
@@ -93,27 +92,14 @@ jobs:
           ${{ env.XMAKE_GLOBALDIR }}/.xmake/packages
         key: ${{ runner.os }}-xrepo-${{ hashFiles('**/xmake.lua') }}
 
-    - name: Fetch xmake deb template
-      run: |
-        TEMPLATE_ROOT=.tmp/xpack-deb-template/debian
-        BASE_URL=https://raw.githubusercontent.com/xmake-io/xmake/v3.0.8/xmake/scripts/xpack/deb/debian
-
-        mkdir -p "$TEMPLATE_ROOT/source"
-        curl -fsSL "$BASE_URL/README.Debian" -o "$TEMPLATE_ROOT/README.Debian"
-        curl -fsSL "$BASE_URL/changelog" -o "$TEMPLATE_ROOT/changelog"
-        curl -fsSL "$BASE_URL/control" -o "$TEMPLATE_ROOT/control"
-        curl -fsSL "$BASE_URL/copyright" -o "$TEMPLATE_ROOT/copyright"
-        curl -fsSL "$BASE_URL/rules" -o "$TEMPLATE_ROOT/rules"
-        curl -fsSL "$BASE_URL/source/format" -o "$TEMPLATE_ROOT/source/format"
-        sed -i '2a export XMAKE_ROOT=y' "$TEMPLATE_ROOT/rules"
-        chmod +x "$TEMPLATE_ROOT/rules"
-
     - name: Config and Build
       run: |
-        sed -i 's|"deb", "rpm", "srpm"|"deb"|g' xmake.lua
-        sed -i '/set_formats("deb")/a\        set_specfile(".tmp/xpack-deb-template/debian")' xmake.lua
-        xmake config -vyD -o tmp/build
+        xmake config -vyD -o tmp/build -m release
         xmake build goldfish
+        ldd bin/gf
+        ldd bin/gf | grep 'libcurl\.so\.4 =>'
+        ldd bin/gf | grep 'libssl\.so\.3 =>'
+        ldd bin/gf | grep 'libcrypto\.so\.3 =>'
 
     - name: Build function doc index
       run: ./bin/gf doc --build-json
@@ -139,7 +125,8 @@ jobs:
                 ver=$(echo "$info" | grep "^Version" | cut -d' ' -f2- || echo "")
                 arch=$(echo "$info" | grep "^Architecture" | cut -d' ' -f2- || echo "")
 
-                echo "| Debian | \`$(basename "$deb")\` | $size | $ver | $arch |" >> $GITHUB_STEP_SUMMARY
+                bytes=$(stat -c %s "$deb")
+                echo "| Debian | \`$(basename "$deb")\` | $size ($bytes 字节) | $ver | $arch |" >> $GITHUB_STEP_SUMMARY
             fi
         done
 

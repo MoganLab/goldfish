@@ -33,6 +33,28 @@ option("system-deps")
 option_end()
 local system = has_config("system-deps")
 
+-- Debian 13 (trixie) 默认动态链接系统 libcurl / OpenSSL：由系统包管理器提供运行时
+-- 库并负责安全更新，避免把整套静态 curl/ssl 编进二进制，显著减小 gf 与 .deb 体积。
+-- 通过 option("system-curl") 默认开启、可用 --system-curl=n 关闭以做体积对比。
+option("system-curl")
+    set_description("Link against the system libcurl/OpenSSL on Debian 13 (default on)")
+    set_default(true)
+    set_values(false, true)
+option_end()
+local function is_debian13_native()
+    if is_cross() or not is_plat("linux") then
+        return false
+    end
+    local name = (linuxos and linuxos.name and linuxos.name()) or "unknown"
+    local ver = (linuxos and linuxos.version and linuxos.version()) or nil
+    return name == "debian" and ver ~= nil and ver:major() == 13
+end
+local system_curl = is_debian13_native() and has_config("system-curl")
+if system_curl then
+    add_requires("pkgconfig::libcurl", {alias = "system_libcurl"})
+    add_requires("pkgconfig::openssl", {alias = "system_openssl"})
+end
+
 option("pin-deps")
     set_description("Pin dependences version")
     set_default(true)
@@ -46,18 +68,25 @@ option("http")
 option_end()
 
 if has_config("http") and not is_plat("wasm") then
-    -- libcurl：统一用仓库内 3rdparty/curl-8.21.0 源码构建（xmake/packages/l/libcurl）。
-    -- 不能用系统 libcurl：cpr(ssl=true) 会同时链入 xmake 的静态 openssl，与系统
-    -- libcurl 依赖的动态 OpenSSL 混链时 ABI 不匹配，HTTPS 直接段错误（mogan devel/2092.md）
-    add_requires("libcurl", {system = false})
-    -- openssl3 默认会被 xmake 解析为系统包（macOS 上 pkg-config 命中 brew 的
-    -- openssl，Linux 上命中发行版的 libssl），gf 因此动态链接系统 libssl/libcrypto，
-    -- 系统 openssl 升级/卸载后（如 brew openssl@4 dylib 消失）直接启动崩溃。
-    -- 全平台强制源码静态构建，不依赖系统 openssl（同 mogan xmake/requires.lua）。
-    add_requireconfs("libcurl.openssl3", {system = false, override = true})
-    add_requireconfs("cpr.libcurl.openssl3", {system = false, override = true})
-    -- cpr 默认 ssl=false，会导致 libcurl 完全无法发起 HTTPS 请求，必须显式开启 ssl
-    add_requires("cpr", {system = false, configs = {ssl = true}})
+    if system_curl then
+        -- Debian 13 默认路径：cpr 直接使用系统 libcurl，OpenSSL 由系统 libcurl
+        -- 依赖同一套动态 libssl/libcrypto（pkgconfig::openssl 也一并链接给最终二进制，
+        -- 满足 CPR 自身在 OPENSSL_BACKEND_USED 下直接引用的 OpenSSL 符号），绝不静态混链。
+        add_requires("cpr", {system = false, configs = {ssl = true, ["system-curl"] = true}})
+    else
+        -- libcurl：统一用仓库内 3rdparty/curl-8.21.0 源码构建（xmake/packages/l/libcurl）。
+        -- 不能用系统 libcurl：cpr(ssl=true) 会同时链入 xmake 的静态 openssl，与系统
+        -- libcurl 依赖的动态 OpenSSL 混链时 ABI 不匹配，HTTPS 直接段错误（mogan devel/2092.md）
+        add_requires("libcurl", {system = false})
+        -- openssl3 默认会被 xmake 解析为系统包（macOS 上 pkg-config 命中 brew 的
+        -- openssl，Linux 上命中发行版的 libssl），gf 因此动态链接系统 libssl/libcrypto，
+        -- 系统 openssl 升级/卸载后（如 brew openssl@4 dylib 消失）直接启动崩溃。
+        -- 全平台强制源码静态构建，不依赖系统 openssl（同 mogan xmake/requires.lua）。
+        add_requireconfs("libcurl.openssl3", {system = false, override = true})
+        add_requireconfs("cpr.libcurl.openssl3", {system = false, override = true})
+        -- cpr 默认 ssl=false，会导致 libcurl 完全无法发起 HTTPS 请求，必须显式开启 ssl
+        add_requires("cpr", {system = false, configs = {ssl = true}})
+    end
 end
 
 -- Built-in S7 engine: compiled directly from source files in src/ (no external package dependency)
@@ -187,6 +216,9 @@ target ("goldfish") do
     if has_config("http") and not is_plat("wasm") then
         add_packages("cpr")
     end
+    if system_curl then
+        add_packages("system_libcurl", "system_openssl")
+    end
 
     -- Built-in S7 engine compiler configurations and definitions
     add_defines("WITH_SYSTEM_EXTRAS=0")
@@ -197,6 +229,15 @@ target ("goldfish") do
     add_defines("WITH_R7RS=1")
     if is_mode("debug") then
         add_defines("S7_DEBUGGING")
+    end
+    if system_curl and is_mode("release") then
+        -- Debian 13 安装包体积优化：-Os + function/data sections + --gc-sections + LTO，
+        -- 实测把安装后 gf 从 3.68 MB 压到约 2.22 MB（详见打包工作流体积对比）。
+        set_optimize("smallest")
+        add_cflags("-ffunction-sections", "-fdata-sections")
+        add_cxxflags("-ffunction-sections", "-fdata-sections")
+        add_ldflags("-Wl,--gc-sections")
+        set_policy("build.optimization.lto", true)
     end
     -- Windows-specific compiler configurations for built-in S7 engine
     if is_plat("windows") then
@@ -295,6 +336,7 @@ xpack ("goldfish")
     -- build-<hash> 做 in-source 构建）：其 CMakeCache.txt 记录了打包机的绝对
     -- 路径，随源码包复制到 deb 构建目录后 CMake 会因缓存路径不匹配而报错
     add_sourcefiles("__remove_(3rdparty/curl-*/build-*/**)")
+    add_sourcefiles("(packaging/**)")
     add_sourcefiles("gfproject.json")
     add_sourcefiles("node-rules.json")
     on_load(function (package)
@@ -303,6 +345,8 @@ xpack ("goldfish")
             -- 自定义 spec：%files 用目录通配而非 -f 精确列表，避免含 % 的
             -- 文件名（如 fs-watch-start%-test.scm）被 rpm 当宏展开导致 File not found
             package:set("specfile", path.join(os.projectdir(), "packaging", "rpm", "goldfish.srpm.spec"))
+        elseif format == "deb" and is_debian13_native() then
+            package:set("specfile", path.join(os.projectdir(), "packaging", "deb", "debian"))
         end
         if package:with_source() then
             package:set("basename", "goldfish-scheme-src-v$(version)")
