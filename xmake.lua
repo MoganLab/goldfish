@@ -133,6 +133,7 @@ target ("goldfish") do
         add_defines("GOLDFISH_ENABLE_HTTP")
     end
     add_files ("src/liii_os.cpp")
+    add_files ("src/liii_file_lock.cpp")
     add_files ("src/liii_date_time.cpp")
     add_files ("src/liii_path.cpp")
     add_files ("src/liii_path_stat.cpp")
