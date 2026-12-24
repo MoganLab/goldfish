@@ -58,7 +58,8 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y git 7zip unzip curl build-essential pkg-config ninja-build python3
+          apt-get install -y git 7zip unzip curl build-essential pkg-config ninja-build python3 \
+            libcurl4-openssl-dev libssl-dev ca-certificates
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -136,6 +137,13 @@ jobs:
         run: xmake config -vD --policies=build.ccache -o tmp/build -m releasedbg --yes
       - name: build
         run: xmake build --yes -vD goldfish
+      - name: verify dynamic linking with system libcurl/OpenSSL
+        run: |
+          ldd bin/gf
+          ldd bin/gf | grep 'libcurl\.so\.4 =>'
+          ldd bin/gf | grep 'libssl\.so\.3 =>'
+          ldd bin/gf | grep 'libcrypto\.so\.3 =>'
+          ! ldd bin/gf | grep 'not found'
       - name: run r7rs tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
         run: bin/gf test r7rs/tests/
