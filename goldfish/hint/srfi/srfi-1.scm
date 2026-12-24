@@ -12,7 +12,6 @@
 ;; WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
-
 ;; (hint srfi srfi-1) - (srfi srfi-1) 的类型接口
 ;;
 ;; 本库只提供类型签名数据，不导出 (srfi srfi-1) 的任何过程，
