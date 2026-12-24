@@ -133,7 +133,6 @@ scoop uninstall goldfish
 |------------|-------------|
 | `help` | 显示帮助信息 |
 | `version` | 显示版本信息 |
-| `code` | 启动 Claude Code（预先同步并拉取） |
 | `doc` | 浏览金鱼标准库文档 |
 | `eval CODE`, `-e CODE` | 求值 Scheme 代码 |
 | `fmt PATH` | 格式化 Scheme 代码 |
@@ -154,7 +153,6 @@ Goldfish Scheme 18.11.85 by LiiiLabs
 
 Commands:
   help             Display help information for gf commands
-  code             Launch Claude Code with pre-sync and pull
   doc              Browse Goldfish Scheme library documentation
   eval             Evaluate Scheme code
   fix              Fix Scheme parentheses by indentation
