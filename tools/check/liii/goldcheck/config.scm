@@ -40,6 +40,7 @@
                 (string=? name "layer-order")
                 (string=? name "no-crlf")
                 (string=? name "no-glue")
+                (string=? name "no-comment")
                 (string=? name "type-hint")
                 (string=? name "unit-test")
                 (string=? name "unbound-identifier")

@@ -46,17 +46,23 @@
   ) ;let
 ) ;define
 
+;; 既有用例聚焦各自规则，统一关闭 no-comment 以避免无关干扰
+
+(define %no-comment-off
+  (string->json "{\"rules\": {\"no-comment\": {\"enabled\": false}}}")
+) ;define
+
 ;; 1. 干净文件检查通过返回 '()
 (let* ((tmp (path->string (path-join (path-temp-dir) "gf-test-clean.scm"))))
   (write-test-bytes tmp "(define a 1)\n(define b 2)\n")
-  (check (check-file tmp #f) => '())
+  (check (check-file tmp %no-comment-off) => '())
   (path-unlink tmp #t)
 ) ;let*
 
 ;; 2. 超限文件返回违规项
 (let* ((tmp (path->string (path-join (path-temp-dir) "gf-test-lines-viol.scm"))))
   (write-test-bytes tmp (repeat-lines 405))
-  (let ((viols (check-file tmp #f)))
+  (let ((viols (check-file tmp %no-comment-off)))
     (check (length viols) => 1)
     (check (caar viols) => 'max-file-lines)
   ) ;let
@@ -79,7 +85,7 @@
   (write-test-bytes tmp
     "(define-library (t)\n  (import (scheme base))\n  (export <foo> make-foo)\n) ;define-library\n"
   ) ;write-test-bytes
-  (let ((viols (check-file tmp #f)))
+  (let ((viols (check-file tmp %no-comment-off)))
     (check (length viols) => 1)
     (check (caar viols) => 'define-record-type)
     (check (caddr (car viols)) => 3)
@@ -92,7 +98,7 @@
   (write-test-bytes tmp
     "(define-library (demo clean)\n  (export md5)\n  (import (scheme base))\n  (begin\n    (define md5 g_md5)\n    (define (md5-again str) (g_md5 str)))\n) ;define-library\n"
   ) ;write-test-bytes
-  (check (check-file tmp #f) => '())
+  (check (check-file tmp %no-comment-off) => '())
   (path-unlink tmp #t)
 ) ;let*
 
@@ -101,7 +107,7 @@
   (write-test-bytes tmp "(g_md5 \"abc\")\n")
   (check
     (map (lambda (v) (list (car v) (caddr v) (cadddr v) (list-ref v 4)))
-      (check-file tmp #f)
+      (check-file tmp %no-comment-off)
     ) ;map
     =>
     '((no-glue 1 g_md5 outside-library))
@@ -114,7 +120,7 @@
   (write-test-bytes tmp
     "(define-library (demo missing)\n  (export other)\n  (import (scheme base))\n  (begin\n    (define (other str) (g_md5 str)))\n) ;define-library\n"
   ) ;write-test-bytes
-  (check (check-file tmp #f) => '())
+  (check (check-file tmp %no-comment-off) => '())
   (path-unlink tmp #t)
 ) ;let*
 
@@ -123,7 +129,7 @@
   (write-test-bytes tmp
     "(define-library (demo private)\n  (export)\n  (import (scheme base))\n  (begin\n    (define md5 g_md5))\n) ;define-library\n"
   ) ;write-test-bytes
-  (check (check-file tmp #f) => '())
+  (check (check-file tmp %no-comment-off) => '())
   (path-unlink tmp #t)
 ) ;let*
 
@@ -134,7 +140,7 @@
   (write-test-bytes tmp
     "(define-library (demo exposed)\n  (export md5 g_md5)\n  (import (scheme base))\n  (begin\n    (define md5 g_md5))\n) ;define-library\n"
   ) ;write-test-bytes
-  (check (map (lambda (v) (list-ref v 4)) (check-file tmp #f))
+  (check (map (lambda (v) (list-ref v 4)) (check-file tmp %no-comment-off))
     =>
     '(exported-glue)
   ) ;check
@@ -146,7 +152,7 @@
   (write-test-bytes tmp
     ";; (g_md5 \"abc\")\n(define doc \"g_md5\")\n(define example 'g_md5)\n(define examples '(g_md5 g_sha1))\n"
   ) ;write-test-bytes
-  (check (check-file tmp #f) => '())
+  (check (check-file tmp %no-comment-off) => '())
   (path-unlink tmp #t)
 ) ;let*
 
@@ -155,7 +161,7 @@
   (write-test-bytes tmp
     "(define-record-type foo (make-foo) foo?)\n(define-record-type :bar (make-bar) bar?)\n"
   ) ;write-test-bytes
-  (let ((viols (check-file tmp #f)))
+  (let ((viols (check-file tmp %no-comment-off)))
     (check (length viols) => 2)
     ;; check-file 对 append 型规则统一 reverse，与旧实现输出顺序一致
     (check (map caddr viols) => '(2 1))
@@ -174,7 +180,23 @@
   (write-test-bytes tmp "(define-record-type foo (make-foo) foo?)\n")
   (check (check-file tmp cfg) => '())
   (write-test-bytes tmp "(define-record-type <foo> (make-foo) foo?)\n")
-  (check (check-file tmp #f) => '())
+  (check (check-file tmp %no-comment-off) => '())
+  (path-unlink tmp #t)
+) ;let*
+
+;; 13. no-comment：源代码头部连续注释豁免，注释间空行违规
+(let* ((tmp (path->string (path-join (path-temp-dir) "gf-test-no-comment.scm"))))
+  (write-test-bytes tmp ";; head one\n\n;; head two\n(define x 1) ; bad\n")
+  (let ((viols (check-file tmp
+                 (string->json "{\"rules\": {\"no-comment\": {\"enabled\": true}}}")
+               ) ;check-file
+        ) ;viols
+       ) ;
+    (check (length viols) => 2)
+    (check (map car viols) => '(no-comment no-comment))
+    (check (member 2 (map caddr viols)) => '(2))
+    (check (member 4 (map caddr viols)) => '(4 2))
+  ) ;let
   (path-unlink tmp #t)
 ) ;let*
 

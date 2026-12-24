@@ -38,9 +38,11 @@
     (liii goldcheck rules)
     (liii goldcheck record-export)
     (liii goldcheck no-glue)
+    (liii goldcheck no-comment)
     (liii goldcheck layer)
     (liii goldcheck type-hint)
     (liii goldcheck collect)
+    (liii goldcheck file-rules)
     (liii goldcheck only)
     (liii goldcheck cache)
     (liii goldcheck report)
@@ -51,8 +53,8 @@
     (liii goldcheck unused-import)
     (liii goldcheck unused-binding)
   ) ;import
-  (export main check-file-lines check-tree-depth check-no-glue check-file
-    check-files make-check-arg-parser format-violation display-help
+  (export main check-file-lines check-tree-depth check-no-glue check-no-comment
+    check-file check-files make-check-arg-parser format-violation display-help
     violation-report-lines violation-display-hint scan-hint-libs check-type-hint
     check-type-hint-all check-type-hint-file check-unit-test
   ) ;export
@@ -130,16 +132,6 @@
         acc
       ) ;if
     ) ;define
-    (define (check-file-rule-layer file-path cfg acc)
-      (if
-        (and (check-rule-enabled? cfg "layer-order")
-          (not (file-excluded? file-path (check-rule-excludes cfg "layer-order")))
-        ) ;and
-        (append acc (check-layer-order file-path cfg))
-        acc
-      ) ;if
-    ) ;define
-
     (define (check-file-rule-no-crlf file-path cfg acc)
       (if
         (and (check-rule-enabled? cfg "no-crlf")
@@ -154,51 +146,24 @@
         acc
       ) ;if
     ) ;define
-    (define (check-file-rule-no-glue file-path cfg acc)
-      (if
-        (and (check-rule-enabled? cfg "no-glue")
-          (not (file-excluded? file-path (check-rule-excludes cfg "no-glue")))
-        ) ;and
-        (append acc (check-no-glue file-path))
-        acc
-      ) ;if
-    ) ;define
-    (define (check-file-rule-unit-test file-path cfg acc)
-      (if
-        (and (check-rule-enabled? cfg "unit-test")
-          (not (file-excluded? file-path (check-rule-excludes cfg "unit-test")))
-          (unit-test-file? file-path)
-        ) ;and
-        (append acc (check-unit-test file-path))
-        acc
-      ) ;if
-    ) ;define
-    (define (check-file-rule-type-hint file-path cfg acc)
-      (if
-        (and (check-rule-enabled? cfg "type-hint")
-          (not (file-excluded? file-path (check-rule-excludes cfg "type-hint")))
-        ) ;and
-        (append acc (check-type-hint-file file-path))
-        acc
-      ) ;if
-    ) ;define
     (define (check-file file-path cfg)
       "检查单个文件是否违反启用的度量规则。"
       (let* ((acc1 (check-file-rule-lines file-path cfg '()))
              (acc2 (check-file-rule-depth file-path cfg acc1))
              (acc3 (check-file-rule-record-export file-path cfg acc2))
-             (acc4 (check-file-rule-layer file-path cfg acc3))
+             (acc4 (%check-file-rule-layer file-path cfg acc3))
              (acc5 (check-file-rule-no-crlf file-path cfg acc4))
-             (acc6 (check-file-rule-no-glue file-path cfg acc5))
-             (acc7 (check-file-rule-unit-test file-path cfg acc6))
-             (acc8 (check-file-rule-type-hint file-path cfg acc7))
-             (acc9 (%check-file-rule-unbound-identifier file-path cfg acc8))
-             (acc10 (%check-file-rule-arity file-path cfg acc9))
-             (acc11 (%check-file-rule-record-alist-misuse file-path cfg acc10))
-             (acc12 (%check-file-rule-unused-import file-path cfg acc11))
-             (acc13 (%check-file-rule-unused-binding file-path cfg acc12))
+             (acc6 (%check-file-rule-no-glue file-path cfg acc5))
+             (acc7 (%check-file-rule-no-comment file-path cfg acc6))
+             (acc8 (%check-file-rule-unit-test file-path cfg acc7))
+             (acc9 (%check-file-rule-type-hint file-path cfg acc8))
+             (acc10 (%check-file-rule-unbound-identifier file-path cfg acc9))
+             (acc11 (%check-file-rule-arity file-path cfg acc10))
+             (acc12 (%check-file-rule-record-alist-misuse file-path cfg acc11))
+             (acc13 (%check-file-rule-unused-import file-path cfg acc12))
+             (acc14 (%check-file-rule-unused-binding file-path cfg acc13))
             ) ;
-        (reverse acc13)
+        (reverse acc14)
       ) ;let*
     ) ;define
 
@@ -279,8 +244,9 @@
 
     (define %all-rule-names
       '("max-file-lines" "max-tree-depth" "define-record-type" "layer-order"
-        "no-crlf" "no-glue" "type-hint" "unit-test" "unbound-identifier" "arity"
-        "record-alist-misuse" "unused-import" "unused-binding")
+        "no-crlf" "no-glue" "no-comment" "type-hint" "unit-test"
+        "unbound-identifier" "arity" "record-alist-misuse" "unused-import"
+        "unused-binding")
     ) ;define
 
     (define (enabled-rule-names cfg)
