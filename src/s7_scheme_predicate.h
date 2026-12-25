@@ -46,7 +46,7 @@ s7_pointer g_is_constant(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_c_object(s7_scheme *sc, s7_pointer args);
 s7_pointer g_help(s7_scheme *sc, s7_pointer args);
 s7_pointer g_arity(s7_scheme *sc, s7_pointer args);
-s7_pointer g_is_c_pointer(s7_scheme *sc, s7_pointer args);
+/* g_is_c_pointer migrated to s7_c_pointer.h */
 s7_pointer g_is_openlet(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_funclet(s7_scheme *sc, s7_pointer args);
 /* g_tree_is_cyclic migrated to s7_liii_tree.h */
@@ -60,12 +60,10 @@ s7_pointer g_is_binary_port(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_textual_port(s7_scheme *sc, s7_pointer args);
 s7_pointer g_mark_port_binary(s7_scheme *sc, s7_pointer args);
 s7_pointer g_iterator_sequence(s7_scheme *sc, s7_pointer args);
-s7_pointer g_c_pointer_info(s7_scheme *sc, s7_pointer args);
-s7_pointer g_c_pointer_type(s7_scheme *sc, s7_pointer args);
+/* g_c_pointer_info, g_c_pointer_type migrated to s7_c_pointer.h */
 s7_pointer g_c_object_type(s7_scheme *sc, s7_pointer args);
 s7_pointer g_c_object_let(s7_scheme *sc, s7_pointer args);
-s7_pointer g_c_pointer_weak1(s7_scheme *sc, s7_pointer args);
-s7_pointer g_c_pointer_weak2(s7_scheme *sc, s7_pointer args);
+/* g_c_pointer_weak1, g_c_pointer_weak2 migrated to s7_c_pointer.h */
 /* g_tree_leaves migrated to s7_liii_tree.h */
 s7_pointer g_cyclic_sequences(s7_scheme *sc, s7_pointer args);
 s7_pointer g_object_to_let(s7_scheme *sc, s7_pointer args);

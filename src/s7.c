@@ -409,6 +409,7 @@
 #include "s7_scheme_read.h"
 #include "s7_scheme_symbol.h"
 #include "s7_scheme_predicate.h"
+#include "s7_c_pointer.h"
 #include "s7_liii_bitwise.h"
 #include "s7_liii_string.h"
 #include "s7_liii_hash_table.h"
@@ -10634,18 +10635,14 @@ s7_pointer s7_keyword_to_symbol(s7_scheme *sc, s7_pointer key) {return(keyword_s
 
 
 /* -------------------------------- c-pointer? -------------------------------- */
-bool s7_is_c_pointer(s7_pointer arg) {return(is_c_pointer(arg));}
-
-bool s7_is_c_pointer_of_type(s7_pointer arg, s7_pointer type) {return((is_c_pointer(arg)) && (c_pointer_type(arg) == type));}
-
-/* g_is_c_pointer is now defined in s7_scheme_predicate.c */
+/* s7_is_c_pointer, s7_is_c_pointer_of_type migrated to s7_c_pointer.c */
   #define H_is_c_pointer "(c-pointer? obj type) returns #t if obj is a C pointer being held in s7.  \
 If type is given, the c_pointer's type is also checked."
   #define Q_is_c_pointer s7_make_signature(sc, 3, sc->is_boolean_symbol, sc->T, sc->T)
 
 
 /* -------------------------------- c-pointer -------------------------------- */
-void *s7_c_pointer(s7_pointer p) {return(c_pointer(p));}
+/* s7_c_pointer migrated to s7_c_pointer.c */
 
 void *s7_c_pointer_with_type(s7_scheme *sc, s7_pointer cptr, s7_pointer expected_type, const char *caller, s7_int argnum)
 {
@@ -10735,54 +10732,29 @@ static s7_pointer g_c_pointer(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- c-pointer-info -------------------------------- */
-static s7_pointer c_pointer_info_p_p(s7_scheme *sc, s7_pointer cptr)
-{
-  if (!is_c_pointer(cptr))
-    return(method_or_bust_p(sc, cptr, sc->c_pointer_info_symbol, sc->type_names[T_C_POINTER]));
-  return(c_pointer_info(cptr));
-}
-
-/* g_c_pointer_info is now defined in s7_scheme_predicate.c */
+/* c_pointer_info_p_p migrated to s7_c_pointer.c */
   #define H_c_pointer_info "(c-pointer-info obj) returns the c-pointer info field"
   #define Q_c_pointer_info s7_make_signature(sc, 2, sc->T, sc->is_c_pointer_symbol)
 
 
 /* -------------------------------- c-pointer-type -------------------------------- */
-static s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, uint8_t typ)
+s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, uint8_t typ)
 { /* weird -- overhead goes berserk in callgrind if using the simpler method_or_bust_p! */
   if (!has_active_methods(sc, obj))
     wrong_type_error_nr(sc, method, 1, obj, sc->type_names[typ]);
   return(find_and_apply_method(sc, obj, method, set_plist_1(sc, obj)));
 }
 
-s7_pointer s7_c_pointer_type(s7_pointer cptr) {return((is_c_pointer(cptr)) ? c_pointer_type(cptr) : NULL);}
-
-static s7_pointer c_pointer_type_p_p(s7_scheme *sc, s7_pointer cptr)
-{
-  return((is_c_pointer(cptr)) ? c_pointer_type(cptr) : method_or_bust_lp(sc, cptr, sc->c_pointer_type_symbol, T_C_POINTER));
-}
-
-/* g_c_pointer_type is now defined in s7_scheme_predicate.c */
+/* s7_c_pointer_type, c_pointer_type_p_p migrated to s7_c_pointer.c */
   #define H_c_pointer_type "(c-pointer-type obj) returns the c-pointer type field"
   #define Q_c_pointer_type s7_make_signature(sc, 2, sc->T, sc->is_c_pointer_symbol)
 
 
 /* -------------------------------- c-pointer-weak1/2 -------------------------------- */
-static s7_pointer c_pointer_weak1_p_p(s7_scheme *sc, s7_pointer cptr)
-{
-  return((is_c_pointer(cptr)) ? c_pointer_weak1(cptr) : method_or_bust_lp(sc, cptr, sc->c_pointer_weak1_symbol, T_C_POINTER));
-}
-
-/* g_c_pointer_weak1 is now defined in s7_scheme_predicate.c */
+/* c_pointer_weak1_p_p, c_pointer_weak2_p_p migrated to s7_c_pointer.c */
 #define H_c_pointer_weak1 "(c-pointer-weak1 obj) returns the c-pointer weak1 field"
 #define Q_c_pointer_weak1 s7_make_signature(sc, 2, sc->T, sc->is_c_pointer_symbol)
 
-static s7_pointer c_pointer_weak2_p_p(s7_scheme *sc, s7_pointer cptr)
-{
-  return((is_c_pointer(cptr)) ? c_pointer_weak2(cptr) : method_or_bust_lp(sc, cptr, sc->c_pointer_weak2_symbol, T_C_POINTER));
-}
-
-/* g_c_pointer_weak2 is now defined in s7_scheme_predicate.c */
 #define H_c_pointer_weak2 "(c-pointer-weak2 obj) returns the c-pointer weak2 field"
 #define Q_c_pointer_weak2 s7_make_signature(sc, 2, sc->T, sc->is_c_pointer_symbol)
 
@@ -17324,18 +17296,16 @@ bool s7i_is_continuation(s7_pointer p) {return(is_continuation(p));}
 const uint8_t *s7i_uppers_ptr(void) {return(uppers);}
 
 /* bridge functions for s7_scheme_predicate.c migration */
-s7_pointer s7i_c_pointer_type(s7_pointer p) {return(c_pointer_type(p));}
 bool s7i_has_methods(s7_pointer p) {return(has_methods(p));}
 bool s7i_is_funclet(s7_pointer p) {return(is_funclet(p));}
 bool s7i_is_maclet(s7_pointer p) {return(is_maclet(p));}
 s7_pointer s7i_rootlet(s7_scheme *sc) {return(sc->rootlet);}
-s7_pointer s7i_is_c_pointer_symbol(s7_scheme *sc) {return(sc->is_c_pointer_symbol);}
+/* s7i_c_pointer_type, s7i_is_c_pointer_symbol migrated to s7_c_pointer.c */
 s7_pointer s7i_is_openlet_symbol(s7_scheme *sc) {return(sc->is_openlet_symbol);}
 s7_pointer s7i_is_funclet_symbol(s7_scheme *sc) {return(sc->is_funclet_symbol);}
 
 /* bridge functions for g_c_pointer_info and g_c_pointer_type migration */
-s7_pointer s7i_c_pointer_info_p_p(s7_scheme *sc, s7_pointer cptr) {return(c_pointer_info_p_p(sc, cptr));}
-s7_pointer s7i_c_pointer_type_p_p(s7_scheme *sc, s7_pointer cptr) {return(c_pointer_type_p_p(sc, cptr));}
+/* s7i_c_pointer_info_p_p, s7i_c_pointer_type_p_p migrated to s7_c_pointer.c */
 
 /* bridge functions for g_tree_is_cyclic and g_type_of migration */
 /* s7i_tree_is_cyclic migrated to s7_liii_tree.c */
@@ -33003,8 +32973,7 @@ static s7_pointer object_to_let_p_p(s7_scheme *sc, s7_pointer obj)
 #define Q_object_to_let s7_make_signature(sc, 2, sc->is_let_symbol, sc->T)
 
 /* bridge functions for s7_scheme_predicate.c migration (round 2) */
-s7_pointer s7i_c_pointer_weak1_p_p(s7_scheme *sc, s7_pointer cptr) {return(c_pointer_weak1_p_p(sc, cptr));}
-s7_pointer s7i_c_pointer_weak2_p_p(s7_scheme *sc, s7_pointer cptr) {return(c_pointer_weak2_p_p(sc, cptr));}
+/* s7i_c_pointer_weak1_p_p, s7i_c_pointer_weak2_p_p migrated to s7_c_pointer.c */
 /* s7i_tree_leaves_p_p migrated to s7_liii_tree.c */
 s7_pointer s7i_cyclic_sequences_p_p(s7_scheme *sc, s7_pointer p) {return(cyclic_sequences_p_p(sc, p));}
 s7_pointer s7i_object_to_let_p_p(s7_scheme *sc, s7_pointer p) {return(object_to_let_p_p(sc, p));}
