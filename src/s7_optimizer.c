@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include "s7_optimizer.h"
 #include "library_liii_random.h"
 #include "s7_internal.h"
@@ -143,8 +147,9 @@
 #define has_stepper(p) has_mid_type_bit (T_Slt (p), T_HAS_STEPPER)
 #define T_HAS_STEPPER T_MID_UNSAFE
 #define T_MID_UNSAFE (1 << 7)
-#define in_heap(p) (((T_Pos (p))->tf.bits.high_bits & T_SHORT_UNHEAP) == 0) /* can be slot, make_starlet let_set_slot  \
-                                                                             */
+#define in_heap(p)                                                                                                     \
+  (((T_Pos (p))->tf.bits.high_bits & T_SHORT_UNHEAP) == 0) /* can be slot, make_starlet let_set_slot                   \
+                                                            */
 #define T_Pos(P) P
 #define T_SHORT_UNHEAP (1 << 14)
 #define is_all_float(p) has_mid_type_bit (T_Sym (p), T_ALL_FLOAT)
