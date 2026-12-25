@@ -9719,9 +9719,8 @@ static s7_pointer make_slot(s7_scheme *sc, s7_pointer variable, s7_pointer value
 
 
 /* -------------------------------- let? -------------------------------- */
-bool s7_is_let(s7_pointer let) {return(is_let(let));}
-
-/* g_is_let is now defined in s7_scheme_predicate.c */
+/* s7_is_let moved to s7_scheme_let.c */
+/* g_is_let is now defined in s7_scheme_let.c */
   #define H_is_let "(let? obj) returns #t if obj is a let."
   #define Q_is_let sc->pl_bt
 
@@ -17286,7 +17285,7 @@ s7_pointer s7i_is_continuation_symbol(s7_scheme *sc) {return(sc->is_continuation
 /* s7i_is_iterator_symbol migrated to s7_iterator.c (g_is_iterator uses sc->is_iterator_symbol directly) */
 s7_pointer s7i_is_gensym_symbol(s7_scheme *sc) {return(sc->is_gensym_symbol);}
 s7_pointer s7i_is_syntax_symbol(s7_scheme *sc) {return(sc->is_syntax_symbol);}
-s7_pointer s7i_is_let_symbol(s7_scheme *sc) {return(sc->is_let_symbol);}
+/* s7i_is_let_symbol migrated to s7_scheme_let.c (g_is_let uses sc->is_let_symbol directly) */
 bool s7i_is_goto(s7_pointer p) {return(is_goto(p));}
 bool s7i_is_constant(s7_scheme *sc, s7_pointer p) {return(is_constant(sc, p));}
 /* s7i_is_c_object_symbol migrated to s7_c_object.c (g_is_c_object uses sc->is_c_object_symbol directly) */
@@ -17298,13 +17297,13 @@ bool s7i_is_continuation(s7_pointer p) {return(is_continuation(p));}
 const uint8_t *s7i_uppers_ptr(void) {return(uppers);}
 
 /* bridge functions for s7_scheme_predicate.c migration */
-bool s7i_has_methods(s7_pointer p) {return(has_methods(p));}
-bool s7i_is_funclet(s7_pointer p) {return(is_funclet(p));}
-bool s7i_is_maclet(s7_pointer p) {return(is_maclet(p));}
+/* s7i_has_methods migrated to s7_scheme_let.c (g_is_openlet uses has_methods macro directly) */
+/* s7i_is_funclet migrated to s7_scheme_let.c (g_is_funclet uses is_funclet macro directly) */
+/* s7i_is_maclet migrated to s7_scheme_let.c (g_is_funclet uses is_maclet macro directly) */
 s7_pointer s7i_rootlet(s7_scheme *sc) {return(sc->rootlet);}
 /* s7i_c_pointer_type, s7i_is_c_pointer_symbol migrated to s7_c_pointer.c */
-s7_pointer s7i_is_openlet_symbol(s7_scheme *sc) {return(sc->is_openlet_symbol);}
-s7_pointer s7i_is_funclet_symbol(s7_scheme *sc) {return(sc->is_funclet_symbol);}
+/* s7i_is_openlet_symbol migrated to s7_scheme_let.c (g_is_openlet uses sc->is_openlet_symbol directly) */
+/* s7i_is_funclet_symbol migrated to s7_scheme_let.c (g_is_funclet uses sc->is_funclet_symbol directly) */
 
 /* bridge functions for g_c_pointer_info and g_c_pointer_type migration */
 /* s7i_c_pointer_info_p_p, s7i_c_pointer_type_p_p migrated to s7_c_pointer.c */

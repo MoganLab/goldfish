@@ -13,6 +13,11 @@
 extern "C" {
 #endif
 
+/* let? predicate (migrated from s7_scheme_predicate.c) */
+s7_pointer g_is_let(s7_scheme *sc, s7_pointer args);
+s7_pointer g_is_openlet(s7_scheme *sc, s7_pointer args);
+s7_pointer g_is_funclet(s7_scheme *sc, s7_pointer args);
+
 s7_pointer g_unlet(s7_scheme *sc, s7_pointer unused_args);
 s7_pointer g_openlet(s7_scheme *sc, s7_pointer args);
 s7_pointer g_coverlet(s7_scheme *sc, s7_pointer args);

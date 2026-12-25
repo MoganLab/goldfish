@@ -191,7 +191,7 @@ s7_pointer s7i_is_continuation_symbol(s7_scheme *sc);
 /* s7i_is_iterator_symbol migrated to s7_iterator.c (g_is_iterator uses sc->is_iterator_symbol directly) */
 s7_pointer s7i_is_gensym_symbol(s7_scheme *sc);
 s7_pointer s7i_is_syntax_symbol(s7_scheme *sc);
-s7_pointer s7i_is_let_symbol(s7_scheme *sc);
+/* s7i_is_let_symbol migrated to s7_scheme_let.c (g_is_let uses sc->is_let_symbol directly) */
 bool s7i_is_goto(s7_pointer p);
 bool s7i_is_constant(s7_scheme *sc, s7_pointer p);
 s7_pointer s7i_help_symbol(s7_scheme *sc);
@@ -201,14 +201,13 @@ bool s7i_is_t_real(s7_pointer p);
 bool s7i_is_continuation(s7_pointer p);
 const uint8_t *s7i_uppers_ptr(void);
 
-/* bridge functions for s7_scheme_predicate.c migration */
-bool s7i_has_methods(s7_pointer p);
-bool s7i_is_funclet(s7_pointer p);
-bool s7i_is_maclet(s7_pointer p);
+/* s7i_has_methods migrated to s7_scheme_let.c (g_is_openlet uses has_methods macro directly) */
+/* s7i_is_funclet migrated to s7_scheme_let.c (g_is_funclet uses is_funclet macro directly) */
+/* s7i_is_maclet migrated to s7_scheme_let.c (g_is_funclet uses is_maclet macro directly) */
 s7_pointer s7i_rootlet(s7_scheme *sc);
 /* s7i_c_pointer_type, s7i_is_c_pointer_symbol migrated to s7_c_pointer.c */
-s7_pointer s7i_is_openlet_symbol(s7_scheme *sc);
-s7_pointer s7i_is_funclet_symbol(s7_scheme *sc);
+/* s7i_is_openlet_symbol migrated to s7_scheme_let.c (g_is_openlet uses sc->is_openlet_symbol directly) */
+/* s7i_is_funclet_symbol migrated to s7_scheme_let.c (g_is_funclet uses sc->is_funclet_symbol directly) */
 
 /* bridge functions for g_c_pointer_info and g_c_pointer_type migration */
 /* s7i_c_pointer_info_p_p, s7i_c_pointer_type_p_p migrated to s7_c_pointer.c */

@@ -36,8 +36,58 @@ s7_pointer g_unlet(s7_scheme *sc, s7_pointer unused_args)
 }
 
 
+/* ---------------------------------------- let? ---------------------------------------- */
+bool s7_is_let(s7_pointer let) {return(is_let(let));}
+
+/* g_is_let is now defined in s7_scheme_let.c (moved from s7_scheme_predicate.c) */
+  #define H_is_let "(let? obj) returns #t if obj is a let."
+  #define Q_is_let sc->pl_bt
+
+s7_pointer g_is_let(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer p = s7_car(args);
+  if (s7_is_let(p)) return(s7_t(sc));
+  if (!s7i_has_active_methods(sc, p)) return(s7_f(sc));
+  return(s7i_apply_boolean_method(sc, p, sc->is_let_symbol));
+}
+
+
 /* ---------------------------------------- openlet? ---------------------------------------- */
 bool s7_is_openlet(s7_pointer let) {return(has_methods(let));}
+
+/* g_is_openlet is now defined in s7_scheme_let.c (moved from s7_scheme_predicate.c) */
+  #define H_is_openlet "(openlet? obj) returns #t if obj is an openlet."
+  #define Q_is_openlet sc->pl_bt
+
+s7_pointer g_is_openlet(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer let = s7_car(args);
+  /* if_method_exists_return_value expansion */
+  if (s7i_has_active_methods(sc, let))
+    {
+      s7_pointer func = s7i_find_method_with_let(sc, let, sc->is_openlet_symbol);
+      if (func != s7_undefined(sc))
+        return(s7_apply_function(sc, func, args));
+    }
+  return(s7_make_boolean(sc, has_methods(let)));
+}
+
+
+/* ---------------------------------------- funclet? ---------------------------------------- */
+/* g_is_funclet is now defined in s7_scheme_let.c (moved from s7_scheme_predicate.c) */
+  #define H_is_funclet "(funclet? obj) returns #t if obj is a funclet (a function's environment)."
+  #define Q_is_funclet sc->pl_bt
+
+s7_pointer g_is_funclet(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer let = s7_car(args);
+  if (let == sc->rootlet) return(s7_f(sc));
+  if ((s7_is_let(let)) && ((is_funclet(let)) || (is_maclet(let))))
+    return(s7_t(sc));
+  if (!s7i_has_active_methods(sc, let))
+    return(s7_f(sc));
+  return(s7i_apply_boolean_method(sc, let, sc->is_funclet_symbol));
+}
 
 
 /* ---------------------------------------- openlet ---------------------------------------- */
