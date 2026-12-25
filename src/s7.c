@@ -410,6 +410,7 @@
 #include "s7_scheme_symbol.h"
 #include "s7_scheme_predicate.h"
 #include "s7_c_pointer.h"
+#include "s7_c_object.h"
 #include "s7_liii_bitwise.h"
 #include "s7_liii_string.h"
 #include "s7_liii_hash_table.h"
@@ -17287,7 +17288,7 @@ s7_pointer s7i_is_syntax_symbol(s7_scheme *sc) {return(sc->is_syntax_symbol);}
 s7_pointer s7i_is_let_symbol(s7_scheme *sc) {return(sc->is_let_symbol);}
 bool s7i_is_goto(s7_pointer p) {return(is_goto(p));}
 bool s7i_is_constant(s7_scheme *sc, s7_pointer p) {return(is_constant(sc, p));}
-s7_pointer s7i_is_c_object_symbol(s7_scheme *sc) {return(sc->is_c_object_symbol);}
+/* s7i_is_c_object_symbol migrated to s7_c_object.c (g_is_c_object uses sc->is_c_object_symbol directly) */
 s7_pointer s7i_help_symbol(s7_scheme *sc) {return(sc->help_symbol);}
 bool s7i_is_undefined(s7_pointer p) {return(is_undefined(p));}
 bool s7i_is_eof(s7_pointer p) {return(is_eof(p));}
@@ -28570,9 +28571,7 @@ static void op_unwind_input(s7_scheme *sc)
 
 
 /* -------------------------------- c-object? -------------------------------- */
-bool s7_is_c_object(s7_pointer p) {return(is_c_object(p));}
-
-/* g_is_c_object is now defined in s7_scheme_predicate.c */
+/* s7_is_c_object migrated to s7_c_object.c */
   #define H_is_c_object "(c-object? obj) returns #t is obj is a c-object."
   #define Q_is_c_object sc->pl_bt
 
@@ -28594,9 +28593,7 @@ static s7_pointer fallback_length(s7_scheme *sc, s7_pointer obj) {return(sc->F);
 
 
 /* -------------------------------- c-object-type -------------------------------- */
-s7_int s7_c_object_type(s7_pointer obj) {return((is_c_object(obj)) ? c_object_type(obj) : -1);}
-
-/* g_c_object_type is now defined in s7_scheme_predicate.c */
+/* s7_c_object_type migrated to s7_c_object.c */
 #define H_c_object_type "(c-object-type obj) returns the c_object's type tag."
 #define Q_c_object_type s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_c_object_symbol)
 
@@ -28690,9 +28687,7 @@ void s7_c_type_set_setter(s7_scheme *sc, s7_int tag, s7_pointer setter)
 
 
 /* -------------------------------- c-object-let -------------------------------- */
-s7_pointer s7_c_object_let(s7_pointer obj) {return(c_object_let(obj));}
-
-/* g_c_object_let is now defined in s7_scheme_predicate.c */
+/* s7_c_object_let migrated to s7_c_object.c */
 #define H_c_object_let "(c-object-let obj) returns the c_object's local let, if any."
 #define Q_c_object_let s7_make_signature(sc, 2, sc->is_let_symbol, sc->is_c_object_symbol)
 
@@ -28724,14 +28719,8 @@ static s7_pointer g_c_object_set(s7_scheme *sc, s7_pointer args) /* called in sc
   return((*(c_object_set(sc, obj)))(sc, args));
 }
 
-void *s7_c_object_value(s7_pointer obj) {return(c_object_value(obj));}
-
-void *s7_c_object_value_checked(s7_pointer obj, s7_int type)
-{
-  if ((is_c_object(obj)) && (c_object_type(obj) == type))
-    return(c_object_value(obj));
-  return(NULL);
-}
+/* -------------------------------- c-object-value -------------------------------- */
+/* s7_c_object_value, s7_c_object_value_checked migrated to s7_c_object.c */
 
 static s7_pointer make_c_object_with_let(s7_scheme *sc, s7_int type, void *value, s7_pointer let, bool with_gc)
 {
