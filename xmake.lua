@@ -217,6 +217,7 @@ target ("goldfish") do
     add_files ("src/s7_dtoa.c", {languages = "c11"})
     add_files ("src/s7_continuation.c", {languages = "c11"})
     add_files ("src/s7_scheme_let.c", {languages = "c11"})
+    add_files ("src/s7_object_equal.c", {languages = "c11"})
     add_files ("src/s7_syntax_rules.c", {languages = "c11"})
     add_files ("src/s7_stacktrace.c", {languages = "c11"})
     add_files ("src/library_liii_random.c", {languages = "c11"})
