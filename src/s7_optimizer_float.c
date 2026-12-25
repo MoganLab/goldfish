@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include "library_liii_random.h"
 #include "s7_internal.h"
 #include "s7_liii_bitwise.h"
