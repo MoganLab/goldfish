@@ -66,7 +66,7 @@ s7_pointer g_mark_port_binary(s7_scheme *sc, s7_pointer args);
 s7_pointer g_cyclic_sequences(s7_scheme *sc, s7_pointer args);
 s7_pointer g_object_to_let(s7_scheme *sc, s7_pointer args);
 s7_pointer g_pair_line_number(s7_scheme *sc, s7_pointer args);
-s7_pointer g_port_line_number(s7_scheme *sc, s7_pointer args);
+/* g_port_line_number migrated to s7_port.h */
 /* g_tree_memq, g_tree_set_memq migrated to s7_liii_tree.h */
 s7_pointer g_format_nr(s7_scheme *sc, s7_pointer args);
 /* g_tree_set_memq_syms migrated to s7_liii_tree.h */

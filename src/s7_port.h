@@ -30,6 +30,12 @@ s7_pointer g_is_port_closed(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_binary_port(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_textual_port(s7_scheme *sc, s7_pointer args);
 
+/* Line number and filename accessors (migrated from s7.c / s7_scheme_predicate.c). */
+s7_pointer port_line_number_p_p(s7_scheme *sc, s7_pointer x);
+s7_pointer port_filename_p_p(s7_scheme *sc, s7_pointer port);
+s7_pointer g_port_line_number(s7_scheme *sc, s7_pointer args);
+s7_pointer g_port_filename(s7_scheme *sc, s7_pointer args);
+
 #ifdef __cplusplus
 }
 #endif

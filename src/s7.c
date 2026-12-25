@@ -17734,23 +17734,12 @@ static s7_pointer g_port_file(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- port-line-number -------------------------------- */
-static s7_pointer port_line_number_p_p(s7_scheme *sc, s7_pointer x)
-{
-  if (!is_input_port(x)) /* used to check port_is_closed? */
-    return(method_or_bust_p(sc, x, sc->port_line_number_symbol, an_input_port_string));
-  return(make_integer(sc, port_line_number(x)));
-}
-
-/* g_port_line_number is now defined in s7_scheme_predicate.c */
+/* port_line_number_p_p is now defined in s7_port.c */
+/* g_port_line_number is now defined in s7_port.c */
 #define H_port_line_number "(port-line-number input-file-port) returns the current read line number of port"
 #define Q_port_line_number s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_input_port_symbol)
 
-s7_int s7_port_line_number(s7_scheme *sc, s7_pointer p)
-{
-  if (!is_input_port(p))
-    sole_arg_wrong_type_error_nr(sc, sc->port_line_number_symbol, p, sc->type_names[T_INPUT_PORT]);
-  return(port_line_number(p));
-}
+/* s7_port_line_number moved to s7_port.c */
 
 static s7_pointer g_set_port_line_number(s7_scheme *sc, s7_pointer args)
 {
@@ -17773,39 +17762,11 @@ static s7_pointer g_set_port_line_number(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- port-filename -------------------------------- */
-const char *s7_port_filename(s7_scheme *sc, s7_pointer port)
-{
-  if (((is_input_port(port)) || (is_output_port(port))) &&
-      (!port_is_closed(port)))
-    return(port_filename(port));
-  return(NULL);
-}
-
-static s7_pointer port_filename_p_p(s7_scheme *sc, s7_pointer port)
-{
-  if (((is_input_port(port)) || (is_output_port(port))) &&
-      (!port_is_closed(port)))
-    {
-      if (port_filename(port))
-	{
-	  if (port_filename_length(port) > sc->max_string_length)
-	    error_nr(sc, sc->out_of_range_symbol,
-		     set_elist_3(sc, wrap_string(sc, "port-filename is too long (> ~D ~D) (*s7* 'max-string-length)", 61),
-				 wrap_integer(sc, port_filename_length(port)), wrap_integer(sc, sc->max_string_length)));
-	  return(make_string_with_length(sc, port_filename(port), port_filename_length(port))); /* not wrapper here! */
-	}
-      return(nil_string);
-      /* otherwise (eval-string (port-filename)) and (string->symbol (port-filename)) segfault */
-    }
-  return(method_or_bust_p(sc, port, sc->port_filename_symbol, wrap_string(sc, "an open port", 12)));
-}
-
-static s7_pointer g_port_filename(s7_scheme *sc, s7_pointer args)
-{
+/* s7_port_filename moved to s7_port.c */
+/* port_filename_p_p is now defined in s7_port.c */
+/* g_port_filename is now defined in s7_port.c */
   #define H_port_filename "(port-filename file-port) returns the filename associated with port"
   #define Q_port_filename s7_make_signature(sc, 2, sc->is_string_symbol, s7_make_signature(sc, 2, sc->is_input_port_symbol, sc->is_output_port_symbol))
-  return(port_filename_p_p(sc, (is_null(args)) ? current_input_port(sc) : car(args)));
-}
 
 
 /* -------------------------------- pair-line-number -------------------------------- */
@@ -32940,7 +32901,7 @@ s7_pointer s7i_cyclic_sequences_p_p(s7_scheme *sc, s7_pointer p) {return(cyclic_
 s7_pointer s7i_object_to_let_p_p(s7_scheme *sc, s7_pointer p) {return(object_to_let_p_p(sc, p));}
 s7_pointer s7i_pair_line_number_p_p(s7_scheme *sc, s7_pointer p) {return(pair_line_number_p_p(sc, p));}
 s7_pointer s7i_reverse_p_p(s7_scheme *sc, s7_pointer p) {return(reverse_p_p(sc, p));}
-s7_pointer s7i_port_line_number_p_p(s7_scheme *sc, s7_pointer p) {return(port_line_number_p_p(sc, p));}
+/* s7i_port_line_number_p_p migrated to s7_port.c (g_port_line_number uses port_line_number_p_p directly) */
 /* s7i_tree_memq_b_7pp, s7i_tree_set_memq_b_7pp migrated to s7_liii_tree.c */
 s7_pointer s7i_unlet_disabled(s7_scheme *sc) {return(sc->unlet_disabled);}
 s7_pointer s7i_curlet(s7_scheme *sc) {return(sc->curlet);}
