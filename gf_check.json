@@ -100,7 +100,8 @@
       "bench/",
       "compat/",
       "demo/",
-      "library/"
+      "library/liii/date-time/",
+      "library/liii/gfproject/"
     ],
     "define-record-type": [
       {

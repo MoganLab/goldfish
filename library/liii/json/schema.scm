@@ -13,8 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
-
 ;;; JSON Schema 2020-12 validation for Goldfish Scheme.
 (define-library (liii json schema)
   (import (scheme base)

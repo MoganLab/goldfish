@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; (liii logging): 与 SRFI-215 兼容的日志模块
 ;; 提供便捷函数、级别控制、格式化输出和文件处理器
 

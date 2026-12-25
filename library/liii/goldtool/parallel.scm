@@ -13,7 +13,6 @@
 ;; License for the specific language governing permissions and limitations
 ;; under the License.
 ;;
-
 ;; Goldfish 工具共享并发设施：基于 (liii par) 的 worker pool 封装。
 
 (define-library (liii goldtool parallel)
