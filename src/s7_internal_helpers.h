@@ -188,7 +188,7 @@ s7_pointer s7i_is_byte_symbol(s7_scheme *sc);
 s7_pointer s7i_is_float_symbol(s7_scheme *sc);
 s7_pointer s7i_is_random_state_symbol(s7_scheme *sc);
 s7_pointer s7i_is_continuation_symbol(s7_scheme *sc);
-s7_pointer s7i_is_iterator_symbol(s7_scheme *sc);
+/* s7i_is_iterator_symbol migrated to s7_iterator.c (g_is_iterator uses sc->is_iterator_symbol directly) */
 s7_pointer s7i_is_gensym_symbol(s7_scheme *sc);
 s7_pointer s7i_is_syntax_symbol(s7_scheme *sc);
 s7_pointer s7i_is_let_symbol(s7_scheme *sc);
@@ -327,8 +327,7 @@ s7_double s7i_default_rationalize_error(s7_scheme *sc);
 /* bridge for g_numerator/g_denominator migration */
 s7_pointer s7i_int_one(s7_scheme *sc);
 
-/* bridge for g_iterator_sequence migration */
-s7_pointer s7i_iterator_sequence(s7_pointer iter);
+/* s7i_iterator_sequence migrated to s7_iterator.c (g_iterator_sequence uses iterator_sequence directly) */
 
 /* symbol helpers */
 bool s7i_is_gensym(s7_pointer p);

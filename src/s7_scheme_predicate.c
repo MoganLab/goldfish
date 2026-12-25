@@ -45,7 +45,7 @@ S7_TYPE_PREDICATE(g_is_eof_object, s7i_is_eof(p), s7i_is_eof_object_symbol)
 S7_TYPE_PREDICATE(g_is_float, s7i_is_t_real(p), s7i_is_float_symbol)
 S7_TYPE_PREDICATE(g_is_random_state, s7_is_random_state(p), s7i_is_random_state_symbol)
 S7_TYPE_PREDICATE(g_is_continuation, s7i_is_continuation(p), s7i_is_continuation_symbol)
-S7_TYPE_PREDICATE(g_is_iterator, s7_is_iterator(p), s7i_is_iterator_symbol)
+/* g_is_iterator migrated to s7_iterator.c */
 S7_TYPE_PREDICATE(g_is_syntax, s7_is_syntax(p), s7i_is_syntax_symbol)
 S7_TYPE_PREDICATE(g_is_let, s7_is_let(p), s7i_is_let_symbol)
 /* g_is_c_object migrated to s7_c_object.c */
@@ -203,15 +203,7 @@ s7_pointer g_mark_port_binary(s7_scheme *sc, s7_pointer args)
   return(port);
 }
 
-s7_pointer g_iterator_sequence(s7_scheme *sc, s7_pointer args)
-{
-  #define H_iterator_sequence "(iterator-sequence iterator) returns the sequence that iterator is traversing."
-  #define Q_iterator_sequence s7_make_signature(sc, 2, sc->is_sequence_symbol, sc->is_iterator_symbol)
-  s7_pointer iter = s7_car(args);
-  if (!s7_is_iterator(iter))
-    return(s7i_sole_arg_method_or_bust(sc, iter, "iterator-sequence", args, "an iterator"));
-  return(s7i_iterator_sequence(iter));
-}
+/* g_iterator_sequence migrated to s7_iterator.c */
 
 /* g_c_pointer_info, g_c_pointer_type migrated to s7_c_pointer.c */
 /* g_c_object_type, g_c_object_let migrated to s7_c_object.c */
