@@ -412,6 +412,7 @@
 #include "s7_c_pointer.h"
 #include "s7_c_object.h"
 #include "s7_iterator.h"
+#include "s7_port.h"
 #include "s7_liii_bitwise.h"
 #include "s7_liii_string.h"
 #include "s7_liii_hash_table.h"
@@ -17269,7 +17270,7 @@ s7_pointer s7i_is_rational_symbol(s7_scheme *sc) {return(sc->is_rational_symbol)
 s7_pointer s7i_is_dilambda_symbol(s7_scheme *sc) {return(sc->is_dilambda_symbol);}
 s7_pointer s7i_is_sequence_symbol(s7_scheme *sc) {return(sc->is_sequence_symbol);}
 /* s7i_is_symbol_symbol migrated to s7_scheme_symbol.c (g_is_symbol uses sc->is_symbol_symbol directly) */
-s7_pointer s7i_is_input_port_symbol(s7_scheme *sc) {return(sc->is_input_port_symbol);}
+/* s7i_is_input_port_symbol migrated to s7_port.c (g_is_input_port uses sc->is_input_port_symbol directly) */
 s7_pointer s7i_is_output_port_symbol(s7_scheme *sc) {return(sc->is_output_port_symbol);}
 s7_pointer s7i_is_macro_symbol(s7_scheme *sc) {return(sc->is_macro_symbol);}
 s7_pointer s7i_is_undefined_symbol(s7_scheme *sc) {return(sc->is_undefined_symbol);}
@@ -17836,19 +17837,19 @@ static s7_pointer g_pair_filename(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- input-port? -------------------------------- */
-bool s7_is_input_port(s7_scheme *sc, s7_pointer p) {return(is_input_port(p));}
+/* s7_is_input_port moved to s7_port.c */
 static bool is_input_port_b(s7_pointer p)          {return(is_input_port(p));}
 
-/* g_is_input_port is now defined in s7_scheme_predicate.c */
+/* g_is_input_port is now defined in s7_port.c */
   #define H_is_input_port "(input-port? p) returns #t if p is an input port"
   #define Q_is_input_port sc->pl_bt
 
 
 /* -------------------------------- output-port? -------------------------------- */
-bool s7_is_output_port(s7_scheme *sc, s7_pointer p) {return(is_output_port(p));}
+/* s7_is_output_port moved to s7_port.c */
 static bool is_output_port_b(s7_pointer p)          {return(is_output_port(p));}
 
-/* g_is_output_port is now defined in s7_scheme_predicate.c */
+/* g_is_output_port is now defined in s7_port.c */
   #define H_is_output_port "(output-port? p) returns #t if p is an output port"
   #define Q_is_output_port sc->pl_bt
 
@@ -20772,7 +20773,7 @@ s7_pointer pair_append(s7_scheme *sc, s7_pointer a, s7_pointer b)
 /* -------------------------------- s7i helpers for s7_scheme_write.c -------------------------------- */
 
 bool s7i_port_is_closed(s7_pointer p) { return port_is_closed(p); }
-bool s7i_port_is_binary(s7_pointer p) { return port_is_binary(p); }
+/* s7i_port_is_binary migrated to s7_port.c (g_is_binary_port/g_is_textual_port use port_is_binary macro directly) */
 void s7i_port_set_binary(s7_pointer p, bool val) { port_set_binary(p, val); }
 
 void s7i_port_write_character(s7_scheme *sc, char c, s7_pointer port)

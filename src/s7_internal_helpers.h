@@ -179,7 +179,7 @@ s7_pointer s7i_is_rational_symbol(s7_scheme *sc);
 s7_pointer s7i_is_dilambda_symbol(s7_scheme *sc);
 s7_pointer s7i_is_sequence_symbol(s7_scheme *sc);
 /* s7i_is_symbol_symbol migrated to s7_scheme_symbol.c (g_is_symbol uses sc->is_symbol_symbol directly) */
-s7_pointer s7i_is_input_port_symbol(s7_scheme *sc);
+/* s7i_is_input_port_symbol migrated to s7_port.c (g_is_input_port uses sc->is_input_port_symbol directly) */
 s7_pointer s7i_is_output_port_symbol(s7_scheme *sc);
 s7_pointer s7i_is_macro_symbol(s7_scheme *sc);
 s7_pointer s7i_is_undefined_symbol(s7_scheme *sc);
@@ -522,7 +522,7 @@ block_t *s7i_port_data_block(s7_pointer port);
 void s7i_set_port_data_block(s7_pointer port, block_t *val);
 bool s7i_is_string_port(s7_pointer port);
 bool s7i_port_is_closed(s7_pointer port);
-bool s7i_port_is_binary(s7_pointer port);
+/* s7i_port_is_binary migrated to s7_port.c (g_is_binary_port/g_is_textual_port use port_is_binary macro directly) */
 void s7i_port_set_binary(s7_pointer port, bool val);
 void s7i_port_write_character(s7_scheme *sc, char c, s7_pointer port);
 void s7i_port_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer port);
