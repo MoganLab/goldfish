@@ -48,6 +48,8 @@
 #define list_3(Sc, A, B, C)            cons_unchecked(Sc, A, cons_unchecked(Sc, B, cons(Sc, C, Sc->nil)))
 #define make_integer(Sc, N)             s7_make_integer(Sc, N)
 #define port_string_or_function(p)     port_port(p)->orig_str
+#define port_port(p)                   (T_Prt(p))->object.prt.port
+#define port_file(p)                   port_port(p)->file
 #define s7_integer_clamped_if_gmp(Sc, P) integer(P)
 #define small_int(Val)                 &small_ints[Val]
 #define subvector_vector(p)            T_Vec(((vector_dimension_info(T_SVec(p))) ? vdims_original(vector_dimension_info(T_SVec(p))) : (T_SVec(p))))

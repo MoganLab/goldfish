@@ -7511,7 +7511,7 @@ static void unmark_semipermanent_objects(s7_scheme *sc)
 #endif
 
 #if WITH_GCC
-static __attribute__ ((format (printf, 3, 4))) void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
+__attribute__ ((format (printf, 3, 4))) void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
 #else
 void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
 #endif
@@ -30923,7 +30923,7 @@ It looks for an existing catch with a matching tag, and jumps to it if found.  O
 
 /* -------------------------------- warn -------------------------------- */
 #if WITH_GCC
-static __attribute__ ((format (printf, 3, 4))) void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...)
+__attribute__ ((format (printf, 3, 4))) void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...)
 #else
 void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...) /* len = max size of output string (for vsnprintf) */
 #endif
