@@ -347,6 +347,7 @@ typedef enum {goto_start, goto_begin, fall_through, goto_do_end_clauses, goto_sa
 extern bool t_small_real_p[NUM_TYPES], t_simple_p[NUM_TYPES], t_sequence_p[NUM_TYPES];
 
 /* shared runtime symbols defined in s7.c */
+void add_saved_pointer(s7_scheme *sc, void *p);
 s7_pointer (slot_pending_value)(s7_pointer p);
 void complain(s7_scheme *sc, const char *complaint, s7_pointer p, const char *func, int32_t line, uint8_t typ);
 s7_pointer opt2_1(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line);
@@ -6748,7 +6749,7 @@ static bool p_call_any_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func,
 /* -------- p_fx_any -------- */
 
 static s7_pointer opt_p_fx_any(opt_info *o) {return(q_func(o).call(o->sc, q_arg1(o).p));}
-static void fx_annotate_arg(s7_scheme *sc, s7_pointer arg, s7_pointer let_or_list);
+void fx_annotate_arg(s7_scheme *sc, s7_pointer arg, s7_pointer let_or_list);
 
 static bool p_fx_any_ok(s7_scheme *sc, opt_info *opc, s7_pointer expr)
 {
