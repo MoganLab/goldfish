@@ -13,10 +13,6 @@
 extern "C" {
 #endif
 
-typedef struct opt_funcs_t opt_funcs_t;
-
-opt_funcs_t *s7i_alloc_semipermanent_opt_func(s7_scheme *sc);
-
 #ifdef __cplusplus
 }
 #endif

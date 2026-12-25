@@ -10,7 +10,7 @@
 #endif
 void add_saved_pointer(s7_scheme *sc, void *p);
 
-static opt_funcs_t *s7i_alloc_semipermanent_opt_func(s7_scheme *sc)
+static opt_funcs_t *alloc_semipermanent_opt_func(s7_scheme *sc)
 {
   if (sc->alloc_opt_func_k == ALLOC_FUNCTION_SIZE)
     {
@@ -49,7 +49,7 @@ static void add_opt_func(s7_scheme *sc, s7_pointer base_func, opt_func_t typ, vo
 		    __func__, __LINE__, display(base_func), p->typ, o_names[p->typ], typ, o_names[typ]);
 	}
 #endif
-  op = s7i_alloc_semipermanent_opt_func(sc);
+  op = alloc_semipermanent_opt_func(sc);
   op->typ = typ;
   op->func = opt_func;
   op->next = c_function_opt_data(base_func);
