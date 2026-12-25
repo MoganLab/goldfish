@@ -7,6 +7,10 @@
 #ifndef S7_OBJECT_EQUAL_H
 #define S7_OBJECT_EQUAL_H
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include "s7.h"
 #include "s7_internal.h"
 

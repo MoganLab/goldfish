@@ -12,6 +12,10 @@
  *   helpers) and are declared in s7_object_equal.h.
  */
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include "s7_object_equal.h"
 #include "s7_internal.h"
 #include "s7_internal_helpers.h"
