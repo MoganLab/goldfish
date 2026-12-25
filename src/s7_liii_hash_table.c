@@ -6,9 +6,18 @@
  * Bill Schottstaedt, bil@ccmu.stanford.edu
  */
 
+#include "s7_internal.h"
 #include "s7_liii_hash_table.h"
 #include "s7_internal_helpers.h"
 
+/* -------------------------------- C API -------------------------------- */
+bool s7_is_hash_table(s7_pointer p) {return(is_hash_table(p));}
+
+/* s7i_set_weak_hash_table / s7i_set_weak_hash_table_iters remain defined in
+ * s7.c: set_weak_hash_table and weak_hash_iters are private macros of s7.c
+ * (not exposed in s7_internal.h), so the write paths must stay bridged. */
+
+/* -------------------------------- hash-table? -------------------------------- */
 s7_pointer g_is_hash_table(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_hash_table "(hash-table? obj) returns #t if obj is a hash-table"
@@ -28,14 +37,14 @@ s7_pointer g_hash_table_size(s7_scheme *sc, s7_pointer args)
   s7_pointer table = s7_car(args);
   if (!s7_is_hash_table(table))
     return(s7i_sole_arg_method_or_bust(sc, table, "hash-table-size", args, "a hash-table"));
-  return(s7_make_integer(sc, s7i_hash_table_entries(table)));
+  return(s7_make_integer(sc, hash_table_entries(table)));
 }
 
 s7_int hash_table_size_i_7p(s7_scheme *sc, s7_pointer table)
 {
   if (!s7_is_hash_table(table))
     return(s7_integer(s7i_method_or_bust_p(sc, table, "hash-table-size", "a hash-table")));
-  return(s7i_hash_table_entries(table));
+  return(hash_table_entries(table));
 }
 
 s7_pointer g_hash_table_ref_2(s7_scheme *sc, s7_pointer args)
@@ -51,7 +60,8 @@ s7_pointer g_hash_table_key_typer(s7_scheme *sc, s7_pointer args)
   s7_pointer table = s7_car(args);
   if (!s7_is_hash_table(table))
     return(s7i_sole_arg_method_or_bust(sc, table, "hash-table-key-typer", args, "a hash-table"));
-  return(s7i_hash_table_key_typer(sc, table));
+  if (is_typed_hash_table(table)) return(hash_table_key_typer(table));
+  return(sc->F);
 }
 
 s7_pointer g_hash_table_value_typer(s7_scheme *sc, s7_pointer args)
@@ -59,7 +69,8 @@ s7_pointer g_hash_table_value_typer(s7_scheme *sc, s7_pointer args)
   s7_pointer table = s7_car(args);
   if (!s7_is_hash_table(table))
     return(s7i_sole_arg_method_or_bust(sc, table, "hash-table-value-typer", args, "a hash-table"));
-  return(s7i_hash_table_value_typer(sc, table));
+  if (is_typed_hash_table(table)) return(hash_table_value_typer(table));
+  return(sc->F);
 }
 
 s7_pointer g_hash_table_set(s7_scheme *sc, s7_pointer args)
@@ -124,7 +135,7 @@ s7_pointer g_make_weak_hash_table(s7_scheme *sc, s7_pointer args)
 s7_pointer g_is_weak_hash_table(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer p = s7_car(args);
-  if (s7_is_hash_table(p) && s7i_is_weak_hash_table(p)) return(s7_t(sc));
+  if (s7_is_hash_table(p) && is_weak_hash_table(p)) return(s7_t(sc));
   {
     s7_pointer func = s7_method(sc, p, s7_make_symbol(sc, "weak-hash-table?"));
     if (func == s7_undefined(sc)) return(s7_f(sc));

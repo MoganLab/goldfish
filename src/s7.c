@@ -25943,23 +25943,13 @@ static hash_entry_t *make_hash_entry(s7_scheme *sc, s7_pointer key, s7_pointer v
 
 
 /* -------------------------------- hash-table? -------------------------------- */
-bool s7_is_hash_table(s7_pointer p) {return(is_hash_table(p));}
+/* s7_is_hash_table moved to s7_liii_hash_table.c */
 
 /* g_is_hash_table is now defined in s7_liii_hash_table.c */
 
-s7_int s7i_hash_table_entries(s7_pointer table) {return(hash_table_entries(table));}
-
-s7_pointer s7i_hash_table_key_typer(s7_scheme *sc, s7_pointer table)
-{
-  if (is_typed_hash_table(table)) return(hash_table_key_typer(table));
-  return(sc->F);
-}
-
-s7_pointer s7i_hash_table_value_typer(s7_scheme *sc, s7_pointer table)
-{
-  if (is_typed_hash_table(table)) return(hash_table_value_typer(table));
-  return(sc->F);
-}
+/* s7i_hash_table_entries migrated to s7_liii_hash_table.c (uses hash_table_entries macro directly) */
+/* s7i_hash_table_key_typer migrated to s7_liii_hash_table.c (uses hash_table_key_typer macro directly) */
+/* s7i_hash_table_value_typer migrated to s7_liii_hash_table.c (uses hash_table_value_typer macro directly) */
 
 /* -------------------------------- hash-table-entries -------------------------------- */
 #define H_hash_table_size "(hash-table-size obj) returns the number of entries in the hash-table obj"
@@ -25975,11 +25965,7 @@ s7_pointer s7i_hash_table_value_typer(s7_scheme *sc, s7_pointer table)
 #define Q_hash_table_value_typer s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->not_symbol, sc->is_procedure_symbol), sc->is_hash_table_symbol)
 /* g_hash_table_value_typer is now defined in s7_liii_hash_table.c */
 
-bool s7i_is_weak_hash_table(s7_pointer p)
-{
-  return(is_weak_hash_table(p));
-}
-
+/* s7i_is_weak_hash_table migrated to s7_liii_hash_table.c (uses is_weak_hash_table macro directly) */
 void s7i_set_weak_hash_table(s7_pointer p)
 {
   set_weak_hash_table(p);

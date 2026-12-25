@@ -309,15 +309,15 @@ s7_pointer s7i_missing_key_value(s7_scheme *sc);
 const char *s7i_find_autoload_name(s7_scheme *sc, s7_pointer symbol, bool *already_loaded, bool loading);
 
 /* hash-table helpers */
-s7_int s7i_hash_table_entries(s7_pointer table);
-s7_pointer s7i_hash_table_key_typer(s7_scheme *sc, s7_pointer table);
-s7_pointer s7i_hash_table_value_typer(s7_scheme *sc, s7_pointer table);
+/* s7i_hash_table_entries migrated to s7_liii_hash_table.c (uses hash_table_entries macro directly) */
+/* s7i_hash_table_key_typer migrated to s7_liii_hash_table.c (uses hash_table_key_typer macro directly) */
+/* s7i_hash_table_value_typer migrated to s7_liii_hash_table.c (uses hash_table_value_typer macro directly) */
 
 s7_pointer s7i_ref_index_checked(s7_scheme *sc, s7_pointer caller, s7_pointer in_obj, s7_pointer args);
 s7_pointer s7i_hash_table_1(s7_scheme *sc, s7_pointer args, s7_pointer caller);
 s7_pointer s7i_make_hash_table_1(s7_scheme *sc, s7_pointer args, s7_pointer caller);
 s7_pointer s7i_hash_table_add(s7_scheme *sc, s7_pointer table, s7_pointer key, s7_pointer value);
-bool s7i_is_weak_hash_table(s7_pointer p);
+/* s7i_is_weak_hash_table migrated to s7_liii_hash_table.c (uses is_weak_hash_table macro directly) */
 void s7i_set_weak_hash_table(s7_pointer p);
 void s7i_set_weak_hash_table_iters(s7_pointer p, s7_int val);
 
