@@ -8911,31 +8911,28 @@ static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- syntax? -------------------------------- */
-bool s7_is_syntax(s7_pointer p) {return(is_syntax(p));}
-
-/* g_is_syntax is now defined in s7_scheme_predicate.c */
+/* s7_is_syntax moved to s7_scheme_symbol.c */
+/* g_is_syntax is now defined in s7_scheme_symbol.c */
   #define H_is_syntax "(syntax? obj) returns #t if obj is a syntactic value (e.g. lambda)"
   #define Q_is_syntax sc->pl_bt
 
 
 /* -------------------------------- symbol helpers -------------------------------- */
-bool s7i_is_gensym(s7_pointer p) {return(is_gensym(p));}
-s7_pointer s7i_symbol_name_cell(s7_pointer sym) {return(symbol_name_cell(sym));}
-s7_int s7i_symbol_name_length(s7_pointer sym) {return(symbol_name_length(sym));}
+/* s7i_is_gensym migrated to s7_scheme_symbol.c (uses is_gensym macro directly) */
+/* s7i_symbol_name_cell migrated to s7_scheme_symbol.c (uses symbol_name_cell macro directly) */
+/* s7i_symbol_name_length migrated to s7_scheme_symbol.c (uses symbol_name_length macro directly) */
 s7_pointer s7i_make_symbol_with_length(s7_scheme *sc, const char *name, s7_int len) {return(make_symbol(sc, name, len));}
 s7_pointer s7i_initial_value(s7_pointer symbol) {return(initial_value(symbol));}
 void s7i_set_initial_value(s7_pointer symbol, s7_pointer value) {set_initial_value(symbol, value);}
 bool s7i_initial_value_is_defined(s7_scheme *sc, s7_pointer symbol) {return(initial_value_is_defined(sc, symbol));}
 
 /* -------------------------------- symbol? -------------------------------- */
-bool s7_is_symbol(s7_pointer p) {return(is_symbol(p));}
-
-/* g_is_symbol is now defined in s7_scheme_predicate.c */
+/* s7_is_symbol moved to s7_scheme_symbol.c */
+/* g_is_symbol is now defined in s7_scheme_symbol.c */
   #define H_is_symbol "(symbol? obj) returns #t if obj is a symbol"
   #define Q_is_symbol sc->pl_bt
 
-const char *s7_symbol_name(s7_pointer sym) {return(symbol_name(sym));}
-
+/* s7_symbol_name moved to s7_scheme_symbol.c */
 s7_pointer s7_name_to_value(s7_scheme *sc, const char *name) {return(s7_symbol_value(sc, make_symbol_with_strlen(sc, name)));}
 /* should this also handle non-symbols such as "+nan.0"? */
 
@@ -10590,12 +10587,11 @@ s7_pointer s7_define_constant_with_documentation(s7_scheme *sc, const char *name
 
 
 /* -------------------------------- keyword? -------------------------------- */
-bool s7_is_keyword(s7_pointer obj) {return(is_symbol_and_keyword(obj));}
-
+/* s7_is_keyword moved to s7_scheme_symbol.c */
 #define H_is_keyword "(keyword? obj) returns #t if obj is a keyword, (keyword? :rest) -> #t"
 #define Q_is_keyword sc->pl_bt
 
-/* g_is_keyword is now defined in s7_scheme_predicate.c */
+/* g_is_keyword is now defined in s7_scheme_symbol.c */
 
 
 /* -------------------------------- string->keyword -------------------------------- */
@@ -10624,7 +10620,7 @@ s7_pointer s7_make_keyword(s7_scheme *sc, const char *key)
 #define H_keyword_to_symbol "(keyword->symbol key) returns a symbol with the same name as key but no prepended or appended colon"
 #define Q_keyword_to_symbol s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->is_keyword_symbol)
 
-s7_pointer s7_keyword_to_symbol(s7_scheme *sc, s7_pointer key) {return(keyword_symbol(key));}
+/* s7_keyword_to_symbol moved to s7_scheme_symbol.c */
 
 
 /* -------------------------------- symbol->keyword -------------------------------- */
@@ -17269,10 +17265,10 @@ s7_pointer s7i_is_integer_symbol(s7_scheme *sc) {return(sc->is_integer_symbol);}
 s7_pointer s7i_is_real_symbol(s7_scheme *sc) {return(sc->is_real_symbol);}
 s7_pointer s7i_is_complex_symbol(s7_scheme *sc) {return(sc->is_complex_symbol);}
 s7_pointer s7i_is_rational_symbol(s7_scheme *sc) {return(sc->is_rational_symbol);}
-s7_pointer s7i_is_keyword_symbol(s7_scheme *sc) {return(sc->is_keyword_symbol);}
+/* s7i_is_keyword_symbol migrated to s7_scheme_symbol.c (g_is_keyword uses sc->is_keyword_symbol directly) */
 s7_pointer s7i_is_dilambda_symbol(s7_scheme *sc) {return(sc->is_dilambda_symbol);}
 s7_pointer s7i_is_sequence_symbol(s7_scheme *sc) {return(sc->is_sequence_symbol);}
-s7_pointer s7i_is_symbol_symbol(s7_scheme *sc) {return(sc->is_symbol_symbol);}
+/* s7i_is_symbol_symbol migrated to s7_scheme_symbol.c (g_is_symbol uses sc->is_symbol_symbol directly) */
 s7_pointer s7i_is_input_port_symbol(s7_scheme *sc) {return(sc->is_input_port_symbol);}
 s7_pointer s7i_is_output_port_symbol(s7_scheme *sc) {return(sc->is_output_port_symbol);}
 s7_pointer s7i_is_macro_symbol(s7_scheme *sc) {return(sc->is_macro_symbol);}
@@ -17283,8 +17279,8 @@ s7_pointer s7i_is_float_symbol(s7_scheme *sc) {return(sc->is_float_symbol);}
 s7_pointer s7i_is_random_state_symbol(s7_scheme *sc) {return(sc->is_random_state_symbol);}
 s7_pointer s7i_is_continuation_symbol(s7_scheme *sc) {return(sc->is_continuation_symbol);}
 /* s7i_is_iterator_symbol migrated to s7_iterator.c (g_is_iterator uses sc->is_iterator_symbol directly) */
-s7_pointer s7i_is_gensym_symbol(s7_scheme *sc) {return(sc->is_gensym_symbol);}
-s7_pointer s7i_is_syntax_symbol(s7_scheme *sc) {return(sc->is_syntax_symbol);}
+/* s7i_is_gensym_symbol migrated to s7_scheme_symbol.c (g_is_gensym uses sc->is_gensym_symbol directly) */
+/* s7i_is_syntax_symbol migrated to s7_scheme_symbol.c (g_is_syntax uses sc->is_syntax_symbol directly) */
 /* s7i_is_let_symbol migrated to s7_scheme_let.c (g_is_let uses sc->is_let_symbol directly) */
 bool s7i_is_goto(s7_pointer p) {return(is_goto(p));}
 bool s7i_is_constant(s7_scheme *sc, s7_pointer p) {return(is_constant(sc, p));}

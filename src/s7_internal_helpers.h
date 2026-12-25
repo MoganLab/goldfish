@@ -175,10 +175,10 @@ s7_pointer s7i_is_integer_symbol(s7_scheme *sc);
 s7_pointer s7i_is_real_symbol(s7_scheme *sc);
 s7_pointer s7i_is_complex_symbol(s7_scheme *sc);
 s7_pointer s7i_is_rational_symbol(s7_scheme *sc);
-s7_pointer s7i_is_keyword_symbol(s7_scheme *sc);
+/* s7i_is_keyword_symbol migrated to s7_scheme_symbol.c (g_is_keyword uses sc->is_keyword_symbol directly) */
 s7_pointer s7i_is_dilambda_symbol(s7_scheme *sc);
 s7_pointer s7i_is_sequence_symbol(s7_scheme *sc);
-s7_pointer s7i_is_symbol_symbol(s7_scheme *sc);
+/* s7i_is_symbol_symbol migrated to s7_scheme_symbol.c (g_is_symbol uses sc->is_symbol_symbol directly) */
 s7_pointer s7i_is_input_port_symbol(s7_scheme *sc);
 s7_pointer s7i_is_output_port_symbol(s7_scheme *sc);
 s7_pointer s7i_is_macro_symbol(s7_scheme *sc);
@@ -189,8 +189,8 @@ s7_pointer s7i_is_float_symbol(s7_scheme *sc);
 s7_pointer s7i_is_random_state_symbol(s7_scheme *sc);
 s7_pointer s7i_is_continuation_symbol(s7_scheme *sc);
 /* s7i_is_iterator_symbol migrated to s7_iterator.c (g_is_iterator uses sc->is_iterator_symbol directly) */
-s7_pointer s7i_is_gensym_symbol(s7_scheme *sc);
-s7_pointer s7i_is_syntax_symbol(s7_scheme *sc);
+/* s7i_is_gensym_symbol migrated to s7_scheme_symbol.c (g_is_gensym uses sc->is_gensym_symbol directly) */
+/* s7i_is_syntax_symbol migrated to s7_scheme_symbol.c (g_is_syntax uses sc->is_syntax_symbol directly) */
 /* s7i_is_let_symbol migrated to s7_scheme_let.c (g_is_let uses sc->is_let_symbol directly) */
 bool s7i_is_goto(s7_pointer p);
 bool s7i_is_constant(s7_scheme *sc, s7_pointer p);
@@ -329,9 +329,9 @@ s7_pointer s7i_int_one(s7_scheme *sc);
 /* s7i_iterator_sequence migrated to s7_iterator.c (g_iterator_sequence uses iterator_sequence directly) */
 
 /* symbol helpers */
-bool s7i_is_gensym(s7_pointer p);
-s7_pointer s7i_symbol_name_cell(s7_pointer sym);
-s7_int s7i_symbol_name_length(s7_pointer sym);
+/* s7i_is_gensym migrated to s7_scheme_symbol.c (uses is_gensym macro directly) */
+/* s7i_symbol_name_cell migrated to s7_scheme_symbol.c (uses symbol_name_cell macro directly) */
+/* s7i_symbol_name_length migrated to s7_scheme_symbol.c (uses symbol_name_length macro directly) */
 s7_pointer s7i_make_symbol_with_length(s7_scheme *sc, const char *name, s7_int len);
 s7_pointer s7i_initial_value(s7_pointer symbol);
 void s7i_set_initial_value(s7_pointer symbol, s7_pointer value);

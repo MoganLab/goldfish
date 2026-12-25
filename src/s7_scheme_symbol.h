@@ -30,6 +30,12 @@ s7_pointer g_keyword_to_symbol(s7_scheme *sc, s7_pointer args);
 s7_pointer g_symbol_to_keyword(s7_scheme *sc, s7_pointer args);
 s7_pointer g_string_to_keyword(s7_scheme *sc, s7_pointer args);
 
+/* type predicates (migrated from s7_scheme_predicate.c) */
+s7_pointer g_is_symbol(s7_scheme *sc, s7_pointer args);
+s7_pointer g_is_keyword(s7_scheme *sc, s7_pointer args);
+s7_pointer g_is_syntax(s7_scheme *sc, s7_pointer args);
+s7_pointer g_is_gensym(s7_scheme *sc, s7_pointer args);
+
 /* symbol-initial-value function */
 s7_pointer g_symbol_initial_value(s7_scheme *sc, s7_pointer args);
 
