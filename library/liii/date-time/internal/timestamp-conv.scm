@@ -13,7 +13,6 @@
 ;; License for the specific language governing permissions and limitations
 ;; under the License.
 ;;
-
 ;; Copyright (C) 2024-2026 Arvydas Silanskas
 ;; Copyright (C) 2026 Peter McGoron
 ;;

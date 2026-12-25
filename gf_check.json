@@ -99,8 +99,7 @@
     "no-comment": [
       "bench/",
       "compat/",
-      "demo/",
-      "library/liii/date-time/"
+      "demo/"
     ],
     "define-record-type": [
       {
