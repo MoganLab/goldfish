@@ -29554,7 +29554,7 @@ static void add_shared_ref(shared_info_t *ci, s7_pointer x, int32_t ref_x)
   ci->refs[ci->top++] = ref_x;
 }
 
-Inline bool inline_equal_ref(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) /* pair_equal:lg/list/io, [read] */
+bool inline_equal_ref(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) /* pair_equal:lg/list/io, [read] */
 {
   /* here we know x and y are pointers to the same type of structure */
   int32_t ref_y = (is_collected(y)) ? peek_shared_ref_1(ci, y) : 0;
