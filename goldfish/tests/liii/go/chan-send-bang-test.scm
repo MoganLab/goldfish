@@ -36,7 +36,7 @@
 ;; ch 不是通道时抛出 type-error；向已关闭的通道发送抛出 value-error；
 ;; val 不可序列化时抛出 type-error。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

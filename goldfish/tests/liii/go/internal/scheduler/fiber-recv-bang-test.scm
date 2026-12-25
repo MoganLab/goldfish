@@ -15,7 +15,7 @@
 ;; any
 ;; 通道中的下一个值。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

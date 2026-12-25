@@ -20,7 +20,7 @@
 ;; 对该通道 recv：context 未完成时阻塞，完成后返回 eof-object。
 ;; 可直接用于 select 的取消分支。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

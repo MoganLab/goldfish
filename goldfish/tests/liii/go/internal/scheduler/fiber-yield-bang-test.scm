@@ -17,7 +17,7 @@
 ;; ----
 ;; 协程在让出点保存现场（call/cc），再次被调度时从让出点继续。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

@@ -19,7 +19,7 @@
 ;; 1. 取消是幂等的，重复调用安全。
 ;; 2. 与 select 配合可实现协作式任务取消。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

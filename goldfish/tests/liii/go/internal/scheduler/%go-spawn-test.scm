@@ -3,7 +3,7 @@
 ;;
 ;; 语法
 ;; ----
-;; (%go-spawn names vals code)
+;; (g_go-spawn names vals code)
 ;;
 ;; 参数
 ;; ----
@@ -29,37 +29,37 @@
 ;; names 与 vals 个数不一致时抛出 value-error；
 ;; 变量名不是符号、值不可序列化或 code 不可序列化时抛出 type-error。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 
 ;; 1. 基本投递：worker 会话执行 code 并把结果送回通道
 
 (define ch1 (make-chan 1))
-(%go-spawn '(ch) (list ch1) '((begin (chan-send! ch 42))))
+(g_go-spawn '(ch) (list ch1) '((begin (chan-send! ch 42))))
 (check (chan-recv! ch1 5000) => 42)
 
 ;; 2. 变量绑定：names 与 vals 在 worker 会话中一一对应
 
 (define ch2 (make-chan 1))
-(%go-spawn '(ch x) (list ch2 7) '((begin (chan-send! ch (* x 6)))))
+(g_go-spawn '(ch x) (list ch2 7) '((begin (chan-send! ch (* x 6)))))
 (check (chan-recv! ch2 5000) => 42)
 
 ;; 3. 无变量投递：任务同样被调度执行
 
-(%go-spawn '() '() '((begin 1)))
+(g_go-spawn '() '() '((begin 1)))
 
 ;; 4. 参数错误路径
 
 ;; names 与 vals 个数不一致
-(check-catch 'value-error (%go-spawn '(a) '() '((begin (chan-send! a 1)))))
+(check-catch 'value-error (g_go-spawn '(a) '() '((begin (chan-send! a 1)))))
 ;; 变量名不是符号
-(check-catch 'type-error (%go-spawn '(1) '(1) '((begin (chan-send! 1 1)))))
+(check-catch 'type-error (g_go-spawn '(1) '(1) '((begin (chan-send! 1 1)))))
 ;; 值不可序列化（过程）
 (check-catch 'type-error
-  (%go-spawn '(x) (list (lambda (v) v)) '((begin (chan-send! x 1))))
+  (g_go-spawn '(x) (list (lambda (v) v)) '((begin (chan-send! x 1))))
 ) ;check-catch
 ;; code 不可序列化（过程）
-(check-catch 'type-error (%go-spawn '() '() (lambda () 1)))
+(check-catch 'type-error (g_go-spawn '() '() (lambda () 1)))
 
 (check-report)

@@ -110,6 +110,7 @@
     "no-glue": [
       "bench/",
       "r7rs/scheme/boot.scm",
+      "library/liii/fs-watch.scm",
       "bignum/liii/bignum/patch.scm",
       "goldfish/srfi/srfi-13.scm",
       "tests/"

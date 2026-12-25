@@ -15,7 +15,7 @@
 ;; boolean
 ;; 已完成返回 #t，否则返回 #f。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

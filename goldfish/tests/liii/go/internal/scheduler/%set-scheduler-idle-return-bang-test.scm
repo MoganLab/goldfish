@@ -19,7 +19,7 @@
 ;; 供 worker 会话初始化时调用：worker 会话在调度器空闲时必须返回 C++ 层，
 ;; 以便继续取下一个任务；主会话保持默认的 park 策略。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

@@ -34,7 +34,7 @@
 ;; ----
 ;; ch 不是通道时抛出 type-error。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

@@ -25,7 +25,7 @@
 ;; 2. 必须是源码定义而非 C 层拼装的同构表达式：C 拼装表达式走求值器通用路径，
 ;;    其 continuation 栈布局与源码路径不同，收尾逃逸恢复时参数会被误传入。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 

@@ -20,7 +20,7 @@
 ;; 1. worker 空闲时 gate 事件被空唤醒，本接口负责把挂起的 fiber 拉回调度。
 ;; 2. 仅存在 fiber-chan 挂起时不进入调度器，避免误报 deadlock。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
 
