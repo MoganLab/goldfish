@@ -178,7 +178,7 @@ ldd bin/gf  # 应看到系统 libcurl.so.4 / libssl.so.3 / libcrypto.so.3
 不带任何命令时，将打印帮助信息：
 ```
 > gf
-Goldfish Scheme 18.11.86 by LiiiLabs
+Goldfish Scheme 18.11.87 by LiiiLabs
 
 Commands:
   help             Display help information for gf commands
@@ -200,7 +200,7 @@ Commands:
 `version` 子命令将打印 金鱼Scheme 版本和底层 S7 Scheme 版本：
 ```
 > gf version
-Goldfish Scheme 18.11.86 by LiiiLabs
+Goldfish Scheme 18.11.87 by LiiiLabs
 based on S7 Scheme 11.5 (22-Sep-2025)
 ```
 
