@@ -42,15 +42,15 @@
   ) ;import
   (begin
 
+    ;; 将 C++ glue 返回的 (rss vms shared pss private) 转换为 memory-info 构造器
+    ;; 所需的字段顺序 (rss vms pss shared private)：shared 与 pss 在两处
+    ;; 接口中位置相反，具名形参可避免后续再次错位。
+    (define (%memory-info-from-raw rss vms shared pss private)
+      (memory-info rss vms pss shared private)
+    ) ;define
+
     (define* (process-memory-info (pid (getpid)))
-      (let ((info (g_process-memory-info pid)))
-        (memory-info (car info)
-          (cadr info)
-          (caddr info)
-          (cadddr info)
-          (list-ref info 4)
-        ) ;memory-info
-      ) ;let
+      (apply %memory-info-from-raw (g_process-memory-info pid))
     ) ;define*
 
     (define* (process-num-threads (pid (getpid))) (g_process-num-threads pid))
