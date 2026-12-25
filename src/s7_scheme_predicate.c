@@ -47,7 +47,7 @@ S7_TYPE_PREDICATE(g_is_random_state, s7_is_random_state(p), s7i_is_random_state_
 S7_TYPE_PREDICATE(g_is_continuation, s7i_is_continuation(p), s7i_is_continuation_symbol)
 /* g_is_iterator migrated to s7_iterator.c */
 S7_TYPE_PREDICATE(g_is_syntax, s7_is_syntax(p), s7i_is_syntax_symbol)
-S7_TYPE_PREDICATE(g_is_let, s7_is_let(p), s7i_is_let_symbol)
+/* g_is_let migrated to s7_scheme_let.c */
 /* g_is_c_object migrated to s7_c_object.c */
 
 s7_pointer g_is_procedure(s7_scheme *sc, s7_pointer args)
@@ -110,29 +110,8 @@ s7_pointer g_arity(s7_scheme *sc, s7_pointer args)
 
 /* g_is_c_pointer migrated to s7_c_pointer.c */
 
-s7_pointer g_is_openlet(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer let = s7_car(args);
-  /* if_method_exists_return_value expansion */
-  if (s7i_has_active_methods(sc, let))
-    {
-      s7_pointer func = s7i_find_method_with_let(sc, let, s7i_is_openlet_symbol(sc));
-      if (func != s7_undefined(sc))
-        return(s7_apply_function(sc, func, args));
-    }
-  return(s7_make_boolean(sc, s7i_has_methods(let)));
-}
-
-s7_pointer g_is_funclet(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer let = s7_car(args);
-  if (let == s7i_rootlet(sc)) return(s7_f(sc));
-  if ((s7_is_let(let)) && ((s7i_is_funclet(let)) || (s7i_is_maclet(let))))
-    return(s7_t(sc));
-  if (!s7i_has_active_methods(sc, let))
-    return(s7_f(sc));
-  return(s7i_apply_boolean_method(sc, let, s7i_is_funclet_symbol(sc)));
-}
+/* g_is_openlet migrated to s7_scheme_let.c */
+/* g_is_funclet migrated to s7_scheme_let.c */
 
 /* g_tree_is_cyclic migrated to s7_liii_tree.c */
 

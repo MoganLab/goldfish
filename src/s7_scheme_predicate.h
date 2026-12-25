@@ -47,8 +47,7 @@ s7_pointer g_is_constant(s7_scheme *sc, s7_pointer args);
 s7_pointer g_help(s7_scheme *sc, s7_pointer args);
 s7_pointer g_arity(s7_scheme *sc, s7_pointer args);
 /* g_is_c_pointer migrated to s7_c_pointer.h */
-s7_pointer g_is_openlet(s7_scheme *sc, s7_pointer args);
-s7_pointer g_is_funclet(s7_scheme *sc, s7_pointer args);
+/* g_is_openlet, g_is_funclet migrated to s7_scheme_let.h */
 /* g_tree_is_cyclic migrated to s7_liii_tree.h */
 s7_pointer g_type_of(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_eq(s7_scheme *sc, s7_pointer args);
