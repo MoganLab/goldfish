@@ -250,7 +250,7 @@ s7_pointer s7i_pair_line_number_p_p(s7_scheme *sc, s7_pointer p);
 s7_pointer s7i_reverse_p_p(s7_scheme *sc, s7_pointer p);
 
 /* bridge functions for g_port_line_number migration */
-s7_pointer s7i_port_line_number_p_p(s7_scheme *sc, s7_pointer p);
+/* s7i_port_line_number_p_p migrated to s7_port.c (g_port_line_number uses port_line_number_p_p directly) */
 
 /* bridge functions for g_tree_memq migration */
 bool s7i_tree_memq_b_7pp(s7_scheme *sc, s7_pointer sym, s7_pointer tree);

@@ -186,12 +186,7 @@ s7_pointer g_pair_line_number(s7_scheme *sc, s7_pointer args)
   return(s7i_pair_line_number_p_p(sc, s7_car(args)));
 }
 
-s7_pointer g_port_line_number(s7_scheme *sc, s7_pointer args)
-{
-  #define H_port_line_number "(port-line-number input-file-port) returns the current read line number of port"
-  #define Q_port_line_number s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_input_port_symbol)
-  return(s7i_port_line_number_p_p(sc, (s7_is_null(sc, args)) ? s7_current_input_port(sc) : s7_car(args)));
-}
+/* g_port_line_number migrated to s7_port.c */
 
 /* ---- Pattern B: make_boolean wrappers ---- */
 

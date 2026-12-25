@@ -2862,6 +2862,7 @@ void *Realloc(void *ptr, size_t size);
 #define port_data_size(p)              (T_Prt(p))->object.prt.size
 #define port_display(p)                port_port(p)->pf->displayer
 #define port_filename(p)               port_port(p)->filename
+#define port_line_number(p)            port_port(p)->line_number
 #define port_filename_length(p)        port_port(p)->filename_length
 #define port_is_closed(p)              port_port(p)->is_closed
 #define port_is_binary(p)              port_port(p)->is_binary
