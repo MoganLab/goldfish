@@ -1673,4 +1673,9 @@ extern s7_pointer real_zero, real_NaN, complex_NaN, real_pi, real_one, arity_not
 #ifndef DO_PRINT
 #define DO_PRINT 0
 #endif
+s7_pointer opt_make_float(s7_scheme *sc);
+s7_pointer opt_make_int(s7_scheme *sc);
+s7_pointer opt_wrap_bool(s7_scheme *sc);
+s7_pfunc s7_optimize_1(s7_scheme *sc, s7_pointer expr, bool nv);
+s7_pointer case_value(opt_info *o);
 #endif
