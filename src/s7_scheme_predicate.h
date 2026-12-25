@@ -23,11 +23,11 @@ s7_pointer g_is_integer(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_real(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_complex(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_rational(s7_scheme *sc, s7_pointer args);
-s7_pointer g_is_keyword(s7_scheme *sc, s7_pointer args);
+/* g_is_keyword migrated to s7_scheme_symbol.h */
 s7_pointer g_is_procedure(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_dilambda(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_sequence(s7_scheme *sc, s7_pointer args);
-s7_pointer g_is_symbol(s7_scheme *sc, s7_pointer args);
+/* g_is_symbol migrated to s7_scheme_symbol.h */
 s7_pointer g_is_input_port(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_output_port(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_macro(s7_scheme *sc, s7_pointer args);
@@ -38,8 +38,8 @@ s7_pointer g_is_float(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_random_state(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_continuation(s7_scheme *sc, s7_pointer args);
 /* g_is_iterator migrated to s7_iterator.h */
-s7_pointer g_is_gensym(s7_scheme *sc, s7_pointer args);
-s7_pointer g_is_syntax(s7_scheme *sc, s7_pointer args);
+/* g_is_gensym migrated to s7_scheme_symbol.h */
+/* g_is_syntax migrated to s7_scheme_symbol.h */
 s7_pointer g_is_let(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_goto(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_constant(s7_scheme *sc, s7_pointer args);

@@ -1747,6 +1747,7 @@ s7_pointer inline_make_let_with_slot(s7_scheme *sc, s7_pointer old_let, s7_point
 
 /* is_symbol (macro) */
 #define is_symbol(p)                   (type(p) == T_SYMBOL)
+#define is_gensym(p)                   has_mid_type_bit(T_Sym(p), T_MID_GENSYM)
 
 /* is_t_procedure (macro) */
 #define is_t_procedure(p)              (t_procedure_p[type(p)])

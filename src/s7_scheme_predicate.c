@@ -33,10 +33,10 @@ S7_TYPE_PREDICATE(g_is_number, s7_is_number(p), s7i_is_number_symbol)
 S7_TYPE_PREDICATE(g_is_integer, s7_is_integer(p), s7i_is_integer_symbol)
 S7_TYPE_PREDICATE(g_is_real, s7_is_real(p), s7i_is_real_symbol)
 S7_TYPE_PREDICATE(g_is_rational, s7_is_rational(p), s7i_is_rational_symbol)
-S7_TYPE_PREDICATE(g_is_keyword, s7_is_keyword(p), s7i_is_keyword_symbol)
+/* g_is_keyword migrated to s7_scheme_symbol.c */
 S7_TYPE_PREDICATE(g_is_dilambda, s7_is_dilambda(p), s7i_is_dilambda_symbol)
 S7_TYPE_PREDICATE(g_is_sequence, s7i_is_sequence(p), s7i_is_sequence_symbol)
-S7_TYPE_PREDICATE(g_is_symbol, s7_is_symbol(p), s7i_is_symbol_symbol)
+/* g_is_symbol migrated to s7_scheme_symbol.c */
 S7_TYPE_PREDICATE(g_is_input_port, s7_is_input_port(sc, p), s7i_is_input_port_symbol)
 S7_TYPE_PREDICATE(g_is_output_port, s7_is_output_port(sc, p), s7i_is_output_port_symbol)
 S7_TYPE_PREDICATE(g_is_macro, s7_is_macro(sc, p), s7i_is_macro_symbol)
@@ -46,7 +46,7 @@ S7_TYPE_PREDICATE(g_is_float, s7i_is_t_real(p), s7i_is_float_symbol)
 S7_TYPE_PREDICATE(g_is_random_state, s7_is_random_state(p), s7i_is_random_state_symbol)
 S7_TYPE_PREDICATE(g_is_continuation, s7i_is_continuation(p), s7i_is_continuation_symbol)
 /* g_is_iterator migrated to s7_iterator.c */
-S7_TYPE_PREDICATE(g_is_syntax, s7_is_syntax(p), s7i_is_syntax_symbol)
+/* g_is_syntax migrated to s7_scheme_symbol.c */
 /* g_is_let migrated to s7_scheme_let.c */
 /* g_is_c_object migrated to s7_c_object.c */
 
@@ -71,13 +71,7 @@ s7_pointer g_is_byte(s7_scheme *sc, s7_pointer args)
   return(s7i_apply_boolean_method(sc, p, s7i_is_byte_symbol(sc)));
 }
 
-s7_pointer g_is_gensym(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer p = s7_car(args);
-  if (s7_is_symbol(p) && s7i_is_gensym(p)) return(s7_t(sc));
-  if (!s7i_has_active_methods(sc, p)) return(s7_f(sc));
-  return(s7i_apply_boolean_method(sc, p, s7i_is_gensym_symbol(sc)));
-}
+/* g_is_gensym migrated to s7_scheme_symbol.c */
 
 s7_pointer g_is_goto(s7_scheme *sc, s7_pointer args)
 {
