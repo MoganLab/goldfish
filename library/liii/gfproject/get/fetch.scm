@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; 远程包获取：浅克隆到临时目录，解析 HEAD commit，读取包元数据。
 ;; 未指定 ref 时直接取远端 HEAD；指定 ref 时按分支/标签/commit 检出。
 ;; commit 是写入 lock 的不可变事实。

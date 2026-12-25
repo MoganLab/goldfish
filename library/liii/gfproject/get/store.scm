@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; 用户级 ~/.gf 存储布局：gfproject.json（depends 声明 + tools 注册）、
 ;; gfproject.lock（实际解析到的版本与 commit）、site-lisp（远程包源码缓存）。
 ;; 声明与事实分离：depends 只记录来源；版本事实在 lock 中，安装目录为

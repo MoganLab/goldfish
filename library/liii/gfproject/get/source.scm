@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; gf get 的来源解析：区分本地路径、仓库 URL 与 name@organization 短包名。
 ;; 短包名只是包身份，不含仓库地址；首次安装必须提供 URL/路径（或 --from），
 ;; 安装后由用户级 depends 建立短名到来源的本地映射。

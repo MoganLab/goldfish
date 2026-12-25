@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; gf remove 的卸载编排（gf get -g 的逆操作）：
 ;; 查 depends → 远程删 site-lisp 安装目录（本地开发包只清注册，不动工作副本）
 ;; → 清 depends/lock 条目 → 注销该包拥有的工具绑定。
