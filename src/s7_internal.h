@@ -2898,4 +2898,71 @@ void *Realloc(void *ptr, size_t size);
 #define vector_ndims(p)                vdims_rank(vector_dimension_info(p))
 #define vector_rank(p)                 ((vector_dimension_info(p)) ? vector_ndims(p) : 1)
 
+
+/* typed optimizer function registration (s7_optimizer.c) */
+void s7_set_d_7p_function(s7_scheme *sc, s7_pointer f, s7_d_7p_t df);
+s7_d_7p_t s7_d_7p_function(s7_pointer f);
+void s7_set_d_7pii_function(s7_scheme *sc, s7_pointer f, s7_d_7pii_t df);
+s7_d_7pii_t s7_d_7pii_function(s7_pointer f);
+void s7_set_d_7dd_function(s7_scheme *sc, s7_pointer f, s7_d_7dd_t df);
+s7_d_7dd_t s7_d_7dd_function(s7_pointer f);
+void s7_set_i_7i_function(s7_scheme *sc, s7_pointer f, s7_i_7i_t df);
+s7_i_7i_t s7_i_7i_function(s7_pointer f);
+void s7_set_i_7ii_function(s7_scheme *sc, s7_pointer f, s7_i_7ii_t df);
+s7_i_7ii_t s7_i_7ii_function(s7_pointer f);
+void s7_set_i_iii_function(s7_scheme *sc, s7_pointer f, s7_i_iii_t df);
+s7_i_iii_t s7_i_iii_function(s7_pointer f);
+void s7_set_p_pi_function(s7_scheme *sc, s7_pointer f, s7_p_pi_t df);
+s7_p_pi_t s7_p_pi_function(s7_pointer f);
+void s7_set_p_ppi_function(s7_scheme *sc, s7_pointer f, s7_p_ppi_t df);
+s7_p_ppi_t s7_p_ppi_function(s7_pointer f);
+void s7_set_i_7pi_function(s7_scheme *sc, s7_pointer f, s7_i_7pi_t df);
+s7_i_7pi_t s7_i_7pi_function(s7_pointer f);
+void s7_set_i_7pii_function(s7_scheme *sc, s7_pointer f, s7_i_7pii_t df);
+s7_i_7pii_t s7_i_7pii_function(s7_pointer f);
+void s7_set_i_7piii_function(s7_scheme *sc, s7_pointer f, s7_i_7piii_t df);
+s7_i_7piii_t s7_i_7piii_function(s7_pointer f);
+void s7_set_b_d_function(s7_scheme *sc, s7_pointer f, s7_b_d_t df);
+s7_b_d_t s7_b_d_function(s7_pointer f);
+void s7_set_b_i_function(s7_scheme *sc, s7_pointer f, s7_b_i_t df);
+s7_b_i_t s7_b_i_function(s7_pointer f);
+void s7_set_b_7p_function(s7_scheme *sc, s7_pointer f, s7_b_7p_t df);
+s7_b_7p_t s7_b_7p_function(s7_pointer f);
+void s7_set_b_pp_function(s7_scheme *sc, s7_pointer f, s7_b_pp_t df);
+s7_b_pp_t s7_b_pp_function(s7_pointer f);
+void s7_set_b_7pp_function(s7_scheme *sc, s7_pointer f, s7_b_7pp_t df);
+s7_b_7pp_t s7_b_7pp_function(s7_pointer f);
+void s7_set_d_7d_function(s7_scheme *sc, s7_pointer f, s7_d_7d_t df);
+s7_d_7d_t s7_d_7d_function(s7_pointer f);
+void s7_set_b_pi_function(s7_scheme *sc, s7_pointer f, s7_b_pi_t df);
+s7_b_pi_t s7_b_pi_function(s7_pointer f);
+void s7_set_b_ii_function(s7_scheme *sc, s7_pointer f, s7_b_ii_t df);
+s7_b_ii_t s7_b_ii_function(s7_pointer f);
+void s7_set_b_7ii_function(s7_scheme *sc, s7_pointer f, s7_b_7ii_t df);
+s7_b_7ii_t s7_b_7ii_function(s7_pointer f);
+void s7_set_b_dd_function(s7_scheme *sc, s7_pointer f, s7_b_dd_t df);
+s7_b_dd_t s7_b_dd_function(s7_pointer f);
+void s7_set_p_function(s7_scheme *sc, s7_pointer f, s7_p_t df);
+s7_p_t s7_p_function(s7_pointer f);
+void s7_set_p_pip_function(s7_scheme *sc, s7_pointer f, s7_p_pip_t df);
+s7_p_pip_t s7_p_pip_function(s7_pointer f);
+void s7_set_p_pii_function(s7_scheme *sc, s7_pointer f, s7_p_pii_t df);
+s7_p_pii_t s7_p_pii_function(s7_pointer f);
+void s7_set_p_piip_function(s7_scheme *sc, s7_pointer f, s7_p_piip_t df);
+s7_p_piip_t s7_p_piip_function(s7_pointer f);
+void s7_set_p_pi_unchecked_function(s7_scheme *sc, s7_pointer f, s7_p_pi_t df);
+s7_p_pi_t s7_p_pi_unchecked_function(s7_pointer f);
+void s7_set_p_pip_unchecked_function(s7_scheme *sc, s7_pointer f, s7_p_pip_t df);
+s7_p_pip_t s7_p_pip_unchecked_function(s7_pointer f);
+void s7_set_b_pp_unchecked_function(s7_scheme *sc, s7_pointer f, s7_b_pp_t df);
+s7_b_pp_t s7_b_pp_unchecked_function(s7_pointer f);
+void s7_set_p_i_function(s7_scheme *sc, s7_pointer f, s7_p_i_t df);
+s7_p_i_t s7_p_i_function(s7_pointer f);
+void s7_set_p_ii_function(s7_scheme *sc, s7_pointer f, s7_p_ii_t df);
+s7_p_ii_t s7_p_ii_function(s7_pointer f);
+void s7_set_d_7piid_function(s7_scheme *sc, s7_pointer f, s7_d_7piid_t df);
+s7_d_7piid_t s7_d_7piid_function(s7_pointer f);
+void s7_set_p_dd_function(s7_scheme *sc, s7_pointer f, s7_p_dd_t df);
+s7_p_dd_t s7_p_dd_function(s7_pointer f);
+
 #endif /* S7_INTERNAL_H */
