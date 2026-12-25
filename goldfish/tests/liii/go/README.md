@@ -74,6 +74,7 @@ bin/gf doc "函数名"
 - `(liii go internal channel)` - channel 构造与生命周期原语
 - `(liii go internal scheduler)` - fiber 协程、context 与 worker 会话初始化钩子
 
-以下符号仍从 `(liii go)` 导出，仅供 C++ worker_loop 初始化使用，不属于公开 API：
+以下符号仅由 `(liii go internal scheduler)` 提供，供 C++ worker_loop 初始化使用，
+不从 `(liii go)` 公开入口导出：
 
 - `%set-scheduler-idle-return!` / `%run-worker-task` / `%drain-suspended!`
