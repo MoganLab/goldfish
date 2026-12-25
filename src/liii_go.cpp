@@ -174,7 +174,9 @@ private:
     else {
       s7_load (worker_sc, "r7rs/scheme/boot.scm");
     }
-    s7_eval_c_string (worker_sc, "(import (scheme base) (scheme time) (liii base) (liii go))");
+    s7_eval_c_string (worker_sc, "(import (scheme base) (scheme time) (liii base) (liii go)"
+                                 " (only (liii go internal scheduler)"
+                                 "  %set-scheduler-idle-return! %run-worker-task %drain-suspended!))");
     // 错误处理闭包定义一次并锚定在 rootlet，避免每个任务重建及被 GC 回收
     s7_eval_c_string (worker_sc,
                       "(define *go-err-handler* (lambda (err-tag err-args) (g_worker-notify-error err-tag err-args)))");

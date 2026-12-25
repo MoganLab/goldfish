@@ -155,4 +155,10 @@
 (check-catch 'unbound-variable %go-current-jiffy)
 (check-catch 'unbound-variable %go-elapsed-ms)
 
+;; worker 会话初始化钩子仅由 (liii go internal scheduler) 提供，
+;; 不应从 (liii go) 公开入口泄漏
+(check-catch 'unbound-variable %set-scheduler-idle-return!)
+(check-catch 'unbound-variable %run-worker-task)
+(check-catch 'unbound-variable %drain-suspended!)
+
 (check-report)

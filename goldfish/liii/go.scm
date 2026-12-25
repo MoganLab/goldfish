@@ -26,36 +26,12 @@
     (liii go internal channel)
     (liii go internal scheduler)
   ) ;import
-  (export go
-    go-call
-    go-apply
-    go-apply/source
-    go-worker-count
-    go-active-worker-count
-    go-result
-    go-result-recv!
-    make-chan
-    chan?
-    chan-send!
-    chan-recv!
-    chan-try-recv!
-    chan-try-send!
-    chan-close!
-    chan-closed?
-    select
-    spawn-task
-    spawn-task/source
-    task-result-ok?
-    task-result-error?
-    task-result-value
-    task-result-error-tag
-    task-result-error-args
+  (export go go-call go-apply go-apply/source go-worker-count
+    go-active-worker-count go-result go-result-recv! make-chan chan? chan-send!
+    chan-recv! chan-try-recv! chan-try-send! chan-close! chan-closed? select
+    spawn-task spawn-task/source task-result-ok? task-result-error?
+    task-result-value task-result-error-tag task-result-error-args
     task-result-recv!
-    ;; worker 会话初始化钩子：C++ worker_loop 经 (liii go) 导入后调用。
-    ;; 属内部接口，但为避免 C++ 重编译依赖暂保留于此（见 issue 1436）。
-    %set-scheduler-idle-return!
-    %run-worker-task
-    %drain-suspended!
   ) ;export
   (begin
     (define %go-spawn g_go-spawn)
