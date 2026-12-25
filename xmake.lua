@@ -184,6 +184,7 @@ target ("goldfish") do
     add_files ("src/s7.c", {languages = "c11"})
     add_files ("src/s7_optimizer.c", {languages = "c11"})
     add_files ("src/s7_optimizer_int.c", {languages = "c11"})
+    add_files ("src/s7_optimizer_float.c", {languages = "c11"})
     add_files ("src/s7_c_pointer.c", {languages = "c11"})
     add_files ("src/s7_c_object.c", {languages = "c11"})
     add_files ("src/s7_iterator.c", {languages = "c11"})
