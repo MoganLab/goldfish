@@ -15900,7 +15900,7 @@ static s7_pointer g_less_xf(s7_scheme *sc, s7_pointer args)
   return(method_or_bust(sc, x, sc->lt_symbol, args, sc->type_names[T_REAL], 1));
 }
 
-inline s7_pointer lt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, lt_b_7pp(sc, x, y)));}
+s7_pointer lt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, lt_b_7pp(sc, x, y)));}
 
 s7_pointer s7i_lt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(lt_p_pp(sc, x, y));}
 
@@ -16215,7 +16215,7 @@ static s7_pointer g_greater_xf(s7_scheme *sc, s7_pointer args)
   return(sc->T);
 }
 
-inline s7_pointer gt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, gt_b_7pp(sc, x, y)));}
+s7_pointer gt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, gt_b_7pp(sc, x, y)));}
 bool gt_b_ii(s7_int i1, s7_int i2) {return(i1 > i2);}
 bool gt_b_dd(s7_double i1, s7_double i2) {return(i1 > i2);}
 static s7_pointer gt_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 > x2));}
