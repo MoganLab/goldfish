@@ -28,8 +28,8 @@ s7_pointer g_is_procedure(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_dilambda(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_sequence(s7_scheme *sc, s7_pointer args);
 /* g_is_symbol migrated to s7_scheme_symbol.h */
-s7_pointer g_is_input_port(s7_scheme *sc, s7_pointer args);
-s7_pointer g_is_output_port(s7_scheme *sc, s7_pointer args);
+/* g_is_input_port migrated to s7_port.h */
+/* g_is_output_port migrated to s7_port.h */
 s7_pointer g_is_macro(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_undefined(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_eof_object(s7_scheme *sc, s7_pointer args);
@@ -54,9 +54,9 @@ s7_pointer g_is_eq(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_eqv(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_equal(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_equivalent(s7_scheme *sc, s7_pointer args);
-s7_pointer g_is_port_closed(s7_scheme *sc, s7_pointer args);
-s7_pointer g_is_binary_port(s7_scheme *sc, s7_pointer args);
-s7_pointer g_is_textual_port(s7_scheme *sc, s7_pointer args);
+/* g_is_port_closed migrated to s7_port.h */
+/* g_is_binary_port migrated to s7_port.h */
+/* g_is_textual_port migrated to s7_port.h */
 s7_pointer g_mark_port_binary(s7_scheme *sc, s7_pointer args);
 /* g_iterator_sequence migrated to s7_iterator.h */
 /* g_c_pointer_info, g_c_pointer_type migrated to s7_c_pointer.h */

@@ -2864,6 +2864,9 @@ void *Realloc(void *ptr, size_t size);
 #define port_filename(p)               port_port(p)->filename
 #define port_filename_length(p)        port_port(p)->filename_length
 #define port_is_closed(p)              port_port(p)->is_closed
+#define port_is_binary(p)              port_port(p)->is_binary
+#define is_input_port(p)               (type(p) == T_INPUT_PORT)
+#define is_output_port(p)              (type(p) == T_OUTPUT_PORT)
 #define port_position(p)               (T_Prt(p))->object.prt.point
 #define port_type(p)                   port_port(p)->ptype
 #define is_random_state(p)             (type(p) == T_RANDOM_STATE)

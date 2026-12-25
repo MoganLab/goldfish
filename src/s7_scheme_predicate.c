@@ -37,8 +37,8 @@ S7_TYPE_PREDICATE(g_is_rational, s7_is_rational(p), s7i_is_rational_symbol)
 S7_TYPE_PREDICATE(g_is_dilambda, s7_is_dilambda(p), s7i_is_dilambda_symbol)
 S7_TYPE_PREDICATE(g_is_sequence, s7i_is_sequence(p), s7i_is_sequence_symbol)
 /* g_is_symbol migrated to s7_scheme_symbol.c */
-S7_TYPE_PREDICATE(g_is_input_port, s7_is_input_port(sc, p), s7i_is_input_port_symbol)
-S7_TYPE_PREDICATE(g_is_output_port, s7_is_output_port(sc, p), s7i_is_output_port_symbol)
+/* g_is_input_port migrated to s7_port.c */
+/* g_is_output_port migrated to s7_port.c */
 S7_TYPE_PREDICATE(g_is_macro, s7_is_macro(sc, p), s7i_is_macro_symbol)
 S7_TYPE_PREDICATE(g_is_undefined, s7i_is_undefined(p), s7i_is_undefined_symbol)
 S7_TYPE_PREDICATE(g_is_eof_object, s7i_is_eof(p), s7i_is_eof_object_symbol)
@@ -141,31 +141,9 @@ s7_pointer g_is_equivalent(s7_scheme *sc, s7_pointer args)
   return(s7_make_boolean(sc, s7_is_equivalent(sc, s7_car(args), s7_cadr(args))));
 }
 
-s7_pointer g_is_port_closed(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer port = s7_car(args);
-  if (s7_is_input_port(sc, port) || s7_is_output_port(sc, port))
-    return(s7_make_boolean(sc, s7i_port_is_closed(port)));
-  if ((port == s7_current_output_port(sc)) && (port == s7_f(sc)))
-    return(s7_f(sc));
-  return(s7i_method_or_bust_p(sc, port, "port-closed?", "a port"));
-}
-
-s7_pointer g_is_binary_port(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer port = s7_car(args);
-  if (s7_is_input_port(sc, port) || s7_is_output_port(sc, port))
-    return(s7_make_boolean(sc, s7i_port_is_binary(port)));
-  return(s7_f(sc));
-}
-
-s7_pointer g_is_textual_port(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer port = s7_car(args);
-  if (s7_is_input_port(sc, port) || s7_is_output_port(sc, port))
-    return(s7_make_boolean(sc, !s7i_port_is_binary(port)));
-  return(s7_f(sc));
-}
+/* g_is_port_closed migrated to s7_port.c */
+/* g_is_binary_port migrated to s7_port.c */
+/* g_is_textual_port migrated to s7_port.c */
 
 s7_pointer g_mark_port_binary(s7_scheme *sc, s7_pointer args)
 {
