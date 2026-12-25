@@ -108,6 +108,7 @@ s7_complex s7_to_c_complex(s7_pointer z);
 #define nil_string (s7i_nil_string())
 #define c_object_ref(Sc, p)            c_object_info(Sc, p)->ref
 #define hash_table_checker(p)          (T_Hsh(p))->object.hasher.hash_func
+#define port_file(p)                   port_port(p)->file
 #define hash_table_mapper(p)           (T_Hsh(p))->object.hasher.loc
 #define numerator(p)                   (T_Frc(p))->object.number.fraction_value.numerator
 #define denominator(p)                 (T_Frc(p))->object.number.fraction_value.denominator
