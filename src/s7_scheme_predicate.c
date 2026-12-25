@@ -48,7 +48,7 @@ S7_TYPE_PREDICATE(g_is_continuation, s7i_is_continuation(p), s7i_is_continuation
 S7_TYPE_PREDICATE(g_is_iterator, s7_is_iterator(p), s7i_is_iterator_symbol)
 S7_TYPE_PREDICATE(g_is_syntax, s7_is_syntax(p), s7i_is_syntax_symbol)
 S7_TYPE_PREDICATE(g_is_let, s7_is_let(p), s7i_is_let_symbol)
-S7_TYPE_PREDICATE(g_is_c_object, s7_is_c_object(p), s7i_is_c_object_symbol)
+/* g_is_c_object migrated to s7_c_object.c */
 
 s7_pointer g_is_procedure(s7_scheme *sc, s7_pointer args)
 {
@@ -214,28 +214,7 @@ s7_pointer g_iterator_sequence(s7_scheme *sc, s7_pointer args)
 }
 
 /* g_c_pointer_info, g_c_pointer_type migrated to s7_c_pointer.c */
-
-s7_pointer g_c_object_type(s7_scheme *sc, s7_pointer args)
-{
-  #define H_c_object_type "(c-object-type obj) returns the c_object's type tag."
-  #define Q_c_object_type s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_c_object_symbol)
-
-  s7_pointer cobj = s7_car(args);
-  if (!s7_is_c_object(cobj))
-    return(s7i_sole_arg_method_or_bust(sc, cobj, "c-object-type", args, "a c-object"));
-  return(s7_make_integer(sc, s7_c_object_type(cobj)));
-}
-
-s7_pointer g_c_object_let(s7_scheme *sc, s7_pointer args)
-{
-  #define H_c_object_let "(c-object-let obj) returns the c_object's local let, if any."
-  #define Q_c_object_let s7_make_signature(sc, 2, sc->is_let_symbol, sc->is_c_object_symbol)
-
-  s7_pointer cobj = s7_car(args);
-  if (!s7_is_c_object(cobj))
-    return(s7i_sole_arg_method_or_bust(sc, cobj, "c-object-let", args, "a c-object"));
-  return(s7_c_object_let(cobj));
-}
+/* g_c_object_type, g_c_object_let migrated to s7_c_object.c */
 
 /* ---- Pattern A: thin wrappers (delegate to one internal helper) ---- */
 

@@ -2766,6 +2766,7 @@ void *Realloc(void *ptr, size_t size);
 #define c_object_to_list(Sc, p)        c_object_info(Sc, p)->to_list
 #define c_object_to_string(Sc, p)      c_object_info(Sc, p)->to_string
 #define c_object_type(p)               (T_Obj(p))->object.c_obj.type
+#define c_object_let(p)                T_Let((T_Obj(p))->object.c_obj.let)
 #define c_object_value(p)              (T_Obj(p))->object.c_obj.value
 #define c_pointer(p)                   (T_Ptr(p))->object.cptr.c_pointer
 #define c_pointer_info(p)              (T_Ptr(p))->object.cptr.info
