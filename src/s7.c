@@ -411,6 +411,7 @@
 #include "s7_scheme_predicate.h"
 #include "s7_c_pointer.h"
 #include "s7_c_object.h"
+#include "s7_iterator.h"
 #include "s7_liii_bitwise.h"
 #include "s7_liii_string.h"
 #include "s7_liii_hash_table.h"
@@ -17282,7 +17283,7 @@ s7_pointer s7i_is_byte_symbol(s7_scheme *sc) {return(sc->is_byte_symbol);}
 s7_pointer s7i_is_float_symbol(s7_scheme *sc) {return(sc->is_float_symbol);}
 s7_pointer s7i_is_random_state_symbol(s7_scheme *sc) {return(sc->is_random_state_symbol);}
 s7_pointer s7i_is_continuation_symbol(s7_scheme *sc) {return(sc->is_continuation_symbol);}
-s7_pointer s7i_is_iterator_symbol(s7_scheme *sc) {return(sc->is_iterator_symbol);}
+/* s7i_is_iterator_symbol migrated to s7_iterator.c (g_is_iterator uses sc->is_iterator_symbol directly) */
 s7_pointer s7i_is_gensym_symbol(s7_scheme *sc) {return(sc->is_gensym_symbol);}
 s7_pointer s7i_is_syntax_symbol(s7_scheme *sc) {return(sc->is_syntax_symbol);}
 s7_pointer s7i_is_let_symbol(s7_scheme *sc) {return(sc->is_let_symbol);}
@@ -20222,11 +20223,11 @@ static s7_pointer titr_pos(s7_scheme *sc, s7_pointer iter, const char *func, int
 
 
 /* -------------------------------- iterator? -------------------------------- */
-/* g_is_iterator is now defined in s7_scheme_predicate.c */
+/* g_is_iterator is now defined in s7_iterator.c */
   #define H_is_iterator "(iterator? obj) returns #t if obj is an iterator."
   #define Q_is_iterator sc->pl_bt
 
-bool s7_is_iterator(s7_pointer obj) {return(is_iterator(obj));}
+/* s7_is_iterator moved to s7_iterator.c */
 
 static bool is_iterator_b_7p(s7_scheme *sc, s7_pointer obj) {return(g_is_iterator(sc, set_plist_1(sc, obj)) != sc->F);}
 
@@ -20725,12 +20726,9 @@ static bool op_implicit_iterate(s7_scheme *sc)
 
 
 /* -------------------------------- iterator-at-end? -------------------------------- */
-bool s7_iterator_is_at_end(s7_scheme *sc, s7_pointer obj)
-{
-  if (!is_iterator(obj))
-    sole_arg_wrong_type_error_nr(sc, sc->iterator_is_at_end_symbol, obj, sc->type_names[T_ITERATOR]);
-  return(!iter_ok(obj));
-}
+/* s7_iterator_is_at_end moved to s7_iterator.c */
+  #define H_iterator_is_at_end "(iterator-at-end? iter) returns #t if the iterator has reached the end of its sequence."
+  #define Q_iterator_is_at_end s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->is_iterator_symbol)
 
 static bool iterator_is_at_end_b_7p(s7_scheme *sc, s7_pointer obj)
 {
@@ -20739,19 +20737,11 @@ static bool iterator_is_at_end_b_7p(s7_scheme *sc, s7_pointer obj)
   return(!iter_ok(obj));
 }
 
-static s7_pointer g_iterator_is_at_end(s7_scheme *sc, s7_pointer args)
-{
-  #define H_iterator_is_at_end "(iterator-at-end? iter) returns #t if the iterator has reached the end of its sequence."
-  #define Q_iterator_is_at_end s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->is_iterator_symbol)
-  s7_pointer iter = car(args);
-  if (!is_iterator(iter))
-    return(sole_arg_method_or_bust(sc, iter, sc->iterator_is_at_end_symbol, args, sc->type_names[T_ITERATOR]));
-  return(make_boolean(sc, !iter_ok(iter)));
-}
+/* g_iterator_is_at_end is now defined in s7_iterator.c */
 
 
 /* -------------------------------- iterator-sequence -------------------------------- */
-/* g_iterator_sequence is now defined in s7_scheme_predicate.c */
+/* g_iterator_sequence is now defined in s7_iterator.c */
   #define H_iterator_sequence "(iterator-sequence iterator) returns the sequence that iterator is traversing."
   #define Q_iterator_sequence s7_make_signature(sc, 2, sc->is_sequence_symbol, sc->is_iterator_symbol)
 
@@ -20861,7 +20851,7 @@ bool s7i_is_subvector(s7_pointer p) {return(is_subvector(p));}
 
 s7_pointer s7i_int_one(s7_scheme *sc) {(void)sc; return(int_one);}
 
-s7_pointer s7i_iterator_sequence(s7_pointer iter) {return(iterator_sequence(iter));}
+/* s7i_iterator_sequence migrated to s7_iterator.c (g_iterator_sequence uses iterator_sequence directly) */
 
 s7_int s7i_subvector_position(s7_pointer p)
 {

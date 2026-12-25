@@ -37,7 +37,7 @@ s7_pointer g_is_byte(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_float(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_random_state(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_continuation(s7_scheme *sc, s7_pointer args);
-s7_pointer g_is_iterator(s7_scheme *sc, s7_pointer args);
+/* g_is_iterator migrated to s7_iterator.h */
 s7_pointer g_is_gensym(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_syntax(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_let(s7_scheme *sc, s7_pointer args);
@@ -59,7 +59,7 @@ s7_pointer g_is_port_closed(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_binary_port(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_textual_port(s7_scheme *sc, s7_pointer args);
 s7_pointer g_mark_port_binary(s7_scheme *sc, s7_pointer args);
-s7_pointer g_iterator_sequence(s7_scheme *sc, s7_pointer args);
+/* g_iterator_sequence migrated to s7_iterator.h */
 /* g_c_pointer_info, g_c_pointer_type migrated to s7_c_pointer.h */
 /* g_c_object_type, g_c_object_let migrated to s7_c_object.h */
 /* g_c_pointer_weak1, g_c_pointer_weak2 migrated to s7_c_pointer.h */
