@@ -6,8 +6,8 @@
  * Bill Schottstaedt, bil@ccrma.stanford.edu
  */
 
-#include "s7_scheme_symbol.h"
 #include "s7_internal.h"
+#include "s7_scheme_symbol.h"
 #include "s7_internal_helpers.h"
 #include <string.h>
 
