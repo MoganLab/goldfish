@@ -13,7 +13,6 @@
 ;; License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; 外部项目加载：用户层 / 项目层通过 tools_dir 注册的工具有可能位于
 ;; 另一个独立项目（如 ~/git/gfcode）。该项目的 domains 只属于它自己的
 ;; gfproject.json，不能复制进用户配置，也不能与当前项目 domains 合并。

@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; gfproject.json 顶层 goldfish-version 字段的读取与运行期检查。
 ;; 字段可选，缺省时不限制；非空时必须是合法的版本范围表达式
 ;; （由 (liii semver) 的 semver-range-valid? 解释）。检查只覆盖
@@ -103,8 +102,10 @@
         (if (not ext-root)
           #t
           (let ((user-path (gfproject-find-user-path)))
-            (if (and user-path
-                     (string=? ext-root (path->string (path-parent (path user-path)))))
+            (if
+              (and user-path
+                (string=? ext-root (path->string (path-parent (path user-path))))
+              ) ;and
               #t
               (let ((cfg-path (path-join ext-root "gfproject.json")))
                 (gfproject-check-goldfish-version! (gfproject-read-file cfg-path)

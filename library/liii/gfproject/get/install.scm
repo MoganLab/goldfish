@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; 用户级安装编排：解析来源 → 获取项目 → 校验包身份 → 落盘/登记 →
 ;; 自动编辑 ~/.gf/gfproject.json（depends + tools）与 gfproject.lock。
 ;; 本地路径是开发模式：不复制源码，depends 记 path，lock 记 version=dev。

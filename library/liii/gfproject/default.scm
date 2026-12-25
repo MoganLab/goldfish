@@ -13,7 +13,6 @@
 ;; See the License for the specific language governing permissions and
 ;; limitations under the License.
 ;;
-
 ;; 无参数 gf 的默认工具只从用户级配置加载，不受当前项目注册影响。
 (define-library (liii gfproject default)
   (import (scheme base) (liii gfproject config) (liii gfproject tools))
