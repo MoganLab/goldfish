@@ -153,7 +153,7 @@ block_t *mallocate_empty_block(s7_scheme *sc)
   return(b);
 }
 
-extern inline s7_pointer make_simple_vector(s7_scheme *sc, s7_int len) /* len >= 0 and < max */
+extern s7_pointer make_simple_vector(s7_scheme *sc, s7_int len) /* len >= 0 and < max */
 {
   s7_pointer vect;
   block_t *b = mallocate_vector(sc, len * sizeof(s7_pointer));

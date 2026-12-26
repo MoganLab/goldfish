@@ -25,7 +25,7 @@ s7_pointer float_vector_setter(s7_scheme *sc, s7_pointer vec, s7_int loc, s7_poi
 s7_pointer complex_vector_setter(s7_scheme *sc, s7_pointer vec, s7_int loc, s7_pointer val);
 s7_pointer byte_vector_setter(s7_scheme *sc, s7_pointer vec, s7_int loc, s7_pointer val);
 block_t *mallocate_empty_block(s7_scheme *sc);
-extern inline s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
+s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
 s7_pointer make_simple_float_vector(s7_scheme *sc, s7_int len);
 s7_pointer make_simple_complex_vector(s7_scheme *sc, s7_int len);
 s7_pointer make_simple_int_vector(s7_scheme *sc, s7_int len);
