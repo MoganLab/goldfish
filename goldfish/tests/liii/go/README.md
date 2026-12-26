@@ -61,14 +61,6 @@ bin/gf doc "函数名"
 - `go-worker-count` - 查询 worker 线程池配置上限（等于硬件核心数）
 - `go-active-worker-count` - 查询当前已创建的 worker 线程数
 
-兼容接口（deprecated，将随下游迁移完成移除）：
-
-- `go-call` - 过程版本的 go
-- `go-apply` - `spawn-task` 的旧名称
-- `go-apply/source` - `spawn-task/source` 的旧名称
-- `go-result` - 同 go，但返回结果 channel（`(ok value)` \| `(error tag args)`）
-- `go-result-recv!` - `task-result-recv!` 的旧名称
-
 ### 三、内部库（不属于公开 API）
 
 - `(liii go internal channel)` - channel 构造与生命周期原语
