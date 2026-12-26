@@ -39,6 +39,9 @@ s7_pointer s7i_ld_open_and_protect_input_string(s7_scheme *sc, s7_pointer str);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if WITH_C_LOADER
+#include <dlfcn.h>
+#endif
 
 /* -------------------------------- load -------------------------------- */
 /* lock_scope_t and TRACK moved to s7_load.h */
