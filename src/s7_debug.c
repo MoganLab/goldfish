@@ -28,6 +28,7 @@
 #include "s7_liii_hash_table.h"
 #include "s7_liii_tree.h"
 #include "s7_debug.h"
+
 #define H_profile_in "(profile-in e) is the profiler hook into closures"
 #define Q_profile_in s7_make_signature(sc, 3, sc->T, sc->is_integer_symbol, sc->is_let_symbol)
 
