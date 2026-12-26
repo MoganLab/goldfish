@@ -27,6 +27,7 @@
 #include "s7_liii_hash_table.h"
 #include "s7_liii_tree.h"
 #include "s7_vector_core.h"
+s7_complex s7_to_c_complex(s7_pointer z);
 s7_pointer s7i_vc_complex_at(s7_scheme *sc, s7_pointer vect, s7_int i);
 void s7i_vc_check_list_validity(s7_scheme *sc, const char *caller, s7_pointer lst);
 s7_pointer s7i_vc_copy_proper_list(s7_scheme *sc, s7_pointer lst);
