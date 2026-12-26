@@ -15360,6 +15360,7 @@ static void stderr_display(s7_scheme *sc, const char *str, s7_pointer port) {if 
 /* -------- skip-to-newline / white space / name readers moved to s7_scheme_read.c -------- */
 token_t file_read_semicolon(s7_scheme *sc, s7_pointer port);
 token_t string_read_semicolon(s7_scheme *sc, s7_pointer port);
+static token_t token(s7_scheme *sc);
 int32_t s7i_token(s7_scheme *sc) {return(token(sc));}
 
 
