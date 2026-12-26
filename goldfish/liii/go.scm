@@ -26,8 +26,7 @@
     (liii go internal channel)
     (liii go internal scheduler)
   ) ;import
-  (export go go-call go-apply go-apply/source go-worker-count
-    go-active-worker-count go-result go-result-recv! make-chan chan? chan-send!
+  (export go go-worker-count go-active-worker-count make-chan chan? chan-send!
     chan-recv! chan-try-recv! chan-try-send! chan-close! chan-closed? select
     spawn-task spawn-task/source task-result-ok? task-result-error?
     task-result-value task-result-error-tag task-result-error-args
@@ -101,11 +100,11 @@
       ) ;let
     ) ;define
 
-    ;; (go (captured-vars ...) body ...) 在后台 worker 线程的独立 s7 会话中执行 body。
+    ;; (go (fn arg ...)) 在后台 worker 线程的独立 s7 会话中执行函数调用。
     ;; 注意：捕获变量只支持可序列化的数据类型（数字、字符串、符号、列表、vector、
     ;; bytevector、channel、let 等），不支持过程/闭包——传入函数会在 spawn 时
     ;; 抛 type-error。在 body 中直接引用全局函数名（如 car、display）即可，无需捕获。
-    (define (go-call fn . args)
+    (define (%go-fire-and-forget fn . args)
       (if (not (procedure? fn))
         (error 'type-error "go: target must be a procedure" fn)
       ) ;if
@@ -124,13 +123,11 @@
       ) ;let
     ) ;define
 
-    (define %go-call go-call)
-
     (define-syntax go
       (lambda (stx)
         (syntax-case stx
           ()
-          ((_ (fn arg ...)) (syntax (go-call fn arg ...)))
+          ((_ (fn arg ...)) (syntax (%go-fire-and-forget fn arg ...)))
           (_ (error 'syntax-error
                "go: invalid syntax, expected (go (fn arg ...))"
                (syntax->datum stx)
@@ -141,34 +138,34 @@
     ) ;define-syntax
 
     ;; -----------------------------------------------------------------------
-    ;; go-result：带结果回传的 go。worker 执行完毕（含异常路径）后把结果送入
-    ;; 缓冲 1 的结果 channel，接收端不会因任务异常而永久死等。
-    ;; 结果对象协议：(ok value) | (error tag args)
+    ;; task-result-recv!：从任务结果 channel 接收并拆包。任务结束（含异常路径）
+    ;; 后向 channel 送入恰好一个结果信封 (ok value) | (error tag args)，接收端
+    ;; 不会因任务异常而永久死等。
     ;; -----------------------------------------------------------------------
 
-    (define *go-result-timeout-sentinel* (cons #f #f))
+    (define *task-result-timeout-sentinel* (cons #f #f))
 
-    (define (%go-result-unwrap r)
+    (define (%task-result-unwrap r)
       (cond
        ((and (pair? r) (eq? (car r) 'ok) (pair? (cdr r))) (cadr r))
        ((and (pair? r) (eq? (car r) 'error) (pair? (cdr r)))
         (apply error (cadr r) (caddr r))
        ) ;
-       (else (error 'type-error "go-result-recv!: invalid result object" r))
+       (else (error 'type-error "task-result-recv!: invalid result object" r))
       ) ;cond
     ) ;define
 
-    (define go-result-recv!
+    (define task-result-recv!
       (case-lambda
-       ((ch) (%go-result-unwrap (chan-recv! ch)))
+       ((ch) (%task-result-unwrap (chan-recv! ch)))
        ((ch timeout-ms)
-        (let ((r (chan-recv! ch timeout-ms *go-result-timeout-sentinel*)))
-          (if (eq? r *go-result-timeout-sentinel*)
+        (let ((r (chan-recv! ch timeout-ms *task-result-timeout-sentinel*)))
+          (if (eq? r *task-result-timeout-sentinel*)
             (error 'timeout-error
-              "go-result-recv!: timed out waiting for result"
+              "task-result-recv!: timed out waiting for result"
               timeout-ms
             ) ;error
-            (%go-result-unwrap r)
+            (%task-result-unwrap r)
           ) ;if
         ) ;let
        ) ;
@@ -209,62 +206,10 @@
       ) ;if
     ) ;define
 
-    ;; task-result-recv!：go-result-recv! 的新名称，语义不变。
-    (define task-result-recv! go-result-recv!)
-
-    ;; 内层 catch 覆盖"返回值/异常参数不可序列化"的失败：降级为 stderr 报告
-    ;; （*go-err-handler* 只在 worker 会话中定义，此处引用不会出现在主会话）
-    (define (%go-result-spawn vars vals body rc-sym rc)
-      (let ((libs (%go-active-libs)))
-        (%go-spawn (append vars (list rc-sym))
-          (append vals (list rc))
-          `(begin
-             ,@(%go-worker-prelude libs)
-             (catch #t
-               (lambda ,() (chan-send! ,rc-sym (list 'ok (begin ,@body))))
-               (lambda (tag args)
-                 (catch #t
-                   (lambda ,() (chan-send! ,rc-sym (list 'error tag args)))
-                   (lambda (t2 a2) (*go-err-handler* t2 a2))))))
-        ) ;%go-spawn
-      ) ;let
-    ) ;define
-
-    (define-syntax go-result
-      (lambda (stx)
-        (syntax-case stx
-          ()
-          ((_ first . rest)
-           (let* ((rc (car (generate-temporaries '(#f))))
-                  (first-datum (syntax->datum (syntax first)))
-                  (is-vars? (and (list? first-datum) (every symbol? first-datum) (pair? (syntax rest)))
-                  ) ;is-vars?
-                 ) ;
-             (let ((real-vars (if is-vars? (syntax first) '()))
-                   (real-body (if is-vars? (syntax rest) (syntax (first . rest))))
-                  ) ;
-               (quasisyntax
-                 (let (((unsyntax rc) (make-chan 1)))
-                   (%go-result-spawn '(unsyntax (syntax->datum real-vars))
-                     (list (unsyntax-splicing (if is-vars? (syntax first) '())))
-                     '(unsyntax (syntax->datum real-body))
-                     '(unsyntax rc)
-                     (unsyntax rc)
-                   ) ;%go-result-spawn
-                   (unsyntax rc)
-                 ) ;let
-               ) ;quasisyntax
-             ) ;let
-           ) ;let*
-          ) ;
-        ) ;syntax-case
-      ) ;lambda
-    ) ;define-syntax
-
     ;; -----------------------------------------------------------------------
-    ;; go-apply：把 (apply f args) 投递到后台 worker，结果按 go-result 协议
-    ;; 送入调用方指定的 channel。与 go/go-result 不同，f 的词法自由变量中
-    ;; 的可序列化数据会自动捕获运输，无需显式列出。
+    ;; spawn-task / spawn-task/source：把 (apply f args) 投递到后台 worker，
+    ;; 结果按任务结果协议送入调用方指定的 channel。f 的词法自由变量中的
+    ;; 可序列化数据会自动捕获运输，无需显式列出。
     ;; -----------------------------------------------------------------------
 
     ;; 提取 lambda 源码参数列表中的参数名（默认参数 (name default) 取 name）
@@ -330,7 +275,7 @@
              (captured (%go-free-vars src env))
              ;; 参数名用 gensym，避免与用户捕获的自由变量重名
              (arg-names (map (lambda (a) (gensym "go-arg")) args))
-             (ch-sym (gensym "go-apply-ch"))
+             (ch-sym (gensym "spawn-task-ch"))
              (names (append arg-names (map car captured) (list ch-sym)))
              (vals (append args (map cdr captured) (list ch)))
              (code
@@ -369,12 +314,7 @@
       ) ;let
     ) ;define
 
-    ;; go-apply：旧名称，兼容包装。
-    (define (go-apply f args ch)
-      (spawn-task f args ch)
-    ) ;define
-
-    ;; go-apply/source：go-apply 的源码级变体。src 是过程源码表达式（lambda
+    ;; spawn-task/source：spawn-task 的源码级变体。src 是过程源码表达式（lambda
     ;; 列表，或解析为过程的全局符号），env 是自由变量的捕获环境（通常是
     ;; 定义点的 funclet 或其派生 inlet）。供需要把多个过程的来源组合成一个
     ;; worker 的调用方（如 (liii par) 的分块 worker）使用，避免在主会话
@@ -395,11 +335,6 @@
         (type-error "spawn-task/source: fourth argument must be a channel" ch)
       ) ;unless
       (%go-ship-apply src env args ch)
-    ) ;define
-
-    ;; go-apply/source：旧名称，兼容包装。
-    (define (go-apply/source src env args ch)
-      (spawn-task/source src env args ch)
     ) ;define
 
     (define-syntax select
