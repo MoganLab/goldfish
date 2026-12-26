@@ -58,6 +58,7 @@ s7_pointer hash_table_fill(s7_scheme *sc, s7_pointer args);
 s7_pointer hash_table_reverse(s7_scheme *sc, s7_pointer old_table);
 
 extern hash_map_t default_hash_map[NUM_TYPES];
+bool floats_are_equivalent(s7_scheme *sc, s7_double x, s7_double y);
 
 #ifdef __cplusplus
 }
