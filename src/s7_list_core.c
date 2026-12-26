@@ -42,8 +42,8 @@ s7_pointer s7i_lc_make_let_two_slots(s7_scheme *sc, s7_pointer ol, s7_pointer s1
 void s7i_lc_clear_all_optimizations(s7_scheme *sc, s7_pointer p);
 bool s7i_lc_xc_parts_equal(s7_pointer x, s7_pointer y);
 s7_pointer s7i_lc_find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer sym);
-s7_pointer s7i_lc_sequence_length(s7_scheme *sc, s7_pointer obj);
-s7_pointer s7i_lc_sequence_is_empty(s7_scheme *sc, s7_pointer obj);
+s7_int s7i_lc_sequence_length(s7_scheme *sc, s7_pointer obj);
+bool s7i_lc_sequence_is_empty(s7_scheme *sc, s7_pointer obj);
 s7_pointer s7i_lc_wrong_num_args(s7_scheme *sc, const char *msg, s7_int len, s7_pointer args);
 s7_pointer s7i_lc_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args);
 const char *s7i_lc_ordinal(int i);

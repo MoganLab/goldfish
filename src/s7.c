@@ -60061,8 +60061,8 @@ s7_pointer s7i_lc_make_let_two_slots(s7_scheme *sc, s7_pointer ol, s7_pointer s1
 void s7i_lc_clear_all_optimizations(s7_scheme *sc, s7_pointer p) { clear_all_optimizations(sc, p); }
 bool s7i_lc_xc_parts_equal(s7_pointer x, s7_pointer y) { return xc_parts_equal(x, y); }
 s7_pointer s7i_lc_find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer sym) { return find_method_with_let(sc, let, sym); }
-s7_pointer s7i_lc_sequence_length(s7_scheme *sc, s7_pointer obj) { return sequence_length(sc, obj); }
-s7_pointer s7i_lc_sequence_is_empty(s7_scheme *sc, s7_pointer obj) { return sequence_is_empty(sc, obj); }
+s7_int s7i_lc_sequence_length(s7_scheme *sc, s7_pointer obj) { return sequence_length(sc, obj); }
+bool s7i_lc_sequence_is_empty(s7_scheme *sc, s7_pointer obj) { return sequence_is_empty(sc, obj); }
 s7_pointer s7i_lc_wrong_num_args(s7_scheme *sc, const char *msg, s7_int len, s7_pointer args) { wrong_number_of_arguments_error_nr(sc, msg, len, args); return sc->F; }
 s7_pointer s7i_lc_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args) { return s7_copy_1(sc, caller, args); }
 const char *s7i_lc_ordinal(int i) { return ordinal[i]; }
