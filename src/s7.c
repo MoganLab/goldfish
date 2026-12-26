@@ -169,11 +169,8 @@
 
 #include "s7_starlet.h"
 #include "s7_defs.h"
-<<<<<<< HEAD
 #include "s7_vector_core.h"
-=======
 #include "s7_gc.h"
->>>>>>> origin/main
 #include "s7_list_core.h"
 #include "s7_sort.h"
 #include "s7_load.h"
