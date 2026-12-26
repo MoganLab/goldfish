@@ -29,35 +29,35 @@
 #include "s7_let_core.h"
 #include "s7_symbol.h"
 #include "s7_starlet.h"
-s7_pointer s7i_lc_alloc_pointer(s7_scheme *sc);
-void s7i_lc_add_semipermanent_let_or_slot(s7_scheme *sc, s7_pointer obj);
-void s7i_lc_remove_from_heap(s7_scheme *sc, s7_pointer x);
-s7_pointer s7i_lc_petrify(s7_scheme *sc, s7_pointer x);
+s7_pointer s7i_letc_alloc_pointer(s7_scheme *sc);
+void s7i_letc_add_semipermanent_let_or_slot(s7_scheme *sc, s7_pointer obj);
+void s7i_letc_remove_from_heap(s7_scheme *sc, s7_pointer x);
+s7_pointer s7i_letc_petrify(s7_scheme *sc, s7_pointer x);
 void *s7i_sym_permalloc(s7_scheme *sc, s7_int bytes);
-void s7i_lc_remove_gensym_from_heap(s7_scheme *sc, s7_pointer x);
+void s7i_letc_remove_gensym_from_heap(s7_scheme *sc, s7_pointer x);
 no_return void wrong_number_of_arguments_error_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer args);
 
 s7_pointer make_semipermanent_let(s7_scheme *sc, s7_pointer vars)
 {
   s7_pointer slot;
-  const s7_pointer let = s7i_lc_alloc_pointer(sc);
+  const s7_pointer let = s7i_letc_alloc_pointer(sc);
   set_full_type(let, T_LET | T_SAFE_PROCEDURE | T_UNHEAP);
   let_set_id(let, ++sc->let_number);
   let_set_outlet(let, sc->curlet);
   slot = make_semipermanent_slot(sc, caar(vars), sc->F);
-  s7i_lc_add_semipermanent_let_or_slot(sc, slot);
+  s7i_letc_add_semipermanent_let_or_slot(sc, slot);
   symbol_set_local_slot(caar(vars), sc->let_number, slot);
   let_set_slots(let, slot);
   for (s7_pointer var = cdr(vars); is_pair(var); var = cdr(var))
     {
       s7_pointer last_slot = slot;
       slot = make_semipermanent_slot(sc, caar(var), sc->F);
-      s7i_lc_add_semipermanent_let_or_slot(sc, slot);
+      s7i_letc_add_semipermanent_let_or_slot(sc, slot);
       symbol_set_local_slot(caar(var), sc->let_number, slot);
       slot_set_next(last_slot, slot);
     }
   slot_set_next(slot, slot_end);
-  s7i_lc_add_semipermanent_let_or_slot(sc, let); /* need to mark outlet and maybe slot values */
+  s7i_letc_add_semipermanent_let_or_slot(sc, let); /* need to mark outlet and maybe slot values */
   return(let);
 }
 
@@ -162,13 +162,13 @@ s7_pointer funclet_entry(s7_scheme *sc, s7_pointer x, s7_pointer sym)
 
 void remove_function_from_heap(s7_scheme *sc, s7_pointer value)
 {
-  s7i_lc_remove_from_heap(sc, closure_pars(value));
-  s7i_lc_remove_from_heap(sc, closure_body(value)); /* this is where the compute time goes */
+  s7i_letc_remove_from_heap(sc, closure_pars(value));
+  s7i_letc_remove_from_heap(sc, closure_body(value)); /* this is where the compute time goes */
   /* remove closure if it's local to current func (meaning (define f (let ...) (lambda ...)) removes the enclosing let) */
 
   { /* not sure this is worth the effort (finds 46 strings during s7test, checks 407 functions) */
     s7_pointer val = funclet_entry(sc, value, sc->local_documentation_symbol);
-    if ((val) && (is_string(val)) && (in_heap(val))) s7i_lc_petrify(sc, val);
+    if ((val) && (is_string(val)) && (in_heap(val))) s7i_letc_petrify(sc, val);
   }
   {
     s7_pointer let = closure_let(value);
@@ -249,7 +249,7 @@ s7_pointer s7_make_slot(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_poi
 	}
       symbol_increment_ctr(symbol);
       if ((is_gensym(symbol)) && (in_heap(symbol)))
-	s7i_lc_remove_gensym_from_heap(sc, symbol);
+	s7i_letc_remove_gensym_from_heap(sc, symbol);
       return(slot);
     }
   return(add_slot_checked_with_id(sc, let, symbol, value));
