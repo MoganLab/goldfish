@@ -6095,7 +6095,6 @@ s7_pointer call_setter(s7_scheme *sc, s7_pointer slot, s7_pointer old_value);
 
 /* slot_set_value_with_hook_1 moved to src/s7_let_core.c */
 
-static void remove_function_from_heap(s7_scheme *sc, s7_pointer value); /* calls remove_let_from_heap */
 
 /* remove_let_from_heap moved to src/s7_let_core.c */
 
