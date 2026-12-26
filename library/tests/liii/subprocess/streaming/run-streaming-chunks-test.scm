@@ -38,6 +38,13 @@
   (scheme time)
 ) ;import
 
+;; 后台延时 abort：sleep 0.3s 后向通道发 'abort（命名函数以便经 go 宏源码运输到 worker）
+
+(define (delay-abort ch)
+  (sleep 0.3)
+  (chan-send! ch 'abort 0)
+) ;define
+
 (check-set-mode! 'report-failed)
 
 ;; 孤儿进程回归（#1814）辅助：子进程先写入自身 pid 再执行 tail；
@@ -180,7 +187,7 @@
 ;; 循环在 50ms 轮询点探测到后强杀进程树并返回 'aborted（不等自然退出）。
 ;; 注：go worker 是独立 s7 会话，副作用不回传，须用 channel 传信号
 (let* ((sig (make-chan 1))
-       (t (go-call (lambda (ch) (sleep 0.3) (chan-send! ch 'abort 0)) sig))
+       (t (go (delay-abort sig)))
        (start (current-jiffy))
        (ret (run-streaming-chunks '("python3" "-c" "import time; time.sleep(5)")
               :should-abort? (lambda () (chan-try-recv! sig #f))
@@ -196,7 +203,7 @@
 ;; 中止前已产生的输出仍回调（对齐上游：aborted 命令保留已产生输出）
 (let* ((chunks '())
        (sig (make-chan 1))
-       (t (go-call (lambda (ch) (sleep 0.3) (chan-send! ch 'abort 0)) sig))
+       (t (go (delay-abort sig)))
        (ret
          (run-streaming-chunks '("python3"
                                  "-c"

@@ -28,16 +28,12 @@
 
 (set! *load-path* (cons "tools/fmt" *load-path*))
 
-(import (liii check)
-  (liii go)
-  (liii os)
-  (liii path)
-  (liii goldfmt cache)
-) ;import
+(import (liii check) (liii go) (liii os) (liii path) (liii goldfmt cache))
 
 (check-set-mode! 'report-failed)
 
 (define *workers* 8)
+
 (define *rounds* 5)
 
 (define sandbox
@@ -61,12 +57,12 @@
 ;; 一轮竞态测试：*workers* 个文件内容完全相同（盐 = 进程号 + 轮次，
 ;; 跨进程、跨轮次唯一，确保缓存目录事先不存在），用通道屏障同步后
 ;; 同时 touch 缓存，返回失败的 worker 数。
+
 (define (cache-race-once r)
   (let* ((salt (string-append (number->string (getpid)) "-" (number->string r)))
          (content (string-append ";; cache-race " salt "\n"))
-         (dir (path->string
-                (path-join (path sandbox) (string-append "r" (number->string r)))
-              ) ;path->string
+         (dir
+           (path->string (path-join (path sandbox) (string-append "r" (number->string r))))
          ) ;dir
          (gate (make-chan 1))
          (result-ch (make-chan *workers*))
@@ -75,24 +71,17 @@
     (let loop
       ((i 0))
       (when (< i *workers*)
-        (let ((f (path->string
-                   (path-join (path dir)
-                     (string-append "f" (number->string i) ".txt")
-                   ) ;path-join
-                 ) ;path->string
+        (let ((f
+                (path->string (path-join (path dir) (string-append "f" (number->string i) ".txt"))
+                ) ;path->string
               ) ;f
-            ) ;
+             ) ;
           (path-write-text (path f) content)
           ;; worker：等发令信号后与其他 worker 同时进入 fmt-cache-touch
-          (go-apply
-            (lambda (gate file)
-              (chan-recv! gate 60000)
-              (fmt-cache-touch file)
-              'ok
-            ) ;lambda
+          (spawn-task (lambda (gate file) (chan-recv! gate 60000) (fmt-cache-touch file) 'ok)
             (list gate f)
             result-ch
-          ) ;go-apply
+          ) ;spawn-task
           (loop (+ i 1))
         ) ;let
       ) ;when
@@ -104,27 +93,22 @@
       (if (= k *workers*)
         fails
         (let ((res (chan-recv! result-ch 60000)))
-          (collect (+ k 1)
-            (if (and (pair? res) (eq? (car res) 'ok)) fails (+ fails 1))
-          ) ;let
+          (collect (+ k 1) (if (and (pair? res) (eq? (car res) 'ok)) fails (+ fails 1)))
         ) ;let
       ) ;if
     ) ;let
   ) ;let*
 ) ;define
 
-(dynamic-wind
-  (lambda () (remove-tree sandbox) (mkdir sandbox))
+(dynamic-wind (lambda () (remove-tree sandbox) (mkdir sandbox))
   (lambda ()
     (check
       (let round-loop
         ((r 0) (acc 0))
-        (if (= r *rounds*)
-          acc
-          (round-loop (+ r 1) (+ acc (cache-race-once r)))
-        ) ;if
+        (if (= r *rounds*) acc (round-loop (+ r 1) (+ acc (cache-race-once r))))
       ) ;let
-      => 0
+      =>
+      0
     ) ;check
   ) ;lambda
   (lambda () (remove-tree sandbox))

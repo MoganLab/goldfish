@@ -9,7 +9,7 @@
 ;; 参数
 ;; ----
 ;; ch : channel
-;; spawn-task / spawn-task/source / go-result 产生的结果 channel。
+;; spawn-task / spawn-task/source 产生的结果 channel。
 ;;
 ;; timeout-ms : integer
 ;; 可选，超时毫秒数；超时抛出 timeout-error。
@@ -45,10 +45,16 @@
 (define ch3 (make-chan 1))
 (check-catch 'timeout-error (task-result-recv! ch3 50))
 
-;; 4. 与 go-result-recv! 等价
+;; 4. 手工投递结果信封也可被拆包（覆盖跨任务通道复用场景）
 
 (define ch4 (make-chan 1))
 (chan-send! ch4 '(ok 7))
 (check (task-result-recv! ch4) => 7)
+
+;; 5. 结果对象非法（非 (ok ...) / (error ...) 信封）时抛 type-error
+
+(define ch5 (make-chan 1))
+(chan-send! ch5 '(bogus))
+(check-catch 'type-error (task-result-recv! ch5))
 
 (check-report)

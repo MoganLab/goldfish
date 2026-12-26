@@ -81,13 +81,13 @@
 
 旧接口保留一个版本，实现为对新 API 的薄包装：
 
-| 旧接口 | 新实现 |
-|---|---|
-| `go-call fn . args` | 保留原有无结果提交路径（内部 `%go-call-impl`），文档标记 deprecated |
-| `go-apply f args ch` | `(spawn-task f args ch)` |
-| `go-apply/source src env args ch` | `(spawn-task/source src env args ch)` |
-| `go-result`（宏） | 保持现有实现，结果 channel 语义不变；标记 deprecated，推荐显式 `spawn-task/source` |
-| `go-result-recv!` | `(task-result-recv! ...)` |
+| 旧接口                            | 新实现                                                                             |
+| --------------------------------- | ---------------------------------------------------------------------------------- |
+| `go-call fn . args`               | 保留原有无结果提交路径（内部 `%go-call-impl`），文档标记 deprecated                |
+| `go-apply f args ch`              | `(spawn-task f args ch)`                                                           |
+| `go-apply/source src env args ch` | `(spawn-task/source src env args ch)`                                              |
+| `go-result`（宏）                 | 保持现有实现，结果 channel 语义不变；标记 deprecated，推荐显式 `spawn-task/source` |
+| `go-result-recv!`                 | `(task-result-recv! ...)`                                                          |
 
 gfcode 迁移完成后（step 4），在 step 5 删除上述旧接口。
 
@@ -98,21 +98,21 @@ gfcode 迁移完成后（step 4），在 step 5 删除上述旧接口。
 - `go-worker-count` / `go-active-worker-count` → 保留（gfcode 无使用，但 `(liii par)` 与 tools 使用 `go-worker-count`，故 `go-worker-count` **保留**；`go-active-worker-count` 仅测试使用，移入 internal）
 - `make-context` / `make-timeout-context` / `context?` / `context-done?` / `context-cancel!` / `context-channel` → 移入 `(liii go internal context)` 或删除
 - `spawn-fiber` / `fiber-yield!` / `fiber-scheduler-run!` / `make-fiber-chan` / `fiber-chan?` / `fiber-send!` / `fiber-recv!` → 移入 `(liii go internal fiber)`
-- `%set-scheduler-idle-return!` / `%run-worker-task` / `%drain-suspended!` / `%go-spawn` → 不再从 `(liii go)` 导出；C++ worker_loop 改为从 `(liii go internal scheduler)` 获取
+- `%set-scheduler-idle-return!` / `%run-worker-task` / `%drain-suspended!` / `%go-spawn` → 不再从 `(liii go)` 导出；C++ worker\_loop 改为从 `(liii go internal scheduler)` 获取
 
 注意：`src/liii_go.cpp` 的 worker 初始化 `(import (liii go))` 后调用 `%set-scheduler-idle-return!` 等内部函数，
 移动导出时必须同步修改 worker prelude import，否则所有 worker 启动失败。
 
 ## 6. gfcode 迁移映射（step 4）
 
-| 位置 | 旧 | 新 |
-|---|---|---|
-| `worker-spawn.scm:56` | `(go-apply/source (procedure-source %spawn-probe-worker) (rootlet) '() probe-ch)` | `(spawn-task/source ...)` 同名替换 |
-| `worker-spawn.scm:80` | 同上 | 同上 |
-| `completion-jobs.scm:24` | 同上 | 同上 |
-| `worker-spawn` 测试 | 同上 | 同上 |
-| `config-worker-registry-test.scm` | `(go-result () body)` | 保留（`go-result` 是宏，迁移为显式 `spawn-task/source` + 手工信封，或继续用 `go-result` 宏） |
-| 6 处 `go-call` | `(go-call fn args...)` | `(spawn-task fn (list args...) result-ch)` 或保留 `go` 宏 |
+| 位置                              | 旧                                                                                | 新                                                                                           |
+| --------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `worker-spawn.scm:56`             | `(go-apply/source (procedure-source %spawn-probe-worker) (rootlet) '() probe-ch)` | `(spawn-task/source ...)` 同名替换                                                           |
+| `worker-spawn.scm:80`             | 同上                                                                              | 同上                                                                                         |
+| `completion-jobs.scm:24`          | 同上                                                                              | 同上                                                                                         |
+| `worker-spawn` 测试               | 同上                                                                              | 同上                                                                                         |
+| `config-worker-registry-test.scm` | `(go-result () body)`                                                             | 保留（`go-result` 是宏，迁移为显式 `spawn-task/source` + 手工信封，或继续用 `go-result` 宏） |
+| 6 处 `go-call`                    | `(go-call fn args...)`                                                            | `(spawn-task fn (list args...) result-ch)` 或保留 `go` 宏                                    |
 
 `go-result` 在测试中用于验证 worker 会话的库可用性，最简单迁移是改为：
 
@@ -131,3 +131,19 @@ gfcode 迁移完成后（step 4），在 step 5 删除上述旧接口。
 - 不改 select 语法；
 - 不为 context 引入强制任务取消；
 - 不改变源码运输与自由变量捕获规则。
+
+## 8. 执行状态与后续规划
+
+> 详细规划见 `go-refactor-plan.md`（P0 / P1 / P2 与两次发版路线）。
+
+- step 1（冻结边界）：已生效，由 `goldfish/tests/liii/go/` 现有测试保证。
+- step 2（新 worker API）：已完成，`824da822a` (#1915) 新增 `spawn-task` / `spawn-task/source` / `task-result-*`，并拆出 `(liii go internal channel)` 与 `(liii go internal scheduler)`。
+- step 3（兼容包装）：已完成，旧接口保留为薄包装。
+- step 4（gfcode 迁移）：已完成，gfcode `577a1bdb` (#438)，`goldfish-version` 门禁上调为 `>=18.11.87`。
+- step 5（删除旧接口与收敛导出）：本次重构不发版、不做版本 bump，拆为两个 PR——
+  - **P0**：拆为 PR-1（迁移仓库内全部旧接口消费者到 `spawn-task` 系列 + 补齐覆盖，行为不变）与 PR-2（删除 `go-call` / `go-apply` / `go-apply/source` / `go-result` / `go-result-recv!` 及旧测试、加反向守卫）。
+  - **P1**：移除 `go-active-worker-count`，清理 internal 中零消费者的 `context` 与 `fiber-chan` 家族。
+
+第 5 节原计划中的 `%go-spawn` / `%set-scheduler-idle-return!` / `%run-worker-task` / `%drain-suspended!` 已由 #1915 / #1919 从 `(liii go)` 导出移除；`src/liii_go.cpp` 的 worker prelude 已同步改为 `(only (liii go internal scheduler) ...)`。
+
+第 7 节「不改 select 语法」「不改 channel 的 timeout/default/eof 协议」在 P0 / P1 中继续有效；是否进一步收敛 `select` 取决于 `go-refactor-plan.md` 第 6 节的定位决策。

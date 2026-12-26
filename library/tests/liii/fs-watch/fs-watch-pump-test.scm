@@ -51,12 +51,12 @@
          (handle (fs-watch-start% dir #f))
          (ch (make-chan 8))
          (src '((modified . "(lambda (ctx ev) (chan-send! ctx 'pumped 5000))")))
-         (rch
-           (go-result (handle src ch)
-             (fs-watch-pump handle src ch)
-           ) ;go-result
-         ) ;rch
+         (rch (make-chan 1))
         ) ;
+    (spawn-task (lambda (handle src ch) (fs-watch-pump handle src ch))
+      (list handle src ch)
+      rch
+    ) ;spawn-task
     ;; 触发一次目录变更，worker 侧回调经 channel 回传主会话
     (call-with-output-file (string-append dir (string (os-sep)) "probe.txt")
       (lambda (port) (write-string "x" port))
@@ -64,7 +64,7 @@
     (check (chan-recv! ch 10000 #f) => 'pumped)
     ;; 停止 watcher：worker 的 pump 收到 'stopped 后退出
     (check (g_fs_watch_stop handle) => #t)
-    (check (go-result-recv! rch 15000) => 'stopped)
+    (check (task-result-recv! rch 15000) => 'stopped)
     (rmtree dir #t)
   ) ;let*
 ) ;unless
