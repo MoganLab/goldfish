@@ -106,7 +106,7 @@ s7_pointer s7i_fxb_update_let_with_two_slots(s7_scheme *sc, s7_pointer let, s7_p
 s7_pointer s7i_fxb_update_let_with_three_slots(s7_scheme *sc, s7_pointer let, s7_pointer val1, s7_pointer val2, s7_pointer val3);
 s7_pointer s7i_fx_lookup_global(s7_scheme *sc, s7_pointer sym);
 s7_pointer s7i_fx_wrap_integer(s7_scheme *sc, s7_int n);
-uint32_t s7i_fx_s7_next_random(s7_scheme *sc);
+double s7i_fx_s7_next_random(s7_pointer r);
 s7_int s7i_fx_let_length(s7_scheme *sc, s7_pointer let);
 s7_pointer s7i_fx_remainder_p_pi(s7_scheme *sc, s7_pointer x, s7_int y);
 s7_pointer s7i_fx_leq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
