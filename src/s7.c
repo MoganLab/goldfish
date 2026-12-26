@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 /* s7, a Scheme interpreter
  *
  *   derived from TinyScheme 1.39, but not a single byte of that code remains
@@ -129,275 +132,7 @@
   #define WITH_CLANG_PP 0
 #endif
 
-
-/* ---------------- initial sizes ---------------- */
-
-#ifndef INITIAL_HEAP_SIZE
-  #ifdef __EMSCRIPTEN__
-    #define INITIAL_HEAP_SIZE 64000       /* wasm 内存受限，保持小堆 */
-  #else
-    #define INITIAL_HEAP_SIZE 256000      /* [0137] 更大的初始堆减少 GC 频率，read 密集负载约快 12% */
-  #endif
-#endif
-/* the heap grows as needed, this is its initial size. If the initial heap is small, s7 can run in about 2.5 Mbytes of memory.
- * There are many cases where a bigger heap is faster (but hardware cache size probably matters more).
- * The heap size must be a multiple of 32.  Each object takes 48 bytes.  s7 is fine with the initial heap size set to 800.
- */
-
-#ifndef SYMBOL_TABLE_SIZE
-  #define SYMBOL_TABLE_SIZE 32749
-#endif
-/* names are hashed into the symbol table (a vector) and collisions are chained as lists.
- *   4129: tlet +530 [symbol_p_pp], thash +565 [make_symbol], max-bin: (3 5),  tlet: (258 3)
- *  16381: tlet +80  [symbol_p_pp], thash +80  [make_symbol], max-bin: (2 25), tlet: (85 1)
- *  24001: tlet +33  [symbol_p_pp], thash +50  [make_symbol], max-bin: (2 19), tlet: (56 7)
- *  32749: (677 symbols if exit.scm)                          max-bin: (2 13), tlet: (40 4)
- *  72101: tlet -40  [symbol_p_pp], thash -40  [make_symbol], max-bin: (2 11), tlet: (30 5)
- */
-
-#ifndef INITIAL_STACK_SIZE
-  #define INITIAL_STACK_SIZE 4096  /* was 2048 17-Mar-21 */
-#endif
-/* the stack grows as needed, each frame takes 4 entries, this is its initial size. (*s7* 'stack-top) divides size by 4 */
-
-#define STACK_RESIZE_TRIGGER 256   /* was INITIAL_STACK_SIZE/2 which seems excessive */
-
-#ifndef GC_TEMPS_SIZE
-  #define GC_TEMPS_SIZE 256
-#endif
-/* the number of recent objects that are temporarily gc-protected; 8 works for s7test and snd-test.
- *    For the FFI, this sets the lag between a call on s7_cons and the first moment when its result
- *    might be vulnerable to the GC.
- */
-
-#ifndef INITIAL_PROTECTED_OBJECTS_SIZE
-  #define INITIAL_PROTECTED_OBJECTS_SIZE 16
-#endif
-/* a vector of objects that are (semi-permanently) protected from the GC, grows as needed */
-
-
-/* ---------------- scheme choices ---------------- */
-
-
-#ifndef WITH_PURE_S7
-  #define WITH_PURE_S7 0
-#endif
-#if WITH_PURE_S7
-  #define WITH_EXTRA_EXPONENT_MARKERS 0
-  #define WITH_IMMUTABLE_UNQUOTE 1
-  /* also omitted: *-ci* functions, char-ready?, cond-expand, multiple-values-bind|set!, call-with-values
-   *   and a lot more (inexact/exact, integer-length, etc) -- see s7.html.
-   */
-#endif
-
-#ifndef WITH_R7RS
-  #define WITH_R7RS !WITH_PURE_S7
-  /* this also requires (set! (*s7* 'scheme-version) 'r7rs) */
-#endif
-
-#ifndef WITH_EXTRA_EXPONENT_MARKERS
-  #define WITH_EXTRA_EXPONENT_MARKERS 0
-#endif
-/* if 1, s7 recognizes "d", "f", "l", and "s" as exponent markers, in addition to "e" (also "D", "F", "L", "S") */
-
-#ifndef WITH_SYSTEM_EXTRAS
-  #define WITH_SYSTEM_EXTRAS (!_MSC_VER)
-  /* this adds several functions that access file info, directories, times, etc */
-#endif
-
-#ifndef WITH_IMMUTABLE_UNQUOTE
-  #define WITH_IMMUTABLE_UNQUOTE 0  /* this removes the name "unquote" */
-#endif
-
-#ifndef WITH_C_LOADER
-  #if WITH_GCC && (!__MINGW32__) && (!__CYGWIN__)
-    #define WITH_C_LOADER 1
-  /* (load file.so [e]) looks for ([e] 'init_func) and if found, calls it as the shared object init function.
-   * If WITH_SYSTEM_EXTRAS is 0, the caller needs to supply system and delete-file so that cload.scm works.
-   */
-  #else
-    #define WITH_C_LOADER 0
-    /* I think dlopen et al are available in MS C, but I have no way to test them; see load_shared_object below */
-  #endif
-#endif
-
-#ifndef WITH_HISTORY
-  #define WITH_HISTORY 0
-  /* this includes a circular buffer of previous evaluations for debugging, ((owlet) 'error-history) and (*s7* 'history-size) */
-#endif
-
-#ifndef DEFAULT_HISTORY_SIZE
-  #define DEFAULT_HISTORY_SIZE 8
-  /* this is the default length of the eval history buffer */
-#endif
-#if WITH_HISTORY
-  #define MAX_HISTORY_SIZE 1048576
-#endif
-
-#ifndef DEFAULT_PRINT_LENGTH
-  #define DEFAULT_PRINT_LENGTH 40 /* (*s7* 'print-length) initial value, was 32 but that's too small 26-May-24 */
-#endif
-
-#ifndef WITH_NUMBER_SEPARATOR
-  #define WITH_NUMBER_SEPARATOR 0
-#endif
-
-/* in case mus-config.h forgets these */
-#ifdef _MSC_VER
-  #ifndef HAVE_COMPLEX_NUMBERS
-    #define HAVE_COMPLEX_NUMBERS 0
-    /* Da Shen adds that you'll need the compiler flag /fp:precise if you're using github actions */
-  #endif
-  #ifndef HAVE_COMPLEX_TRIG
-    #define HAVE_COMPLEX_TRIG 0
-  #endif
-#else
-  #ifndef HAVE_COMPLEX_NUMBERS
-    #if __TINYC__ || (__clang__ && __cplusplus) /* clang++ is hopeless */
-      #define HAVE_COMPLEX_NUMBERS 0
-    #else
-      #define HAVE_COMPLEX_NUMBERS 1
-    #endif
-  #endif
-  #if __cplusplus || __TINYC__
-    #ifndef HAVE_COMPLEX_TRIG
-      #define HAVE_COMPLEX_TRIG 0
-    #endif
-  #else
-    #ifndef HAVE_COMPLEX_TRIG
-      #define HAVE_COMPLEX_TRIG 1
-    #endif
-  #endif
-#endif
-
-#ifndef WITH_MULTITHREAD_CHECKS
-  #define WITH_MULTITHREAD_CHECKS 0
-  /* debugging aid if using s7 in a multithreaded program -- this code courtesy of Kjetil Matheussen */
-#endif
-
-#ifndef WITH_WARNINGS
-  #define WITH_WARNINGS 0
-  /* int+int overflows to real, etc: this adds warnings which are expensive even though they are never called (procedure overhead) */
-#endif
-
-#ifndef S7_DEBUGGING
-  #define S7_DEBUGGING 0
-#endif
-
-#undef DEBUGGING
-#define DEBUGGING typo!
-#define HAVE_GMP typo!
-
-#define SHOW_EVAL_OPS 0
-
-#ifndef _GNU_SOURCE
-  #define _GNU_SOURCE  /* for qsort_r, grumble... */
-#endif
-
-#ifndef _MSC_VER
-  #include <unistd.h>
-  #include <sys/param.h>
-  #include <strings.h>
-  #include <errno.h>
-#else
-  /* in Snd these are in mus-config.h */
-  #ifndef MUS_CONFIG_H_LOADED
-    #if _MSC_VER < 1900
-      #define snprintf _snprintf
-    #endif
-    #if _MSC_VER > 1200
-      #define _CRT_SECURE_NO_DEPRECATE 1
-      #define _CRT_NONSTDC_NO_DEPRECATE 1
-      #define _CRT_SECURE_CPP_OVERLOAD_STANDARD_NAMES 1
-    #endif
-  #endif
-  #include <io.h>
-  #pragma warning(disable: 4244) /* conversion might cause loss of data warning */
-#endif
-
-#if WITH_GCC && (!S7_DEBUGGING)
-  #define Inline inline __attribute__((__always_inline__))
-#else
-  #ifdef _MSC_VER
-    #define Inline __forceinline
-  #else
-    #define Inline inline
-  #endif
-#endif
-
-#ifndef WITH_VECTORIZE
-  #define WITH_VECTORIZE 1
-#endif
-
-#if (WITH_VECTORIZE) && (defined(__GNUC__) && (__GNUC__ >= 5)) /* is this included -in -O2 now? */
-  #define Vectorized __attribute__((optimize("tree-vectorize")))
-#else
-  #define Vectorized
-#endif
-
-#if WITH_GCC
-  #define Sentinel __attribute__((sentinel))
-#else
-  #define Sentinel
-#endif
-
-#ifdef _MSC_VER
-  #define no_return _Noreturn /* deprecated in C23 */
-#else
-  #define no_return __attribute__((noreturn))
-  /* this is ok in gcc/g++/clang and tcc; clang++ complains about "noreturn", hence "no_return" */
-  /* pure attribute is rarely applicable here, and does not seem to be helpful (maybe safe_strlen) */
-#endif
-
-#ifndef S7_ALIGNED
-  #define S7_ALIGNED 0
-  /* memclr, local_memset, local_strncmp */
-#endif
-
-#include <stdio.h>
-#include <limits.h>
-#include <ctype.h>
-#include <string.h>
-#include <stdlib.h>
-#include <sys/types.h>
-#include <time.h>
-#include <stdarg.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <inttypes.h>
-#include <setjmp.h>
-#include <locale.h>
-
-#ifdef _MSC_VER
-  #define MS_WINDOWS 1
-#else
-  #define MS_WINDOWS 0
-#endif
-
-#if defined(_MSC_VER) || defined(__MINGW32__)
-  #define Jmp_Buf       jmp_buf
-  #define SetJmp(A, B)  setjmp(A)
-  #define LongJmp(A, B) longjmp(A, B)
-#else
-  #define Jmp_Buf       sigjmp_buf
-  #define SetJmp(A, B)  sigsetjmp(A, B)
-  #define LongJmp(A, B) siglongjmp(A, B)
-  /* we need sigsetjmp, not setjmp for nrepl's interrupt (something to do with signal masks??)
-   *   unfortunately sigsetjmp is slower than setjmp. In one case, the sigsetjmp version runs
-   *   in 24 seconds, but the setjmp version takes 10 seconds, yet callgrind says there is almost no difference?
-   */
-#endif
-
-#if !MS_WINDOWS
-  #include <pthread.h>
-#endif
-
-#if __cplusplus
-  #include <cmath>
-#else
-  #include <math.h>
-#endif
-
+#define S7_MAIN_FILE
 #include "s7.h"
 #include "s7_internal_helpers.h"
 #include "s7_scheme_format.h"
@@ -428,98 +163,7 @@
 #include "s7_ctables.h"
 #include "s7_stacktrace.h"
 #include "s7_optimizer.h"
-
-/* there is also apparently __STDC_NO_COMPLEX__ */
-#if WITH_CLANG_PP
-  #define CMPLX(x, y) __builtin_complex ((double) (x), (double) (y))
-#endif
-#if HAVE_COMPLEX_NUMBERS
-  #if __cplusplus
-    #include <complex>
-    using namespace std;  /* the code has to work in C as well as C++, so we can't scatter std:: all over the place */
-    /* moved the typedef to s7.h. */
-  #else
-    #include <complex.h>
-    /* typedef double complex s7_complex; */
-    #if defined(__sun) && defined(__SVR4)
-      #undef _Complex_I
-      #define _Complex_I 1.0i
-    #endif
-  #endif
-  #ifndef CMPLX
-    #if (!(defined(__cplusplus))) && (__GNUC__ > 4 || ((__GNUC__ == 4) && (__GNUC_MINOR__ >= 7))) && !defined(__INTEL_COMPILER)
-      #define CMPLX(x, y) __builtin_complex ((double) (x), (double) (y))
-    #else
-      #define CMPLX(r, i) ((r) + ((i) * (s7_complex)_Complex_I))
-    #endif
-  #endif
-#endif
-
-#if WITH_CLANG_PP
-  #define s7_complex_i ((double)1.0i)
-#else
-#if (defined(__GNUC__))
-  #define s7_complex_i 1.0i
-#else
-  #define s7_complex_i (s7_complex)_Complex_I /* a float, but we want a double */
-#endif
-#endif
-
-#ifndef M_PI
-  #define M_PI 3.1415926535897932384626433832795029L
-#endif
-
-#ifndef INFINITY
-  #ifndef HUGE_VAL
-    #define INFINITY (1.0/0.0) /* -log(0.0) is triggering dumb complaints from cppcheck */
-    /* there is sometimes a function, infinity(), MSC apparently uses HUGE_VALF, gcc has __builtin_huge_val() */
-  #else
-    #define INFINITY HUGE_VAL
-  #endif
-#endif
-
-#ifndef NAN /* deprecated in C23? */
-  #define NAN (INFINITY / INFINITY) /* apparently ieee754 suggests 0.0/0.0 */
-#endif
-
-#if ((!__NetBSD__) && ((_MSC_VER) || (!defined(__STC__)) || (defined(__STDC_VERSION__) && (__STDC_VERSION__ < 199901L))))
-  #define __func__ __FUNCTION__
-#endif
-
-#ifndef POINTER_32 /* for testing */
-#if (((defined(SIZEOF_VOID_P)) && (SIZEOF_VOID_P == 4)) || ((defined(__SIZEOF_POINTER__)) && (__SIZEOF_POINTER__ == 4)) || (!defined(__LP64__)))
-  #define POINTER_32 true
-#else
-  #define POINTER_32 false
-#endif
-#endif
-
-#define WRITE_REAL_PRECISION 16
-#ifdef __TINYC__
-  typedef double long_double; /* (- .1 1) -> 0.9! and others similarly: (- double long_double) is broken */
-#else
-  typedef long double long_double;
-#endif
-typedef uint64_t s7_uint;
-
-#define ld64 PRId64
-/* #define lu64 PRIu64 */
-#define p64 PRIdPTR
-
-#define MAX_FLOAT_FORMAT_PRECISION 128 /* does this make any sense? 53 bits in mantissa: 16 digits, are the extra digits just garbage? */
-
-/* types */
-enum {T_FREE = 0,
-      T_PAIR, T_NIL, T_UNUSED, T_UNDEFINED, T_UNSPECIFIED, T_EOF, T_BOOLEAN, T_CHARACTER, T_SYNTAX, T_SYMBOL,
-      T_INTEGER, T_RATIO, T_REAL, T_COMPLEX, T_EXACT_COMPLEX, T_BIG_INTEGER, T_BIG_RATIO, T_BIG_REAL, T_BIG_COMPLEX,
-      T_STRING, T_C_OBJECT, T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR,
-      T_CATCH, T_DYNAMIC_WIND, T_HASH_TABLE, T_LET, T_ITERATOR,
-      T_STACK, T_COUNTER, T_SLOT, T_C_POINTER, T_OUTPUT_PORT, T_INPUT_PORT, T_RANDOM_STATE, T_CONTINUATION, T_GOTO,
-      T_CLOSURE, T_CLOSURE_STAR, T_MACRO, T_MACRO_STAR, T_BACRO, T_BACRO_STAR,
-      T_C_MACRO, T_C_FUNCTION_STAR, T_C_FUNCTION, T_C_RST_NO_REQ_FUNCTION,
-      NUM_TYPES};
-/* T_UNUSED, T_STACK, T_SLOT, T_DYNAMIC_WIND, T_CATCH, and T_COUNTER are internal */
-
+#include "s7_defs.h"
 static const char *s7_type_names[] =
   {"free", "pair", "nil", "unused", "undefined", "unspecified", "eof_object", "boolean", "character", "syntax", "symbol",
    "integer", "ratio", "real", "complex", "exact_complex", "big_integer", "big_ratio", "big_real", "big_complex",
@@ -529,968 +173,9 @@ static const char *s7_type_names[] =
    "closure", "closure*", "macro", "macro*", "bacro", "bacro*",
    "c_macro", "c_function*", "c_function", "c_rst_no_req_function",
    };
-
-/* 1:pair, 2:nil, 3:unused, 4:undefined, 5:unspecified, 6:eof, 7:boolean, 8:character, 9:syntax, 10:symbol,
-   11:integer, 12:ratio, 13:real, 14:complex, 15:big_integer, 16:big_ratio, 17:big_real, 18:big_complex,
-   19:string, 20:c_object, 21:vector, 22:int_vector, 23:float_vector, 24:byte_vector, 25:complex_vector,
-   26:catch, 27:dynamic_wind, 28:hash_table, 29:let, 30:iterator,
-   31:stack, 32:counter, 33:slot, 34:c_pointer, 35:output_port, 36:input_port, 37:random_state, 38:continuation, 39:goto,
-   40:closure, 41:closure_star, 42:macro, 43:macro_star, 44:bacro, 45:bacro_star,
-   46:c_macro, 47:c_function_star, 48:c_function, 49:c_rst_no_req_function,
-   50:num_types
-*/
-
-typedef struct block_t {
-  union {
-    void *data;
-    s7_pointer d_ptr;
-    s7_int *i_ptr;
-    s7_int tag;
-  } dx;
-  int32_t index;
-  union {
-    bool needs_free;
-    uint32_t iter_or_size;
-  } ln;
-  union {
-    s7_int size;
-    s7_uint usize;
-  } sz;
-  union {
-    struct block_t *next;
-    char *documentation;
-    s7_pointer ksym;
-    s7_uint nx_uint;
-    s7_int *ix_ptr;
-    struct {
-      uint32_t i1, i2;
-    } ix;
-  } nx;
-  union {
-    s7_pointer ex_ptr;
-    void *ex_info;
-    s7_int ckey;
-  } ex;
-} block_t;
-
-#define NUM_BLOCK_LISTS 18
-#define TOP_BLOCK_LIST 17
-#define BLOCK_LIST 0
-
-#define block_data(p)                    p->dx.data
-#define block_index(p)                   p->index
-#define block_set_index(p, Index)        p->index = Index
-#define block_size(p)                    p->sz.size
-#define block_set_size(p, Size)          p->sz.size = Size
-#define block_next(p)                    p->nx.next
-#define block_info(p)                    p->ex.ex_info
-
-typedef block_t hash_entry_t; /* I think this means we waste 8 bytes per entry but can use the mallocate functions */
-#define hash_entry_key(p)                p->dx.d_ptr
-#define hash_entry_value(p)              (p)->ex.ex_ptr
-#define hash_entry_set_value(p, Val)     p->ex.ex_ptr = Val
-#define hash_entry_next(p)               block_next(p)
-#define hash_entry_raw_hash(p)           p->sz.usize         /* block_size(p) */
-#define hash_entry_set_raw_hash(p, Hash) p->sz.usize = Hash  /* block_set_size(p, Hash) */
-
-typedef block_t vdims_t;
-#define vdims_rank(p)                    p->sz.size
-#define vector_elements_should_be_freed(p) p->ln.needs_free
-#define vdims_dims(p)                    p->dx.i_ptr
-#define vdims_offsets(p)                 p->nx.ix_ptr
-#define vdims_original(p)                p->ex.ex_ptr
-
-
-typedef enum {token_eof, token_left_paren, token_right_paren, token_dot, token_atom, token_quote, token_double_quote,
-	      token_back_quote, token_comma, token_at_mark, token_sharp_const,
-              token_vector, token_byte_vector, token_int_vector, token_float_vector, token_complex_vector} token_t;
-
-typedef enum {no_article, indefinite_article} article_t;
-typedef enum {dwind_init, dwind_body, dwind_finish} dwind_t;
-enum {no_safety = 0, immutable_vector_safety, more_safety_warnings};  /* (*s7* 'safety) settings, if typedef'd becomes uint32_t (but we want -1) */
-
-typedef enum {file_port, string_port, function_port} port_type_t;
-
-typedef struct {
-  int32_t (*read_character)(s7_scheme *sc, s7_pointer port);             /* function to read a character, int32_t for EOF */
-  void (*write_character)(s7_scheme *sc, uint8_t c, s7_pointer port);    /* function to write a character */
-  void (*write_string)(s7_scheme *sc, const char *str, s7_int len, s7_pointer port); /* function to write a string of known length */
-  token_t (*read_semicolon)(s7_scheme *sc, s7_pointer port);             /* internal skip-to-semicolon reader */
-  int32_t (*read_white_space)(s7_scheme *sc, s7_pointer port);           /* internal skip white space reader */
-  s7_pointer (*read_name)(s7_scheme *sc, s7_pointer port);               /* internal get-next-name reader */
-  s7_pointer (*read_sharp)(s7_scheme *sc, s7_pointer port);              /* internal get-next-sharp-constant reader */
-  s7_pointer (*read_line)(s7_scheme *sc, s7_pointer port, bool eol_case);/* function to read a string up to \n */
-  void (*displayer)(s7_scheme *sc, const char *s, s7_pointer port);      /* (display s pt) -- port_write_string without strlen?? */
-  void (*close_port)(s7_scheme *sc, s7_pointer port);                    /* close-in|output-port */
-} port_functions_t;
-
-typedef struct {
-  bool needs_free, is_closed, is_binary; /* is_binary: R7RS binary port flag (read-u8 etc vs read-char etc) */
-  port_type_t ptype;
-  FILE *file;
-  char *filename;
-  block_t *filename_block;
-  uint32_t line_number, file_number;
-  s7_int filename_length;
-  block_t *block;
-  s7_pointer orig_str;    /* GC protection for string port string or function port function */
-  const port_functions_t *pf;
-  s7_pointer (*input_function)(s7_scheme *sc, s7_read_t read_choice, s7_pointer port);
-  void (*output_function)(s7_scheme *sc, uint8_t c, s7_pointer port);
-  /* UTF-8 byte buffer for function ports whose input function returns
-     arbitrary Unicode scalar values (e.g. #\x1F600). read_character is
-     byte-oriented (int32_t, EOF or 0..255), so an astral character is
-     UTF-8-encoded here and its bytes returned across successive calls.
-     buf_len is the number of pending bytes; buf_pos is the next byte to
-     return (0 <= buf_pos <= buf_len <= 4). */
-  uint8_t utf8_buf[4];
-  uint8_t buf_pos, buf_len;
-} port_t;
-
-typedef enum {o_d_v, o_d_vd, o_d_vdd, o_d_vid, o_d_id, o_d_7pi, o_d_7pii, o_d_7piid,
-	      o_d_ip, o_d_pd, o_d_7p, o_d_7pid, o_d, o_d_d, o_d_dd, o_d_7dd, o_d_ddd, o_d_dddd,
-	      o_i_i, o_i_7i, o_i_ii, o_i_7ii, o_i_iii, o_i_7pi, o_i_7pii, o_i_7piii, o_d_p,
-	      o_b_p, o_b_7p, o_b_pp, o_b_7pp, o_b_pp_unchecked, o_b_pi, o_b_ii, o_b_7ii, o_b_dd,
-	      o_p, o_p_p, o_p_ii, o_p_d, o_p_dd, o_i_7d, o_i_7p, o_d_7d, o_p_pp, o_p_ppp, o_p_pi, o_p_pi_unchecked,
-	      o_p_ppi, o_p_i, o_p_pii, o_p_pip, o_p_pip_unchecked, o_p_piip, o_b_i, o_b_d} opt_func_t;
-
-typedef struct opt_funcs_t {
-  opt_func_t typ;
-  void *func;
-  struct opt_funcs_t *next;
-} opt_funcs_t;
-
-typedef struct {
-  const char *name;
-  int32_t name_length;
-  uint32_t class_id;     /* can't use "class" -- confuses g++ */
-  const char *doc;
-  opt_funcs_t *opt_data; /* vunion-functions (see below) */
-  s7_pointer generic_ff, setter, signature, pars, let;
-  s7_pointer (*chooser)(s7_scheme *sc, s7_pointer f, int32_t args, s7_pointer expr);
-  /* arg_defaults|names call_args only T_C_FUNCTION_STAR -- call args for GC protection */
-  union {
-    s7_pointer *arg_defaults;
-    s7_pointer bool_setter;
-  } dam;
-  union {
-    s7_pointer *arg_names;
-    s7_pointer c_sym;
-  } sam;
-  union {
-    s7_pointer call_args;
-    void (*marker)(s7_pointer p, s7_int len);
-  } cam;
-} c_proc_t; /* 104 = sizeof(c_proc_t) */
-
-
-typedef struct {
-  s7_int type, outer_type;
-  s7_pointer scheme_name, getter, setter;
-  void (*mark)(void *val);
-  void (*free)(void *value);
-  bool (*eql)(void *val1, void *val2);
-#if !DISABLE_DEPRECATED
-  char *(*print)(s7_scheme *sc, void *value);
-#endif
-  s7_pointer (*equal)      (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*equivalent) (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*ref)        (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*set)        (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*length)     (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*reverse)    (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*copy)       (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*fill)       (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*to_list)    (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*to_string)  (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*gc_mark)    (s7_scheme *sc, s7_pointer args);
-  s7_pointer (*gc_free)    (s7_scheme *sc, s7_pointer args);
-} c_object_t;
-
-
-typedef s7_uint (*hash_map_t)(s7_scheme *sc, s7_pointer table, s7_pointer key);        /* hash-table object->location mapper */
-typedef hash_entry_t *(*hash_check_t)(s7_scheme *sc, s7_pointer table, s7_pointer key); /* hash-table object equality function */
 hash_map_t default_hash_map[NUM_TYPES];
-
-typedef s7_int (*s7_i_7pi_t)(s7_scheme *sc, s7_pointer p, s7_int i1);
-typedef s7_int (*s7_i_7pii_t)(s7_scheme *sc, s7_pointer p, s7_int i1, s7_int i2);
-typedef s7_int (*s7_i_7piii_t)(s7_scheme *sc, s7_pointer p, s7_int i1, s7_int i2, s7_int i3);
-typedef s7_int (*s7_i_iii_t)(s7_int i1, s7_int i2, s7_int i3);
-typedef s7_int (*s7_i_7i_t)(s7_scheme *sc, s7_int i1);
-typedef s7_int (*s7_i_7ii_t)(s7_scheme *sc, s7_int i1, s7_int i2);
-typedef bool (*s7_b_pp_t)(s7_pointer p1, s7_pointer p2);
-typedef bool (*s7_b_7pp_t)(s7_scheme *sc, s7_pointer p1, s7_pointer p2);
-typedef bool (*s7_b_7p_t)(s7_scheme *sc, s7_pointer p1);
-typedef bool (*s7_b_pi_t)(s7_scheme *sc, s7_pointer p1, s7_int i2);
-typedef bool (*s7_b_d_t)(s7_double p1);
-typedef bool (*s7_b_i_t)(s7_int p1);
-typedef bool (*s7_b_ii_t)(s7_int p1, s7_int p2);
-typedef bool (*s7_b_7ii_t)(s7_scheme *sc, s7_int p1, s7_int p2);
-typedef bool (*s7_b_dd_t)(s7_double p1, s7_double p2);
-typedef s7_pointer (*s7_p_t)(s7_scheme *sc);
-typedef s7_pointer (*s7_p_ppi_t)(s7_scheme *sc, s7_pointer p1, s7_pointer p2, s7_int i1);
-typedef s7_pointer (*s7_p_pi_t)(s7_scheme *sc, s7_pointer p1, s7_int i1);
-typedef s7_pointer (*s7_p_pii_t)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_int i2);
-typedef s7_pointer (*s7_p_pip_t)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_pointer p2);
-typedef s7_pointer (*s7_p_piip_t)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_int i2, s7_pointer p3);
-typedef s7_pointer (*s7_p_i_t)(s7_scheme *sc, s7_int i);
-typedef s7_pointer (*s7_p_ii_t)(s7_scheme *sc, s7_int i1, s7_int i2);
-typedef s7_pointer (*s7_p_dd_t)(s7_scheme *sc, s7_double x1, s7_double x2);
-typedef s7_double (*s7_d_7d_t)(s7_scheme *sc, s7_double p1);
-typedef s7_double (*s7_d_7dd_t)(s7_scheme *sc, s7_double p1, s7_double p2);
-typedef s7_double (*s7_d_7p_t)(s7_scheme *sc, s7_pointer p1);
-typedef s7_double (*s7_d_7pii_t)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_int i2);
-typedef s7_double (*s7_d_7piid_t)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_int i2, s7_double x1);
-
-typedef struct opt_info opt_info;
-
-typedef union {
-  s7_int i;
-  s7_double x;
-  s7_pointer p;
-  void *gen;
-  opt_info *o1;
-  s7_function call;
-  s7_double (*d_f)(void);
-  s7_double (*d_d_f)(s7_double x);
-  s7_double (*d_7d_f)(s7_scheme *sc, s7_double x);
-  s7_double (*d_dd_f)(s7_double x1, s7_double x2);
-  s7_double (*d_7dd_f)(s7_scheme *sc, s7_double x1, s7_double x2);
-  s7_double (*d_ddd_f)(s7_double x1, s7_double x2, s7_double x3);
-  s7_double (*d_dddd_f)(s7_double x1, s7_double x2, s7_double x3, s7_double x4);
-  s7_double (*d_v_f)(void *obj);
-  s7_double (*d_vd_f)(void *obj, s7_double fm);
-  s7_double (*d_vdd_f)(void *obj, s7_double x1, s7_double x2);
-  s7_double (*d_vid_f)(void *obj, s7_int i, s7_double fm);
-  s7_double (*d_id_f)(s7_int i, s7_double fm);
-  s7_double (*d_7pi_f)(s7_scheme *sc, s7_pointer obj, s7_int i1);
-  s7_double (*d_7pid_f)(s7_scheme *sc, s7_pointer obj, s7_int i1, s7_double x);
-  s7_double (*d_7pii_f)(s7_scheme *sc, s7_pointer obj, s7_int i1, s7_int i2);
-  s7_double (*d_7piid_f)(s7_scheme *sc, s7_pointer obj, s7_int i1, s7_int i2, s7_double x);
-  s7_double (*d_ip_f)(s7_int i1, s7_pointer p);
-  s7_double (*d_pd_f)(s7_pointer obj, s7_double x);
-  s7_double (*d_p_f)(s7_pointer p);
-  s7_double (*d_7p_f)(s7_scheme *sc, s7_pointer p);
-  s7_int (*i_7d_f)(s7_scheme *sc, s7_double i1);
-  s7_int (*i_7p_f)(s7_scheme *sc, s7_pointer i1);
-  s7_int (*i_i_f)(s7_int i1);
-  s7_int (*i_7i_f)(s7_scheme *sc, s7_int i1);
-  s7_int (*i_ii_f)(s7_int i1, s7_int i2);
-  s7_int (*i_7ii_f)(s7_scheme *sc, s7_int i1, s7_int i2);
-  s7_int (*i_iii_f)(s7_int i1, s7_int i2, s7_int i3);
-  s7_int (*i_7pi_f)(s7_scheme *sc, s7_pointer p, s7_int i1);
-  s7_int (*i_7pii_f)(s7_scheme *sc, s7_pointer p, s7_int i1, s7_int i2);
-  s7_int (*i_7piii_f)(s7_scheme *sc, s7_pointer p, s7_int i1, s7_int i2, s7_int i3);
-  bool (*b_i_f)(s7_int p);
-  bool (*b_d_f)(s7_double p);
-  bool (*b_p_f)(s7_pointer p);
-  bool (*b_pp_f)(s7_pointer p1, s7_pointer p2);
-  bool (*b_7pp_f)(s7_scheme *sc, s7_pointer p1, s7_pointer p2);
-  bool (*b_7p_f)(s7_scheme *sc, s7_pointer p1);
-  bool (*b_pi_f)(s7_scheme *sc, s7_pointer p1, s7_int i2);
-  bool (*b_ii_f)(s7_int i1, s7_int i2);
-  bool (*b_7ii_f)(s7_scheme *sc, s7_int i1, s7_int i2);
-  bool (*b_dd_f)(s7_double x1, s7_double x2);
-  s7_pointer (*p_f)(s7_scheme *sc);
-  s7_pointer (*p_p_f)(s7_scheme *sc, s7_pointer p);
-  s7_pointer (*p_pp_f)(s7_scheme *sc, s7_pointer p1, s7_pointer p2);
-  s7_pointer (*p_ppp_f)(s7_scheme *sc, s7_pointer p, s7_pointer p2, s7_pointer p3);
-  s7_pointer (*p_pi_f)(s7_scheme *sc, s7_pointer p1, s7_int i1);
-  s7_pointer (*p_pii_f)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_int i2);
-  s7_pointer (*p_ppi_f)(s7_scheme *sc, s7_pointer p1, s7_pointer p2, s7_int i1);
-  s7_pointer (*p_pip_f)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_pointer p2);
-  s7_pointer (*p_piip_f)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_int i2, s7_pointer p3);
-  s7_pointer (*p_i_f)(s7_scheme *sc, s7_int i);
-  s7_pointer (*p_ii_f)(s7_scheme *sc, s7_int x1, s7_int x2);
-  s7_pointer (*p_d_f)(s7_scheme *sc, s7_double x);
-  s7_pointer (*p_dd_f)(s7_scheme *sc, s7_double x1, s7_double x2);
-  s7_double (*fd)(opt_info *o);
-  s7_int (*fi)(opt_info *o);
-  bool (*fb)(opt_info *o);
-  s7_pointer (*fp)(opt_info *o);
-} vunion;
-/* libgsl 15 d_i */
-
-#define num_vunions 15
-struct opt_info {
-  vunion v[num_vunions];
-  s7_scheme *sc;
-};
-
-#define q_temp(o) o->v[num_vunions - 1]
-
-
-typedef intptr_t opcode_t;
-
-typedef struct unlet_entry_t {
-  s7_pointer symbol;
-  struct unlet_entry_t *next;
-} unlet_entry_t;
-
-
-/* -------------------------------- cell structure -------------------------------- */
-
-typedef struct s7_cell {
-  union {
-    s7_uint u64_type;             /* type info */
-    s7_int s64_type;
-    uint8_t type_field;
-    struct {
-      uint16_t low_bits;          /* 8 bits for type (type_field above, pair?/string? etc, 6 bits in use), 8 flag bits */
-      uint16_t mid_bits;          /* 16 more flag bits */
-      uint16_t opt_bits;          /* 16 bits for opcode_t (eval choice), 10 in use) */
-      uint16_t high_bits;         /* 16 more flag bits */
-    } bits;
-  } tf;
-  union {
-
-    union {
-      s7_int integer_value;       /* integers */
-      s7_double real_value;       /* floats */
-
-      struct {                    /* ratios */
-	s7_int numerator;
-	s7_int denominator;
-      } fraction_value;
-
-      union {
-#if !WITH_CLANG_PP
-	s7_complex z;
-#endif
-	struct {                  /* complex numbers */
-	  s7_double rl;
-	  s7_double im;
-	} complex_value;
-      } cz;
-
-      struct {                  /* exact complex numbers (R7RS 6.2.1): rl = rl_num/rl_den, im = im_num/im_den */
-	s7_int rl_num;
-	s7_int rl_den;
-	s7_int im_num;
-	s7_int im_den;
-      } exact_complex_value;
-
-
-    } number;
-
-    struct {                      /* ports */
-      port_t *port;
-      uint8_t *data;
-      s7_int size, point;
-      block_t *block;
-    } prt;
-
-    struct{                       /* characters */
-      uint32_t c, up_c;
-      int32_t length;
-      bool alpha_c, digit_c, space_c, upper_c, lower_c;
-      char c_name[12];
-    } chr;
-
-    struct {                      /* c-pointers */
-      void *c_pointer;
-      s7_pointer c_type, info, weak1, weak2;
-    } cptr;
-
-    struct {                      /* vectors */
-      s7_int length;
-      union {
-	s7_pointer *objects;
-	s7_int *ints;
-	s7_double *floats;
-	s7_complex *complexes;
-	uint8_t *bytes;
-      } elements;
-      block_t *block;
-      s7_pointer (*vget)(s7_scheme *sc, s7_pointer vec, s7_int loc);
-      union {
-	s7_pointer (*vset)(s7_scheme *sc, s7_pointer vec, s7_int loc, s7_pointer val);
-	s7_pointer fset;
-      } setv;
-    } vector;
-
-    struct {                        /* stacks (internal) struct must match vector above for length/objects */
-      s7_int length;
-      s7_pointer *objects;
-      block_t *block;
-      s7_int top, flags;
-    } stk;
-
-    struct {                        /* hash-tables */
-      s7_uint mask;
-      hash_entry_t **elements;      /* a pointer into block below: takes up a field in object.hasher but is faster (50 in thash) */
-      hash_check_t hash_func;
-      hash_map_t *loc;
-      block_t *block;
-    } hasher;
-
-    struct {                        /* iterators */
-      s7_pointer seq, cur;
-      union {
-	s7_int loc;
-	s7_pointer slot;            /* let iterator current slow */
-      } lc;
-      union {
-	s7_int len;
-	s7_pointer slow;            /* pair iterator cycle check */
-	hash_entry_t *entry;        /* hash-table iterator current entry */
-      } lw;
-      s7_pointer (*next)(s7_scheme *sc, s7_pointer iterator);
-    } iter;
-
-    struct {
-      c_proc_t *c_proc;             /* C functions, macros */
-      s7_function ff;
-      s7_int required_args, optional_args, all_args; /* these could be uint32_t */
-    } fnc;
-
-    struct {                        /* pairs */
-      s7_pointer car, cdr, opt1;
-      union
-      {
-	s7_pointer opt2;
-	s7_int n;
-      } o2;
-      union {
-	s7_pointer opt3;
-	s7_int n;
-	uint8_t opt_type;
-      } o3;
-    } cons;
-
-    struct {                       /* special purpose pairs (symbol-table etc) */
-      s7_pointer unused_car, unused_cdr;
-      s7_uint hash;
-      const char *fstr;
-      s7_uint location;            /* line/file/position, also used in symbol_table as raw_len */
-    } sym_cons;
-
-    struct {                       /* scheme functions */
-      s7_pointer args, body, let, setter; /* args can be a symbol, as well as a list, setter can be #f as well as a procedure/closure */
-      int32_t arity;
-    } func;
-
-    struct {                       /* strings */
-      s7_int length;
-      char *svalue;
-      s7_uint hash;                /* string hash-index */
-      block_t *block;
-      block_t *gensym_block;
-    } string;
-
-    struct {                       /* symbols */
-      s7_pointer name, global_slot, local_slot;
-      s7_int id;                   /* which let last bound the symbol -- for faster symbol lookup */
-      uint32_t ctr;                /* how many times has symbol been bound */
-      uint32_t small_symbol_tag;   /* symbol as member of a (small) set (tree-set-memq etc), assumed to be uint32_t in clear_small_symbol_set */
-    } sym;
-
-    struct {                       /* syntax */
-      s7_pointer symbol;
-      opcode_t op;
-      int32_t min_args, max_args;
-      const char *documentation;
-      /* 1 unused */
-    } syn;
-
-    struct {                       /* slots (bindings) */
-      s7_pointer sym, val, nxt, pending_value, expr;  /* pending_value is also the setter field which works by a whisker */
-    } slt;
-
-    struct {                       /* lets (environments) */
-      s7_pointer slots, nxt;
-      s7_int id;                   /* id of rootlet is -1 */
-      union {
-	struct {
-	  s7_pointer function;     /* *function* (symbol) if this is a funclet */
-	  uint32_t line, file;     /* *function* location if it is known */
-	} efnc;
-	struct {
-	  s7_pointer dox1, dox2;   /* do loop variables */
-	} dox;
-	s7_int key;                /* sc->baffle_ctr type */
-      } edat;
-    } let;
-
-    struct {                       /* special stuff like #<unspecified> */
-      s7_pointer car, cdr;         /* unique_car|cdr, for sc->nil these are sc->unspecified for faster assoc etc */
-      s7_int unused_let_id;
-      const char *name;
-      s7_int len;
-    } unq;
-
-    struct {                        /* #<...> */
-      char *name;                   /* not const because the GC frees it */
-      s7_int len;
-      /* 3 unused */
-    } undef;
-
-    struct {                        /* #<eof> */
-      const char *name;
-      s7_int len;
-      /* 3 unused */
-    } eof;
-
-    struct {                        /* counter (internal) */
-      s7_pointer result, list, let, slots; /* let = counter_let (curlet after map/for-each let created) */
-      s7_uint cap;                 /* sc->capture_let_counter for let reuse */
-    } ctr;
-
-    struct {                        /* random-state */
-      s7_uint seed, carry;
-      /* for 64-bit floats we probably need 4 state fields */
-    } rng;
-
-    struct {                        /* additional object types (C) */
-      s7_int type;
-      void *value;                  /* the value the caller associates with the c_object */
-      s7_pointer let;               /* the method list, if any (openlet) */
-      s7_scheme *sc;
-      /* 1 unused */
-    } c_obj;
-
-    struct {                        /* continuations */
-      block_t *block;
-      s7_pointer stack, op_stack;
-      s7_pointer *stack_start, *stack_end;
-    } cwcc;
-
-    struct {                        /* call-with-exit */
-      s7_uint goto_loc, op_stack_loc;
-      bool active;
-      s7_pointer name;
-      /* 1 unused */
-    } rexit;
-
-    struct {                        /* catch */
-      s7_uint goto_loc, op_stack_loc;
-      s7_pointer tag;
-      s7_pointer handler;
-      Jmp_Buf *cstack;
-    } rcatch; /* C++ reserves "catch" I guess */
-
-    struct {                       /* dynamic-wind */
-      s7_pointer in, out, body;
-      dwind_t state;
-      /* 1 unused */
-    } winder;
-  } object;
-
-#if S7_DEBUGGING
-  int32_t alloc_line, uses, explicit_free_line, gc_line, holders, carrier_line;
-  s7_int alloc_type, debugger_bits;
-  const char *alloc_func, *gc_func, *root;
-  s7_pointer holder;
-#endif
-} s7_cell;
-
-
-typedef struct s7_big_cell {
-  s7_cell cell;
-  s7_int big_hloc;
-} s7_big_cell;
-typedef struct s7_big_cell *s7_big_pointer;
-
-typedef struct heap_block_t {
-  intptr_t start, end;
-  s7_int offset;
-  struct heap_block_t *next;
-} heap_block_t;
-
-typedef struct shared_info {
-  s7_pointer *objs;
-  int32_t size, top, ref, size2;
-  bool has_hits;
-  int32_t *refs;
-  s7_pointer cycle_port, init_port;
-  s7_int cycle_loc, init_loc, ctr;
-  bool *defined;
-} shared_info_t;
-
-typedef struct gc_obj_t {
-  s7_pointer p;
-  struct gc_obj_t *nxt;
-} gc_obj_t;
-
-typedef struct {
-  s7_pointer *list;
-  s7_int size, loc;
-} gc_list_t;
-
-typedef struct {
-  s7_int size, top, excl_size, excl_top;
-  s7_pointer *funcs, *let_names, *files;
-  s7_int *timing_data, *excl, *lines;
-} profile_data_t;
-
-typedef enum {no_jump, call_with_exit_jump, throw_jump, catch_jump, error_jump, error_quit_jump} jump_loc_t;
-typedef enum {no_set_jump, read_set_jump, load_set_jump, dynamic_wind_set_jump, s7_call_set_jump, eval_set_jump} setjmp_loc_t;
 static const char *jump_string[6] = {"no_jump", "call_with_exit_jump", "throw_jump", "catch_jump", "error_jump", "error_quit_jump"};
 
-
-/* -------------------------------- s7_scheme struct -------------------------------- */
-struct s7_scheme {
-  s7_pointer code;    /* layout of first 4 entries should match stack frame layout */
-  s7_pointer curlet;
-  s7_pointer args;
-  opcode_t cur_op;
-
-  s7_pointer value, cur_code;
-  s7_pointer nil;                     /* empty list */
-  s7_pointer T;                       /* #t */
-  s7_pointer F;                       /* #f */
-  s7_pointer undefined;               /* #<undefined> */
-  s7_pointer unspecified;             /* #<unspecified> */
-  s7_pointer no_value;                /* the (values) value */
-  s7_pointer unused;                  /* a marker for an unoccupied slot in sc->protected_objects (and other similar stuff) */
-
-  s7_pointer stack;                   /* stack is a vector */
-  uint32_t stack_size;
-  s7_pointer *stack_start, *stack_end, *stack_resize_trigger;
-
-  s7_pointer *op_stack, *op_stack_now, *op_stack_end;
-  uint32_t op_stack_size, max_stack_size;
-
-  s7_cell **heap, **free_heap, **free_heap_top, **free_heap_trigger, **previous_free_heap_top;
-  s7_int heap_size, gc_freed, gc_total_freed, max_heap_size, gc_temps_size;
-  s7_double gc_resize_heap_fraction, gc_resize_heap_by_4_fraction;
-  s7_int gc_calls, gc_total_time, gc_start, gc_end, gc_true_calls, gc_true_total_time;
-  heap_block_t *heap_blocks;
-
-#if WITH_HISTORY
-  s7_pointer eval_history1, eval_history2, error_history, history_sink, history_pairs, old_cur_code;
-  bool using_history1;
-#endif
-
-#if WITH_MULTITHREAD_CHECKS
-  int32_t lock_count;
-  pthread_mutex_t lock;
-#endif
-
-  gc_obj_t *semipermanent_objects, *semipermanent_lets;
-  s7_pointer protected_objects, protected_setters, protected_setter_symbols;  /* vectors of gc-protected objects */
-  s7_int *protected_objects_free_list;    /* to avoid a linear search for a place to store an object in sc->protected_objects */
-  s7_int protected_objects_size, protected_setters_size, protected_setters_loc;
-  s7_int protected_objects_free_list_loc;
-
-  s7_pointer symbol_table;
-  s7_pointer rootlet, rootlet_slots, shadow_rootlet;
-  unlet_entry_t *unlet_entries;       /* original bindings of predefined functions */
-
-  s7_pointer input_port;              /* current-input-port */
-  s7_pointer *input_port_stack;       /*   input port stack (load and read internally) */
-  uint32_t input_port_stack_size, input_port_stack_loc;
-
-  s7_pointer output_port;             /* current-output-port */
-  s7_pointer error_port;              /* current-error-port */
-  s7_pointer owlet;                   /* owlet */
-  s7_pointer error_type, error_data, error_code, error_line, error_file, error_position; /* owlet slots */
-  s7_pointer standard_input, standard_output, standard_error;
-
-  s7_pointer sharp_readers;           /* the binding pair for the global *#readers* list */
-  s7_pointer load_hook;               /* *load-hook* hook object */
-  s7_pointer autoload_hook;           /* *autoload-hook* hook object */
-  s7_pointer unbound_variable_hook;   /* *unbound-variable-hook* hook object */
-  s7_pointer missing_close_paren_hook, rootlet_redefinition_hook;
-  s7_pointer error_hook, read_error_hook; /* *error-hook* hook object, and *read-error-hook* */
-  s7_pointer exit_hook;                 /* *exit-hook* hook object */
-  token_t tok;
-  bool gc_off, gc_in_progress;        /* gc_off: if true, the GC won't run */
-  uint32_t gc_stats, gensym_counter, f_class, add_class, multiply_class, subtract_class, num_eq_class;
-  int32_t format_column, error_argnum;
-  s7_uint capture_let_counter;
-  bool short_print, is_autoloading, in_with_let, object_out_locked, has_openlets, is_expanding, accept_all_keyword_arguments;
-  bool got_tc, got_rec, not_tc, muffle_warnings, symbol_quote, reset_error_hook;
-  s7_int rec_tc_args;
-  s7_int let_number;
-  unsigned char number_separator;
-  s7_double default_rationalize_error, equivalent_float_epsilon, hash_table_float_epsilon;
-  s7_int default_hash_table_length, initial_string_port_length, print_length, objstr_max_len, history_size, true_history_size, output_file_port_length;
-  s7_int max_vector_length, max_string_length, max_list_length, max_vector_dimensions, max_string_port_length, rec_loc, rec_len, max_show_stack_frames;
-  s7_pointer stacktrace_defaults, symbol_printer, do_body_p, iterator_at_end_value, scheme_version;
-
-  s7_pointer rec_stack, rec_testp, rec_f1p, rec_f2p, rec_f3p, rec_f4p, rec_f5p, rec_f6p, rec_f7p, rec_f8p;
-  s7_pointer rec_resp, rec_slot1, rec_slot2, rec_slot3, rec_p1, rec_p2;
-  s7_pointer *rec_els;
-  s7_function rec_testf, rec_f1f, rec_f2f, rec_f3f, rec_f4f, rec_f5f, rec_f6f, rec_f7f, rec_f8f, rec_resf, rec_fn;
-  s7_int (*rec_fi1)(opt_info *o);
-  s7_int (*rec_fi2)(opt_info *o);
-  s7_int (*rec_fi3)(opt_info *o);
-  s7_int (*rec_fi4)(opt_info *o);
-  s7_int (*rec_fi5)(opt_info *o);
-  s7_int (*rec_fi6)(opt_info *o);
-  bool (*rec_fb1)(opt_info *o);
-  bool (*rec_fb2)(opt_info *o);
-
-  opt_info *rec_test_o, *rec_result_o, *rec_a1_o, *rec_a2_o, *rec_a3_o, *rec_a4_o, *rec_a5_o, *rec_a6_o;
-  s7_i_ii_t rec_i_ii_f;
-  s7_d_dd_t rec_d_dd_f;
-  s7_pointer rec_val1, rec_val2;
-  bool rec_bool;
-
-  int32_t float_format_precision;
-  vdims_t *wrap_only;
-
-  char *typnam;
-  int32_t typnam_len, print_width;
-  s7_pointer *singletons;
-  block_t *unentry;                   /* hash-table lookup failure indicator */
-
-  #define INITIAL_FILE_NAMES_SIZE 8
-  s7_pointer *file_names;
-  int32_t file_names_size, file_names_top;
-
-  #define INITIAL_STRBUF_SIZE 1024
-  s7_int strbuf_size;
-  char *strbuf;
-
-  char *read_line_buf;
-  s7_int read_line_buf_size;
-
-  s7_pointer v, w, x, y, z;
-  s7_pointer temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, read_dims;
-  s7_pointer t1_1, t2_1, t2_2, t3_1, t3_2, t3_3, t4_1, u1_1;
-  s7_pointer elist_1, elist_2, elist_3, elist_4, elist_5, elist_6, elist_7;
-  s7_pointer plist_1, plist_2, plist_2_2, plist_3, plist_4;
-  s7_pointer qlist_2, qlist_3, clist_1, clist_2, dlist_1, mlist_1, mlist_2; /* dlist|clist and ulist must not overlap */
-
-  Jmp_Buf *goto_start;
-  bool longjmp_ok;
-  setjmp_loc_t setjmp_loc;
-
-  void (*begin_hook)(s7_scheme *sc, bool *val);
-  opcode_t begin_op;
-
-  bool debug_or_profile, profiling_gensyms;
-  s7_int current_line, s7_call_line, debug, profile, profile_position;
-  s7_pointer profile_prefix;
-  profile_data_t *profile_data;
-  const char *current_file, *s7_call_file, *s7_call_name;
-
-  shared_info_t *circle_info;
-  format_data_t **fdats;
-  int32_t num_fdats, safety;
-  gc_list_t *strings, *vectors, *input_ports, *output_ports, *input_string_ports, *continuations, *c_objects, *hash_tables;
-  gc_list_t *gensyms, *undefineds, *multivectors, *weak_refs, *weak_hash_iterators, *opt1_funcs;
-
-  s7_pointer *setters;
-  s7_int setters_size, setters_loc;
-  s7_pointer *tree_pointers;
-  int32_t tree_pointers_size, tree_pointers_top, semipermanent_cells, num_to_str_size;
-  s7_pointer format_ports;
-  uint32_t alloc_pointer_k, alloc_function_k, alloc_symbol_k, alloc_big_pointer_k;
-  s7_cell *alloc_pointer_cells;
-  c_proc_t *alloc_function_cells;
-  s7_big_cell *alloc_big_pointer_cells;
-  s7_pointer string_wrappers, integer_wrappers, real_wrappers, complex_wrappers, c_pointer_wrappers, let_wrappers, slot_wrappers;
-  uint8_t *alloc_symbol_cells;
-  char *num_to_str;
-
-  block_t *block_lists[NUM_BLOCK_LISTS];
-  size_t alloc_string_k;
-  char *alloc_string_cells;
-
-  c_object_t **c_object_types;
-  int32_t c_object_types_size, num_c_object_types;
-  s7_pointer type_to_typers[NUM_TYPES];
-
-  s7_int big_symbol_tag;
-  uint32_t small_symbol_tag;
-#if S7_DEBUGGING
-  int32_t big_symbol_set_line, small_symbol_set_line, big_symbol_set_state, small_symbol_set_state, y_line, v_line, x_line, t_line;
-  const char *big_symbol_set_func, *small_symbol_set_func;
-#endif
-  s7_int baffle_ctr, map_call_ctr;
-  s7_pointer default_random_state;
-
-  s7_pointer sort_body, sort_begin, sort_v1, sort_v2;
-  opcode_t sort_op;
-  s7_int sort_body_len;
-  s7_b_7pp_t sort_f;
-  opt_info *sort_o;
-  bool (*sort_fb)(opt_info *o);
-
-  #define INT_TO_STR_SIZE 32
-  char int_to_str1[INT_TO_STR_SIZE], int_to_str2[INT_TO_STR_SIZE], int_to_str3[INT_TO_STR_SIZE], int_to_str4[INT_TO_STR_SIZE], int_to_str5[INT_TO_STR_SIZE];
-
-  s7_pointer abs_symbol, acos_symbol, acosh_symbol, add_symbol, angle_symbol, append_symbol, apply_symbol, apply_values_symbol, arity_symbol,
-             ash_symbol, asin_symbol, asinh_symbol, assoc_symbol, assq_symbol, assv_symbol, atan_symbol, atanh_symbol, autoload_symbol, autoloader_symbol,
-             bacro_symbol, bacro_star_symbol, byte_vector_symbol, byte_vector_ref_symbol, byte_vector_set_symbol, byte_vector_to_string_symbol,
-             c_pointer_symbol, c_pointer_info_symbol, c_pointer_to_list_symbol, c_pointer_type_symbol, c_pointer_weak1_symbol, c_pointer_weak2_symbol,
-             caaaar_symbol, caaadr_symbol, caaar_symbol, caadar_symbol, caaddr_symbol, caadr_symbol,
-             caar_symbol, cadaar_symbol, cadadr_symbol, cadar_symbol, caddar_symbol, cadddr_symbol, caddr_symbol, cadr_symbol,
-             call_cc_symbol, call_with_current_continuation_symbol, call_with_exit_symbol, call_with_input_file_symbol,
-             call_with_input_string_symbol, call_with_output_file_symbol, call_with_output_string_symbol, car_symbol,
-             catch_symbol, cdaaar_symbol, cdaadr_symbol, cdaar_symbol, cdadar_symbol, cdaddr_symbol, cdadr_symbol, cdar_symbol,
-             cddaar_symbol, cddadr_symbol, cddar_symbol, cdddar_symbol, cddddr_symbol, cdddr_symbol, cddr_symbol, cdr_symbol,
-             ceiling_symbol, char_eq_symbol, char_geq_symbol, char_gt_symbol, char_leq_symbol, char_lt_symbol,
-             char_position_symbol, char_to_integer_symbol, cload_directory_symbol, close_input_port_symbol,
-             close_output_port_symbol, complex_symbol, complex_vector_ref_symbol, complex_vector_set_symbol, complex_vector_symbol,
-             cond_expand_symbol, cons_symbol, copy_symbol, cos_symbol, cosh_symbol, coverlet_symbol,
-             curlet_symbol, current_error_port_symbol, current_input_port_symbol, current_output_port_symbol, cutlet_symbol, cyclic_sequences_symbol,
-             denominator_symbol, dilambda_symbol, display_symbol, divide_symbol, documentation_symbol, dynamic_wind_symbol, dynamic_unwind_symbol,
-             num_eq_symbol, error_symbol, eval_string_symbol, eval_symbol, exact_to_inexact_symbol, exit_symbol, exp_symbol, expt_symbol,
-             features_symbol, file__symbol, fill_symbol, float_vector_ref_symbol, float_vector_set_symbol, float_vector_symbol, floor_symbol,
-             flush_output_port_symbol, for_each_symbol, format_symbol, funclet_symbol, _function__symbol, procedure_arglist_symbol,
-             gc_symbol, gcd_symbol, gensym_symbol, geq_symbol, get_output_string_symbol, gt_symbol,
-             hash_table_size_symbol, hash_table_key_typer_symbol, hash_table_ref_symbol, hash_table_set_symbol, hash_table_symbol,
-             hash_table_value_typer_symbol, help_symbol, hook_functions_symbol,
-             imag_part_symbol, immutable_symbol, inexact_to_exact_symbol, inlet_symbol, int_vector_ref_symbol, int_vector_set_symbol, int_vector_symbol,
-             integer_decode_float_symbol, integer_to_char_symbol,
-             is_aritable_symbol, is_boolean_symbol, is_byte_symbol, is_byte_vector_symbol,
-             is_c_object_symbol, c_object_let_symbol, c_object_type_symbol, is_c_pointer_symbol,
-             is_char_alphabetic_symbol, is_char_symbol, is_char_whitespace_symbol,
-             is_complex_symbol, is_complex_vector_symbol, is_constant_symbol,
-             is_continuation_symbol, is_defined_symbol, is_dilambda_symbol, is_eof_object_symbol, is_eq_symbol, is_equal_symbol,
-             is_eqv_symbol, is_even_symbol, is_exact_symbol, is_float_vector_symbol, is_funclet_symbol,
-             is_gensym_symbol, is_goto_symbol, is_hash_table_symbol, is_immutable_symbol,
-             is_inexact_symbol, is_infinite_symbol, is_input_port_symbol, is_int_vector_symbol, is_integer_symbol, is_iterator_symbol,
-             is_keyword_symbol, is_let_symbol, is_list_symbol, is_macro_symbol, is_equivalent_symbol, is_nan_symbol, is_negative_symbol,
-             is_null_symbol, is_number_symbol, is_odd_symbol, is_openlet_symbol, is_output_port_symbol, is_pair_symbol,
-             is_port_closed_symbol, is_positive_symbol, is_procedure_symbol, is_proper_list_symbol, is_provided_symbol,
-             is_random_state_symbol, is_rational_symbol, is_real_symbol, is_sequence_symbol, is_string_symbol, is_subvector_symbol,
-             is_symbol_symbol, is_syntax_symbol, is_vector_symbol, is_weak_hash_table_symbol, is_zero_symbol,
-             is_float_symbol, is_integer_or_real_at_end_symbol, is_integer_or_any_at_end_symbol, is_integer_or_number_at_end_symbol,
-             is_unspecified_symbol, is_undefined_symbol,
-             iterate_symbol, iterator_is_at_end_symbol, iterator_sequence_symbol,
-             keyword_to_symbol_symbol,
-             lcm_symbol, length_symbol, leq_symbol, let_ref_fallback_symbol, let_ref_symbol, let_set_fallback_symbol,
-             let_set_symbol, let_temporarily_symbol, libraries_symbol, list_ref_symbol, list_set_symbol, list_symbol, list_tail_symbol, list_values_symbol,
-             load_path_symbol, load_symbol, log_symbol, logand_symbol, logbit_symbol, logior_symbol, lognot_symbol, logxor_symbol, lt_symbol,
-             local_documentation_symbol, local_signature_symbol, local_setter_symbol, local_iterator_symbol,
-             macro_symbol, macro_star_symbol, magnitude_symbol,
-             make_byte_vector_symbol, make_complex_vector_symbol, make_float_vector_symbol, make_hash_table_symbol,
-             make_weak_hash_table_symbol, make_int_vector_symbol, make_iterator_symbol, make_list_symbol, make_string_symbol,
-             make_vector_symbol, map_symbol, max_symbol, member_symbol, memq_symbol, memv_symbol, min_symbol, modulo_symbol, multiply_symbol,
-             name_symbol, nan_symbol, nan_payload_symbol, newline_symbol, not_symbol, number_to_string_symbol, numerator_symbol,
-             object_to_string_symbol, object_to_let_symbol, open_input_file_symbol, open_input_function_symbol, open_input_string_symbol,
-             open_output_file_symbol, open_output_function_symbol, open_output_string_symbol, openlet_symbol, outlet_symbol, owlet_symbol,
-             pair_filename_symbol, pair_line_number_symbol, peek_char_symbol, pi_symbol, port_filename_symbol, port_line_number_symbol,
-             port_file_symbol, port_position_symbol, port_string_symbol, procedure_source_symbol, provide_symbol,
-             qq_append_symbol, quotient_symbol,
-             random_state_symbol, random_state_to_list_symbol, random_symbol, rationalize_symbol, read_byte_symbol,
-             read_char_symbol, read_line_symbol, read_string_symbol, read_symbol, reader_cond_symbol, real_part_symbol, remainder_symbol,
-             require_symbol, reverse_symbol, reverseb_symbol, rootlet_symbol, round_symbol,
-             setter_symbol, set_car_symbol, set_cdr_symbol,
-             set_current_error_port_symbol, set_current_input_port_symbol, set_current_output_port_symbol,
-             signature_symbol, sin_symbol, sinh_symbol, sort_symbol, sqrt_symbol,
-             stacktrace_symbol, string_append_symbol, string_copy_symbol, string_eq_symbol, string_fill_symbol,
-             string_geq_symbol, string_gt_symbol, string_leq_symbol, string_lt_symbol, string_position_symbol, string_ref_symbol,
-             string_set_symbol, string_symbol, string_to_keyword_symbol, string_to_number_symbol, string_to_symbol_symbol,
-             sublet_symbol, substring_symbol, substring_uncopied_symbol, subtract_symbol, subvector_symbol, subvector_position_symbol, subvector_vector_symbol,
-             symbol_symbol, symbol_to_dynamic_value_symbol, symbol_initial_value_symbol,
-             symbol_to_keyword_symbol, symbol_to_string_symbol, symbol_to_value_symbol,
-             tan_symbol, tanh_symbol, throw_symbol, string_to_byte_vector_symbol,
-             tree_count_symbol, tree_leaves_symbol, tree_memq_symbol, tree_member_symbol, tree_set_memq_symbol, tree_is_cyclic_symbol, truncate_symbol, type_of_symbol,
-             unlet_symbol,
-             values_symbol, varlet_symbol, vector_append_symbol, vector_dimension_symbol, vector_dimensions_symbol, vector_fill_symbol,
-             vector_rank_symbol, vector_ref_symbol, vector_set_symbol, vector_symbol, vector_typer_symbol,
-             weak_hash_table_symbol, with_input_from_file_symbol, with_input_from_string_symbol, with_output_to_file_symbol, with_output_to_string_symbol,
-             write_byte_symbol, write_char_symbol, write_string_symbol, write_symbol;
-  s7_pointer hash_code_symbol, dummy_equal_hash_table, features_setter;
-#if !WITH_PURE_S7
-  s7_pointer integer_length_symbol,
-             is_char_ready_symbol, let_to_list_symbol, list_to_string_symbol, list_to_vector_symbol, make_polar_symbol, string_length_symbol,
-             string_to_list_symbol, vector_length_symbol, vector_to_list_symbol;
-#endif
-#if WITH_R7RS
-  s7_pointer clock_gettime_symbol, uname_symbol;
-#endif
-  bool r7rs_inited;
-  s7_pointer s7_symbol, r5rs_symbol, r7rs_symbol, global_is_eq, initial_is_eq, global_memq, initial_memq, global_assq, initial_assq;
-
-  /* syntax symbols et al */
-  s7_pointer allow_other_keys_keyword, and_symbol, anon_symbol, autoload_error_symbol, bad_result_symbol, baffled_symbol, begin_symbol, body_symbol, case_symbol,
-             class_name_symbol, cond_symbol, define_bacro_star_symbol, define_bacro_symbol, define_constant_symbol, define_expansion_star_symbol,
-             define_expansion_symbol, define_macro_star_symbol, define_macro_symbol, define_star_symbol, define_symbol, display_keyword,
-             division_by_zero_symbol, do_symbol, else_symbol, feed_to_symbol, format_error_symbol, if_keyword, if_symbol, immutable_error_symbol,
-             invalid_exit_function_symbol, io_error_symbol, lambda_star_symbol, lambda_symbol, let_star_symbol, let_symbol,
-             letrec_star_symbol, letrec_symbol, macroexpand_symbol, missing_method_symbol, no_setter_symbol, number_to_real_symbol, or_symbol,
-             out_of_memory_symbol, out_of_range_symbol, profile_in_symbol, quasiquote_function, quasiquote_symbol, quote_function, quote_symbol,
-             read_error_symbol, readable_keyword, rest_keyword, set_symbol, string_read_error_symbol, symbol_table_symbol,
-             syntax_error_symbol, trace_in_symbol, type_symbol, unbound_variable_symbol, unless_symbol,
-             unquote_symbol, value_symbol, when_symbol, with_baffle_symbol, with_let_symbol, write_keyword,
-             wrong_number_of_args_symbol, wrong_type_arg_symbol, type_error_symbol, value_error_symbol;
-
-  /* signatures of sequences used as applicable objects: ("hi" 1) */
-  s7_pointer  byte_vector_signature, c_object_signature, float_vector_signature, hash_table_signature, int_vector_signature,
-             let_signature, pair_signature, string_signature, vector_signature, complex_vector_signature;
-  /* common signatures */
-  s7_pointer pcl_bc, pcl_bs, pcl_bt, pcl_c, pcl_f, pcl_i, pcl_n, pcl_r, pcl_s, pcl_v, pl_bc, pl_bn, pl_bt, pl_p, pl_sf, pl_tl, pl_nn;
-
-  /* optimizer s7_functions */
-  s7_pointer add_1x, add_2, add_3, add_4, add_i_random, add_x1, append_2, ash_ic, ash_ii, bv_ref_2, bv_ref_3, bv_set_3,
-             cdr_let_ref, cdr_let_set, char_equal_2, char_greater_2, char_less_2, char_position_csi, complex_wrapped, curlet_ref, cv_ref_2, cv_set_3,
-             display_2, display_f, dynamic_wind_body, dynamic_wind_init, dynamic_wind_unchecked,
-             format_as_objstr, format_f, format_just_control_string, format_no_column, fv_ref_2, fv_ref_3, fv_set_3, geq_2,
-             get_output_string_uncopied, hash_table_2, hash_table_ref_2, int_log2, is_defined_in_rootlet, is_defined_in_unlet, iv_ref_2, iv_ref_3, iv_set_3,
-             list_0, list_1, list_2, list_3, list_4, list_ref_at_0, list_ref_at_1, list_ref_at_2, list_set_i,
-             logand_2, logand_ii, logior_ii, logior_2, logxor_2, memq_2, memq_3, memq_4, memq_any, multiply_3,
-             outlet_unlet, profile_out, read_char_1, restore_setter, rootlet_ref, simple_char_eq, simple_char_eq1, simple_char_eq2,
-             simple_inlet, simple_list_values, starlet_ref, starlet_set,
-             string_append_2, string_c1, string_equal_2, string_equal_2c, string_greater_2, string_less_2, sublet_curlet, substring_uncopied, subtract_1,
-             subtract_2, subtract_2f, subtract_3, subtract_f2, subtract_x1, sv_unlet_ref, symbol_to_string_uncopied, tree_set_memq_syms,
-             unlet_disabled, unlet_ref, unlet_set, values_uncopied, vector_2, vector_3, vector_ref_2, vector_ref_3, vector_set_3, vector_set_4, write_2;
-
-  s7_pointer divide_2, divide_by_2, geq_xf, geq_xi, greater_2, greater_xf, greater_xi, invert_1, invert_x, leq_2, leq_ixx,
-             leq_xi, less_2, less_x0, less_xf, less_xi, max_2, max_3, min_2, min_3,
-             multiply_2, num_eq_2, num_eq_ix, num_eq_xi, random_1, random_f, random_i;
-  s7_pointer seed_symbol, carry_symbol;
-
-  /* object->let symbols */
-  s7_pointer active_symbol, alias_symbol, at_end_symbol, c_object_ref_symbol, c_type_symbol, class_symbol, closed_symbol,
-             current_value_symbol, data_symbol, dimensions_symbol, entries_symbol, file_info_symbol, file_symbol, function_symbol, info_symbol,
-             is_mutable_symbol, line_symbol, open_symbol, original_vector_symbol, pointer_symbol, port_type_symbol, position_symbol,
-             sequence_symbol, size_symbol, source_symbol, weak_symbol;
-
-
-  bool bignum_enabled;
-  s7_pointer bignum_from_string_fn;
-  s7_pointer bignum_write_fn;
-  s7_pointer bignum_type_symbol;
-
-  s7_pointer open_input_function_choices[S7_NUM_READ_CHOICES];
-  s7_pointer closed_input_function, closed_output_function;
-  s7_pointer vector_set_function, string_set_function, list_set_function, hash_table_set_function, let_set_function, c_object_set_function, last_function;
-  s7_pointer wrong_type_arg_info, out_of_range_info, sole_arg_wrong_type_info, sole_arg_out_of_range_info;
-  s7_pointer unicode_chars_table;
-
-  #define NUM_SAFE_PRELISTS 8
-  #define NUM_SAFE_LISTS 32               /* 36 is the biggest normally (lint.scm), 49 in s7test, 57 in snd-test, > 16 doesn't happen much */
-  s7_pointer safe_lists[NUM_SAFE_LISTS];
-  int32_t current_safe_list;
-  int32_t **current_distance;
-#if S7_DEBUGGING
-  s7_int safe_list_uses[NUM_SAFE_LISTS];
-  int32_t *tc_rec_calls;
-  bool printing_gc_info;
-  s7_int blocks_allocated, format_ports_allocated, c_functions_allocated;
-  s7_int blocks_borrowed[NUM_BLOCK_LISTS], blocks_freed[NUM_BLOCK_LISTS], blocks_mallocated[NUM_BLOCK_LISTS];
-  s7_int string_wrapper_allocs, integer_wrapper_allocs, real_wrapper_allocs, complex_wrapper_allocs, c_pointer_wrapper_allocs, let_wrapper_allocs, slot_wrapper_allocs;
-#endif
-
-  s7_pointer autoload_table, starlet, starlet_symbol, temp_error_hook;
-  const char ***autoload_names;
-  s7_int *autoload_names_sizes;
-  bool **autoloaded_already;
-  s7_int autoload_names_loc, autoload_names_top;
-  int32_t format_depth;
-  bool undefined_identifier_warnings, undefined_constant_warnings, stop_at_error;
-
-  opt_funcs_t *alloc_opt_func_cells;
-  int32_t alloc_opt_func_k;
-
-  int32_t pc;
-  #define OPTS_SIZE 256      /* pqw-vox needs 178 */
-  opt_info *opts[OPTS_SIZE]; /* this form is a lot faster than opt_info**! */
-
-  #define INITIAL_SAVED_POINTERS_SIZE 256
-  void **saved_pointers;
-  s7_int saved_pointers_loc, saved_pointers_size;
-
-  s7_pointer type_names[NUM_TYPES];
-  s7_int overall_start_time;
-};     /* store all s7_scheme bools in one int? ca 60 bytes saved out of 11440? */
 
 no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info);
 s7_pointer wrap_string(s7_scheme *sc, const char *str, s7_int len);
@@ -1502,7 +187,6 @@ void let_temp_done(s7_scheme *sc, s7_pointer args, s7_pointer let);
 #endif
 
 #ifndef DISABLE_FILE_OUTPUT
-  #define DISABLE_FILE_OUTPUT 0
 #endif
 
 #if S7_DEBUGGING || DISABLE_FILE_OUTPUT || POINTER_32
@@ -1537,7 +221,6 @@ static FILE *old_fopen(const char *pathname, const char *mode) {return(fopen(pat
 
 #if !WITH_GCC
 /* I assume that MS C can't handle the ({...}) business (WITH_GCC include clang and tinyc) */
-#define fwrite local_fwrite
 size_t local_fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream)
 {
   error_nr(cur_sc, cur_sc->io_error_symbol,
@@ -1552,7 +235,6 @@ FILE *local_fopen(const char *pathname, const char *mode)
   return(old_fopen(pathname, mode));
 }
 #else
-#define fwrite(Ptr, Size, N, Stream) ({error_nr(sc, sc->io_error_symbol, set_elist_1(sc, wrap_string(sc, "writing a file is not allowed in this version of s7", 51))); 0;})
 #define fopen(Path, Mode) \
   ({if ((Mode[0] == 'w') || (Mode[0] == 'a')) \
       error_nr(sc, sc->io_error_symbol, set_elist_1(cur_sc, wrap_string(cur_sc, "opening a file is not allowed in this version of s7", 51))); \
@@ -1583,9 +265,6 @@ void *Realloc(void *ptr, size_t size)
   return(p);
 }
 #else
-#define Malloc(Size)       malloc(Size)
-#define Calloc(N, Size)    calloc(N, Size)
-#define Realloc(Ptr, Size) realloc(Ptr, Size)
 #endif
 
 
@@ -1637,13 +316,8 @@ void memclr(void *s, size_t n)
     }
 }
 
-#define LOOP_4(Code) do {Code; Code; Code; Code;} while (0)
-#define LOOP_8(Code) do {Code; Code; Code; Code; Code; Code; Code; Code;} while (0)
-#define STEP_8(Var) (((Var) & 0x7) == 0)
-#define STEP_64(Var) (((Var) & 0x3f) == 0)
 
 #if POINTER_32
-#define memclr64 memclr
 #else
 Vectorized void memclr64(void *p, size_t bytes)
 {
@@ -1698,7 +372,6 @@ void liberate_block(s7_scheme *sc, block_t *blk)
 
 void fill_block_list(s7_scheme *sc)
 {
-  #define BLOCK_MALLOC_SIZE 256
   block_t *b = (block_t *)Malloc(BLOCK_MALLOC_SIZE * sizeof(block_t)); /* batch alloc means blocks in this batch can't be freed, only returned to the list */
 #if S7_DEBUGGING
   sc->blocks_allocated += BLOCK_MALLOC_SIZE;
@@ -1723,8 +396,6 @@ extern inline block_t *mallocate_block(s7_scheme *sc)
 
 extern inline char *permalloc(s7_scheme *sc, size_t len)
 {
-  #define ALLOC_STRING_SIZE (65536 * 8) /* going up to 16 made no difference in timings */
-  #define ALLOC_MAX_STRING (512 * 8)    /* was 256 -- sets max size of block space lost at the end, but smaller = more direct malloc calls */
   size_t next_k;
 
   len = (len + 7) & (~7);            /* 8-byte aligned -- more than half the time, len is already 8-byte aligned */
@@ -1842,7 +513,6 @@ block_t *reallocate(s7_scheme *sc, block_t *old_blk, size_t bytes)
 
 
 /* -------------------------------------------------------------------------------- */
-typedef enum {p_display, p_write, p_readable, p_key, p_code} use_write_t;
 
 s7_pointer too_many_arguments_string, not_enough_arguments_string, cant_bind_immutable_string,
   a_boolean_string, a_byte_vector_string, a_format_port_string, a_let_string, a_list_string, a_non_constant_symbol_string,
@@ -1988,20 +658,11 @@ void init_types(void)
 }
 
 #if WITH_HISTORY
-#define current_code(Sc)               car(Sc->cur_code)
-#define set_current_code(Sc, Code)     do {Sc->cur_code = cdr(Sc->cur_code); set_car(Sc->cur_code, Code);} while (0)
-#define replace_current_code(Sc, Code) set_car(Sc->cur_code, Code)
 #define mark_current_code(Sc)          do {int32_t _i_; s7_pointer _p_; for (_p_ = Sc->cur_code, _i_ = 0; _i_ < Sc->history_size; _i_++, _p_ = cdr(_p_)) gc_mark(car(_p_));} while (0)
 #else
-#define current_code(Sc)               Sc->cur_code
-#define set_current_code(Sc, Code)     Sc->cur_code = Code
-#define replace_current_code(Sc, Code) Sc->cur_code = Code
 #define mark_current_code(Sc)          gc_mark(Sc->cur_code)
 #endif
 
-#define full_type(p)  ((p)->tf.u64_type)
-#define low_type_bits(p) ((p)->tf.bits.low_bits)
-#define TYPE_MASK    0xff
 
 #if S7_DEBUGGING
   static void print_gc_info(s7_scheme *sc, s7_pointer obj, const char *func, int32_t line);
@@ -2016,244 +677,39 @@ void init_types(void)
   static s7_pointer check_opcode(s7_scheme *sc, s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_let_ref(s7_pointer p, s7_uint role, const char *func, int32_t line);
   static s7_pointer check_ref_two(s7_pointer p, uint8_t expected_type, int32_t other_type, const char *func, int32_t line, const char *func1, const char *func2); /* for REPORT_ROOTLET_REDEF below */
-  #define type_unchecked(p) ((p)->tf.type_field)
 #if WITH_GCC
-  #define type(p) ({uint8_t _t_; _t_ = (p)->tf.type_field; if ((!cur_sc->printing_gc_info) && ((_t_ == T_FREE) || (_t_ >= NUM_TYPES))) print_gc_info(cur_sc, p, __func__, __LINE__); _t_;})
 #else
-  #define type(p) (p)->tf.type_field
 #endif
 
-  #define set_full_type(p, f) set_type_1(p, f, __func__, __LINE__)
   /* these check most s7_cell field references (and many type bits) for consistency */
-  #define T_App(P) check_ref_app(P,                      __func__, __LINE__)                /* applicable or #f */
-  #define T_Arg(P) check_ref_arg(P,                      __func__, __LINE__)                /* closure arg (list, symbol) */
-  #define T_BVc(P) check_ref_one(P, T_BYTE_VECTOR,       __func__, __LINE__, "sweep", NULL)
-          #define T_CMac(P) check_ref_one(P, T_C_MACRO,          __func__, __LINE__, NULL, NULL)
-  #define T_Cat(P) check_ref_one(P, T_CATCH,             __func__, __LINE__, NULL, NULL)
-  #define T_CFn(P) check_ref_cfn(P,                      __func__, __LINE__)                /* c-functions (not c-macro) */
-  #define T_Chr(P) check_ref_one(P, T_CHARACTER,         __func__, __LINE__, NULL, NULL)
-  #define T_Clo(P) check_ref_clo(P,                      __func__, __LINE__)                /* has closure let */
-  #define T_Cmp(P) check_ref_one(P, T_COMPLEX,           __func__, __LINE__, NULL, NULL)
-  #define T_Con(P) check_ref_one(P, T_CONTINUATION,      __func__, __LINE__, "sweep", "process_continuation")
-  #define T_Ctr(P) check_ref_one(P, T_COUNTER,           __func__, __LINE__, NULL, NULL)
-  #define T_Cvc(P) check_ref_one(P, T_COMPLEX_VECTOR,    __func__, __LINE__, "sweep", NULL)
-  #define T_Dyn(P) check_ref_one(P, T_DYNAMIC_WIND,      __func__, __LINE__, NULL, NULL)
-  #define T_Eof(P) check_ref_one(P, T_EOF,               __func__, __LINE__, "sweep", NULL)
-  #define T_Exs(P) check_ref_exs(P,                      __func__, __LINE__)                /* not an internal (user-visible) type, but #<unused> and slot are ok */
-  #define T_Ext(P) check_ref_ext(P,                      __func__, __LINE__)                /* not an internal type */
-  #define T_Fnc(P) check_ref_fnc(P,                      __func__, __LINE__)                /* any c_function|c_macro */
-  #define T_Frc(P) check_ref_two(P, T_RATIO, T_INTEGER,  __func__, __LINE__, NULL, NULL)
-  #define T_Fst(P) check_ref_one(P, T_C_FUNCTION_STAR,   __func__, __LINE__, NULL, NULL)
-  #define T_Fvc(P) check_ref_one(P, T_FLOAT_VECTOR,      __func__, __LINE__, "sweep", NULL)
-  #define T_Got(P) check_ref_one(P, T_GOTO,              __func__, __LINE__, NULL, NULL)
-  #define T_Hsh(P) check_ref_one(P, T_HASH_TABLE,        __func__, __LINE__, "sweep", "free_hash_table")
-  #define T_Int(P) check_ref_one(P, T_INTEGER,           __func__, __LINE__, NULL, NULL)
-  #define T_Itr(P) check_ref_one(P, T_ITERATOR,          __func__, __LINE__, "sweep", "process_iterator")
-  #define T_Ivc(P) check_ref_one(P, T_INT_VECTOR,        __func__, __LINE__, "sweep", NULL)
-  #define T_Key(P) check_ref_key(P,                      __func__, __LINE__)                /* keyword */
-  #define T_Let(P) check_ref_one(P, T_LET,               __func__, __LINE__, NULL, NULL)
-  #define T_Lst(P) check_ref_two(P, T_PAIR, T_NIL,       __func__, __LINE__, "gc", NULL)
-  #define T_Mac(P) check_ref_mac(P,                      __func__, __LINE__)                /* a non-C macro */
-  #define T_Met(P) check_ref_met(P,                      __func__, __LINE__)                /* anything that might contain a method */
-  #define T_Muti(P) check_ref_muti(P,                    __func__, __LINE__)                /* a mutable integer */
-  #define T_Nmv(P) check_ref_nmv(P,                      __func__, __LINE__)                /* not multiple-value, not free, only affects slot values */
-  #define T_Num(P) check_ref_num(P,                      __func__, __LINE__)                /* any number (not bignums) */
-  #define T_Nvc(P) check_ref_one(P, T_VECTOR,            __func__, __LINE__, "sweep", NULL)
-  #define T_Obj(P) check_ref_one(P, T_C_OBJECT,          __func__, __LINE__, "sweep", "s7_c_object_value")
-  #define T_Op(P)  check_opcode(sc, P,                   __func__, __LINE__)
-  #define T_Out(P) check_ref_out(P,                      __func__, __LINE__)                /* let or NULL */
-  #define T_Pair(P) check_ref_one(P, T_PAIR,             __func__, __LINE__, NULL, NULL)
-  #define T_Pcs(P) check_ref_two(P, T_PAIR, T_CLOSURE_STAR, __func__, __LINE__, NULL, NULL)
-  #define T_Pos(P) check_nref(P,                         __func__, __LINE__)                /* not free */
-  #define T_Prc(P) check_ref_prc(P,                      __func__, __LINE__)                /* any procedure (3-arg setters) or #f|#t */
-  #define T_Prf(P) check_ref_prf(P,                      __func__, __LINE__)                /* pair or #f */
-  #define T_Pri(P) check_ref_pri(P,                      __func__, __LINE__)                /* input_port or #f */
-  #define T_Pro(P) check_ref_pro(P,                      __func__, __LINE__)                /* output_port or #f */
-  #define T_Prt(P) check_ref_prt(P,                      __func__, __LINE__)                /* input|output_port */
-  #define T_Ptr(P) check_ref_one(P, T_C_POINTER,         __func__, __LINE__, NULL, NULL)
-  #define T_Ran(P) check_ref_one(P, T_RANDOM_STATE,      __func__, __LINE__, NULL, NULL)
-  #define T_Rel(P) check_ref_one(P, T_REAL,              __func__, __LINE__, NULL, NULL)
-  #define T_Seq(P) check_ref_seq(P,                      __func__, __LINE__)                /* any sequence or structure */
-  #define T_Sld(P) check_ref_two(P, T_SLOT, T_UNDEFINED, __func__, __LINE__, NULL, NULL)
-  #define T_Sln(P) check_ref_sln(P,                      __func__, __LINE__)                /* slot, #<undefined> or end_slot, only for traversing let slot lists */
-  #define T_Slt(P) check_ref_one(P, T_SLOT,              __func__, __LINE__, NULL, NULL)
-  #define T_Stk(P) check_ref_one(P, T_STACK,             __func__, __LINE__, NULL, NULL)
-  #define T_Str(P) check_ref_one(P, T_STRING,            __func__, __LINE__, "sweep", NULL)
-  #define T_SVec(P) check_ref_svec(P,                    __func__, __LINE__)                /* subvector */
-  #define T_Sym(P) check_ref_one(P, T_SYMBOL,            __func__, __LINE__, "sweep", "remove_gensym_from_symbol_table")
-  #define T_Syn(P) check_ref_one(P, T_SYNTAX,            __func__, __LINE__, NULL, NULL)
-  #define T_Undf(P) check_ref_one(P, T_UNDEFINED,        __func__, __LINE__, "sweep", NULL)
-  #define T_Vec(P) check_ref_vec(P,                      __func__, __LINE__)                /* any vector */
 #else
   /* if not debugging, all those checks go away */
-  #define T_App(P)  P
-  #define T_Arg(P)  P
-  #define T_BVc(P)  P
-  #define T_Bgf(P)  P
-  #define T_Bgi(P)  P
-  #define T_Bgr(P)  P
-  #define T_Bgz(P)  P
-  #define T_CMac(P) P
-  #define T_Cat(P)  P
-  #define T_CFn(P)  P
-  #define T_Chr(P)  P
-  #define T_Clo(P)  P
-  #define T_Cmp(P)  P
-  #define T_Con(P)  P
-  #define T_Ctr(P)  P
-  #define T_Cvc(P)  P
-  #define T_Dyn(P)  P
-  #define T_Eof(P)  P
-  #define T_Exs(P)  P
-  #define T_Ext(P)  P
-  #define T_Fnc(P)  P
-  #define T_Frc(P)  P
-  #define T_Fst(P)  P
-  #define T_Fvc(P)  P
-  #define T_Got(P)  P
-  #define T_Hsh(P)  P
-  #define T_Int(P)  P
-  #define T_Itr(P)  P
-  #define T_Ivc(P)  P
-  #define T_Key(P)  P
-  #define T_Let(P)  P
-  #define T_Lst(P)  P
-  #define T_Mac(P)  P
-  #define T_Met(P)  P
-  #define T_Muti(P) P
-  #define T_Nmv(P)  P
-  #define T_Num(P)  P
-  #define T_Nvc(P)  P
-  #define T_Obj(P)  P
-  #define T_Op(P)   P
-  #define T_Out(P)  P
-  #define T_Pair(P) P
-  #define T_Pcs(P)  P
-  #define T_Pos(P)  P
-  #define T_Prc(P)  P
-  #define T_Prf(P)  P
-  #define T_Pri(P)  P
-  #define T_Pro(P)  P
-  #define T_Prt(P)  P
-  #define T_Ptr(P)  P
-  #define T_Ran(P)  P
-  #define T_Rel(P)  P
-  #define T_Seq(P)  P
-  #define T_Sld(P)  P
-  #define T_Sln(P)  P
-  #define T_Slt(P)  P
-  #define T_Stk(P)  P
-  #define T_Str(P)  P
-  #define T_SVec(P) P
-  #define T_Sym(P)  P
-  #define T_Syn(P)  P
-  #define T_Undf(P) P
-  #define T_Vec(P)  P
 
-  #define type_unchecked(p)            ((p)->tf.type_field)
-  #define type(p)                      ((p)->tf.type_field)
-  #define set_full_type(p, f)          full_type(p) = f
 #endif
-#define signed_type(p)                 (p)->tf.s64_type
-#define clear_type(p)                  full_type(p) = T_FREE
 
-#define is_number(P)                   t_number_p[type(P)]
-#define is_small_real(P)               t_small_real_p[type(P)]
-#define is_real(P)                     t_real_p[type(P)]
-#define is_rational(P)                 t_rational_p[type(P)]
-#define is_t_integer(p)                (type(p) == T_INTEGER)
-#define is_t_ratio(p)                  (type(p) == T_RATIO)
-#define is_t_real(p)                   (type(p) == T_REAL)
-#define is_t_complex(p)                (type(p) == T_COMPLEX)
-#define is_t_exact_complex(p)          (type(p) == T_EXACT_COMPLEX)
-#define exact_complex_rl_num(p)        (p)->object.number.exact_complex_value.rl_num
-#define exact_complex_rl_den(p)        (p)->object.number.exact_complex_value.rl_den
-#define exact_complex_im_num(p)        (p)->object.number.exact_complex_value.im_num
-#define exact_complex_im_den(p)        (p)->object.number.exact_complex_value.im_den
 
-#define is_boolean(p)                  (type(p) == T_BOOLEAN)
 
-#define is_free(p)                     (type_unchecked(p) == T_FREE)
-#define is_free_and_clear(p)           (full_type(p) == T_FREE) /* protect against new_cell in-between states? full_type is unchecked */
-#define is_simple(P)                   t_simple_p[type(P)]      /* eq? */
-#define has_structure(P)               ((t_structure_p[type(P)]) && ((!is_t_vector(P)) || (!has_simple_elements(P))))
 
-#define is_any_macro(P)                t_any_macro_p[type(P)]
-#define is_any_closure(P)              t_any_closure_p[type(P)]
-#define is_any_procedure(P)            (type(P) >= T_CLOSURE)
-#define has_closure_let(P)             t_has_closure_let[type(P)]
 
-#define is_simple_sequence(P)          (t_sequence_p[type(P)])
-#define is_sequence(P)                 ((t_sequence_p[type(P)]) || (has_methods(P)))
-#define is_mutable_sequence(P)         (((t_sequence_p[type(P)]) || (has_methods(P))) && (!is_immutable(P)))
-#define is_sequence_or_iterator(P)     ((t_sequence_p[type(P)]) || (is_iterator(P)))
-#define is_mappable(P)                 (t_mappable_p[type(P)])
-#define is_applicable(P)               (t_applicable_p[type(P)])
 /* this misses #() which is not applicable to anything, and "", and inapplicable c-objects like random-state */
-#define is_procedure(p)                ((t_procedure_p[type(p)]) || ((is_c_object(p)) && (is_safe_procedure(p))))
-#define is_t_procedure(p)              (t_procedure_p[type(p)])
 
 /* the layout of these bits does matter in several cases -- don't shadow SYNTACTIC_PAIR and OPTIMIZED_PAIR */
 
-#define set_type_bit(p, b)             full_type(p) |= (b)
-#define clear_type_bit(p, b)           full_type(p) &= (~(b))
-#define has_type_bit(p, b)             ((full_type(p) & (b)) != 0)
 
-#define set_low_type_bit(p, b)         low_type_bits(p) |= (b)
-#define clear_low_type_bit(p, b)       low_type_bits(p) &= (~(b))
-#define has_low_type_bit(p, b)         ((low_type_bits(p) & (b)) != 0)
 
-#define set_mid_type_bit(p, b)         (p)->tf.bits.mid_bits |= (b)
-#define clear_mid_type_bit(p, b)       (p)->tf.bits.mid_bits &= (~(b))
-#define has_mid_type_bit(p, b)         (((p)->tf.bits.mid_bits & (b)) != 0)
 
-#define set_high_type_bit(p, b)        (p)->tf.bits.high_bits |= (b)
-#define clear_high_type_bit(p, b)      (p)->tf.bits.high_bits &= (~(b))
-#define has_high_type_bit(p, b)        (((p)->tf.bits.high_bits & (b)) != 0)
 
 /* -------- low type bits -------- */
-#define T_SYNTACTIC                    (1 << (8 + 1))
-#define is_symbol_and_syntactic(p)     (low_type_bits(T_Ext(p)) == (uint16_t)(T_SYMBOL | T_SYNTACTIC))
-#define is_syntactic_symbol(p)         has_low_type_bit(T_Sym(p), T_SYNTACTIC)
-#define is_syntactic_pair(p)           has_low_type_bit(T_Pair(p), T_SYNTACTIC)
-#define clear_syntactic(p)             clear_low_type_bit(T_Pair(p), T_SYNTACTIC)
-#define set_syntactic_pair(p)          full_type(T_Pair(p)) = (T_PAIR | T_SYNTACTIC | (full_type(p) & (0xffffffffffff0000 & ~T_OPTIMIZED))) /* used only in pair_set_syntax_op */
 /* this marks symbols that represent syntax objects, it should be in the second byte */
 
-#define T_SIMPLE_ARG_DEFAULTS          (1 << (8 + 2))
-#define lambda_has_simple_defaults(p)  has_low_type_bit(T_Pair(closure_body(p)), T_SIMPLE_ARG_DEFAULTS)
-#define lambda_set_simple_defaults(p)  set_low_type_bit(T_Pair(p), T_SIMPLE_ARG_DEFAULTS)
 /* are all lambda* default values simple? This is set on closure_body, so it doesn't mess up closure_is_ok_1 */
 
-#define T_SAFE_LIST_IN_USE             T_SIMPLE_ARG_DEFAULTS  /* only on sc->safe_lists */
-#define safe_list_is_in_use(p)         has_low_type_bit(T_Pair(p), T_SAFE_LIST_IN_USE)
-#define set_safe_list_in_use(p)        set_low_type_bit(T_Pair(p), T_SAFE_LIST_IN_USE)
-#define clear_safe_list_in_use(Sc, p)  do {clear_low_type_bit(T_Pair(p), T_SAFE_LIST_IN_USE); Sc->current_safe_list = 0;} while (0)
 
-#define T_ONE_FORM                     T_SIMPLE_ARG_DEFAULTS
-#define set_closure_has_one_form(p)    set_low_type_bit(T_Clo(p), T_ONE_FORM)
-#define T_MULTIFORM                    (1 << (8 + 0))
-#define set_closure_has_multiform(p)   set_low_type_bit(T_Clo(p), T_MULTIFORM)
-#define T_ONE_FORM_FX_ARG              (T_ONE_FORM | T_MULTIFORM)
-#define set_closure_one_form_fx_arg(p) set_low_type_bit(T_Clo(p), T_ONE_FORM_FX_ARG)
 /* can't use T_HAS_FX here because closure_is_ok wants to examine low_type_bits */
 
-#define T_OPTIMIZED                    (1 << (8 + 3))
-#define set_optimized(p)               set_low_type_bit(T_Pair(p), T_OPTIMIZED)
-#define clear_optimized(p)             clear_low_type_bit(T_Pair(p), T_OPTIMIZED | T_SYNTACTIC | T_HAS_FX | T_HAS_FN)
-#define is_optimized(p)                (low_type_bits(T_Ext(p)) == (uint16_t)(T_PAIR | T_OPTIMIZED))
 /* optimizer flag for an expression that has optimization info, it should be in the second byte */
 
-#define T_SCOPE_SAFE                   T_OPTIMIZED
-#define is_scope_safe(p)               has_low_type_bit(T_Fnc(p), T_SCOPE_SAFE)
-#define set_scope_safe(p)              set_low_type_bit(T_Fnc(p), T_SCOPE_SAFE)
 
-#define T_SAFE_CLOSURE                 (1 << (8 + 4))
-#define is_safe_closure(p)             has_low_type_bit(T_Clo(p), T_SAFE_CLOSURE)
-#define set_safe_closure(p)            set_low_type_bit(T_Clo(p), T_SAFE_CLOSURE)
-#define is_safe_closure_body(p)        has_low_type_bit(T_Pair(p), T_SAFE_CLOSURE)
-#define set_safe_closure_body(p)       set_low_type_bit(T_Pair(p), T_SAFE_CLOSURE)
-#define clear_safe_closure_body(p)     clear_low_type_bit(T_Pair(p), T_SAFE_CLOSURE)
 
 /* optimizer flag for a closure body that is completely simple (every expression is safe)
  *   set_safe_closure happens in define_funchcecked letrec_setup_closures etc, clear only in procedure_source, bits only here
@@ -2263,675 +719,189 @@ void init_types(void)
  *   thereafter, optimizer uses OP_SAFE_CLOSURE* which calls update_let*
  */
 
-#define T_DONT_EVAL_ARGS               (1 << (8 + 5))
-#define dont_eval_args(p)              has_low_type_bit(T_Ext(p), T_DONT_EVAL_ARGS)
 /* this marks things that don't evaluate their arguments */
 
-#define T_EXPANSION                    (1 << (8 + 6))
-#define is_expansion(p)                has_low_type_bit(T_Ext(p), T_EXPANSION)
-#define clear_expansion(p)             clear_low_type_bit(T_Sym(p), T_EXPANSION)
 /* this marks the symbol and its run-time macro value, distinguishing it from an ordinary macro */
 
-#define T_MULTIPLE_VALUE               (1 << (8 + 7))
-#define is_multiple_value(p)           has_low_type_bit(T_Exs(p), T_MULTIPLE_VALUE) /* not T_Ext -- can be a slot */
 #if S7_DEBUGGING
-  #define set_multiple_value(p)        do {if (!in_heap(p)) {fprintf(stderr, "%s[%d] (from set_multiple_value): arg not in heap\n", __func__, __LINE__); abort();} set_low_type_bit(T_Pair(p), T_MULTIPLE_VALUE);} while (0)
 #else
-  #define set_multiple_value(p)        set_low_type_bit(T_Pair(p), T_MULTIPLE_VALUE)
 #endif
-#define clear_multiple_value(p)        clear_low_type_bit(T_Pair(p), T_MULTIPLE_VALUE)
-#define multiple_value(p)              p
 /* this bit marks a list (from "values") that is waiting for a chance to be spliced into its caller's argument list */
 
-#define T_MATCHED                      T_MULTIPLE_VALUE
-#define is_matched_pair(p)             has_low_type_bit(T_Pair(p), T_MATCHED)
-#define clear_match_pair(p)            clear_low_type_bit(T_Pair(p), T_MATCHED)
-#define set_match_pair(p)              set_low_type_bit(T_Pair(p), T_MATCHED)
-#define set_match_symbol(p)            set_low_type_bit(T_Sym(p), T_MATCHED)
-#define is_matched_symbol(p)           has_low_type_bit(T_Sym(p), T_MATCHED)
-#define clear_match_symbol(p)          clear_low_type_bit(T_Sym(p), T_MATCHED)
 
 /* -------- mid type bits -------- */
 
-#define T_UNSAFE_DO                    (1 << (16 + 0))
-#define T_MID_UNSAFE_DO                (1 << 0)
-#define is_unsafe_do(p)                has_mid_type_bit(T_Pair(p), T_MID_UNSAFE_DO)
-#define set_unsafe_do(p)               set_mid_type_bit(T_Pair(p), T_MID_UNSAFE_DO)
 /* marks do-loops that resist optimization */
 
-#define T_MID_DOX_SLOT1                T_MID_UNSAFE_DO
-#define has_dox_slot1(p)               has_mid_type_bit(T_Let(p), T_MID_DOX_SLOT1)
-#define set_has_dox_slot1(p)           set_mid_type_bit(T_Let(p), T_MID_DOX_SLOT1)
 /* marks a let that includes the dox_slot1 */
 
-#define T_MID_EVEN_ARGS                T_MID_UNSAFE_DO
-#define has_even_args(p)               has_mid_type_bit(T_CFn(p), T_MID_EVEN_ARGS)
-#define set_has_even_args(p)           set_mid_type_bit(T_CFn(p), T_MID_EVEN_ARGS)
 
-#define T_MID_MAYBE_SHADOWED           T_MID_UNSAFE_DO
-#define is_maybe_shadowed(p)           has_mid_type_bit(T_Sym(p), T_MID_MAYBE_SHADOWED)
-#define set_is_maybe_shadowed(p)       set_mid_type_bit(T_Sym(p), T_MID_MAYBE_SHADOWED)
 
-#define T_COLLECTED                    (1 << (16 + 1))
-#define T_MID_COLLECTED                (1 << 1)
-#define is_collected(p)                has_mid_type_bit(T_Seq(p), T_MID_COLLECTED)
-#define is_collected_unchecked(p)      has_mid_type_bit(p, T_MID_COLLECTED)
-#define set_collected(p)               set_mid_type_bit(T_Seq(p), T_MID_COLLECTED)
 /* #define clear_collected(p)          clear_mid_type_bit(T_Seq(p), T_MID_COLLECTED) */
 /* this is a transient flag used by the printer to catch cycles.  It affects only objects that have structure.
  *   We can't use a low bit (bit 7 for example), because collect_shared_info inspects the object's type.
  */
 
-#define T_LOCATION                     (1 << (16 + 2))
-#define T_MID_LOCATION                 (1 << 2)
-#define has_location(p)                has_mid_type_bit(T_Pair(p), T_MID_LOCATION)
-#define set_has_location(p)            set_mid_type_bit(T_Pair(p), T_MID_LOCATION)
 /* pair in question has line/file/position info added during read, or the environment has function placement info
  *   this bit should not be in the first byte -- SYNTACTIC_PAIR ignores it.
  */
 
-#define T_LOADER_PORT                  T_MID_LOCATION
-#define is_loader_port(p)              has_mid_type_bit(T_Pri(p), T_LOADER_PORT)
-#define set_loader_port(p)             set_mid_type_bit(T_Pri(p), T_LOADER_PORT)
-#define clear_loader_port(p)           clear_mid_type_bit(T_Pri(p), T_LOADER_PORT)
 /* this bit marks a port used by the loader so that random load-time reads do not screw up the load process */
 
-#define T_HAS_SETTER                   T_MID_LOCATION
-#define slot_has_setter(p)             has_mid_type_bit(T_Slt(p), T_HAS_SETTER)
-#define slot_set_has_setter(p)         set_mid_type_bit(T_Slt(p), T_HAS_SETTER)
 /* marks a slot that has a setter or symbol that might have a setter */
 
-#define T_WITH_LET_LET                 T_MID_LOCATION
-#define is_with_let_let(p)             has_mid_type_bit(T_Let(p), T_WITH_LET_LET)
-#define set_with_let_let(p)            set_mid_type_bit(T_Let(p), T_WITH_LET_LET)
 /* marks a let that is the argument to with-let (but not rootlet in its uses) */
 
-#define T_SIMPLE_DEFAULTS              T_MID_LOCATION
-#define c_func_has_simple_defaults(p)  has_mid_type_bit(T_Fst(p), T_SIMPLE_DEFAULTS)
-#define c_func_set_simple_defaults(p)  set_mid_type_bit(T_Fst(p), T_SIMPLE_DEFAULTS)
-#define c_func_clear_simple_defaults(p) clear_mid_type_bit(T_Fst(p), T_SIMPLE_DEFAULTS)
 /* flag c_func_star arg defaults that need GC protection */
 
-#define T_NO_SETTER                    T_MID_LOCATION
-#define closure_no_setter(p)           has_mid_type_bit(T_Clo(p), T_NO_SETTER)
-#define closure_set_no_setter(p)       set_mid_type_bit(T_Clo(p), T_NO_SETTER)
 
-#define T_SHARED                       (1 << (16 + 3))
-#define T_MID_SHARED                   (1 << 3)
-#define is_shared(p)                   has_mid_type_bit(T_Seq(p), T_MID_SHARED)
-#define set_shared(p)                  set_mid_type_bit(T_Seq(p), T_MID_SHARED)
-#define is_collected_or_shared(p)      has_mid_type_bit(T_Seq(p), T_MID_COLLECTED | T_MID_SHARED)
-#define clear_collected_and_shared(p)  clear_mid_type_bit(T_Seq(p), T_MID_COLLECTED | T_MID_SHARED) /* this can clear free cells = calloc */
 
-#define T_LOW_COUNT                    (1 << (16 + 4))
-#define T_MID_LOW_COUNT                (1 << 4)
-#define has_low_count(p)               has_mid_type_bit(T_Pair(p), T_LOW_COUNT)
-#define set_has_low_count(p)           set_mid_type_bit(T_Pair(p), T_LOW_COUNT)
 
-#define T_TC                           T_MID_LOW_COUNT
-#define has_tc(p)                      has_mid_type_bit(T_Pair(p), T_TC)
-#define set_has_tc(p)                  set_mid_type_bit(T_Pair(p), T_TC)
 
-#define T_INITIAL_VALUE                T_MID_LOW_COUNT
-#define is_initial_value(p)            has_mid_type_bit(p, T_INITIAL_VALUE)
-#define set_is_initial_value(p)        set_mid_type_bit(p, T_INITIAL_VALUE)
-#define initial_value_is_defined(Sc, p) (initial_value(T_Sym(p)) != Sc->undefined)
 
-#define T_SAFE_PROCEDURE               (1 << (16 + 5))
-#define T_MID_SAFE_PROCEDURE           (1 << 5)
-#define is_safe_procedure(p)           has_mid_type_bit(T_App(p), T_MID_SAFE_PROCEDURE)
-#define is_safe_or_scope_safe_procedure(p) ((full_type(T_Fnc(p)) & (T_SCOPE_SAFE | T_SAFE_PROCEDURE)) != 0) /* T_SCOPE_SAFE is a low_type bit */
 /* applicable objects that do not return or modify their arg list directly (no :rest arg in particular),
  *    and that can't call themselves either directly or via s7_call, and that don't mess with the stack.
  */
 
-#define T_CHECKED                      (1 << (16 + 6))
-#define T_MID_CHECKED                  (1 << 6)
-#define set_checked(p)                 set_mid_type_bit(T_Pair(p), T_MID_CHECKED)
-#define is_checked(p)                  has_mid_type_bit(T_Pair(p), T_MID_CHECKED)
-#define clear_checked(p)               clear_mid_type_bit(T_Pair(p), T_MID_CHECKED)
-#define set_checked_slot(p)            set_mid_type_bit(T_Slt(p), T_MID_CHECKED)
-#define is_checked_slot(p)             has_mid_type_bit(T_Slt(p), T_MID_CHECKED)
-#define clear_checked_slot(p)          clear_mid_type_bit(T_Slt(p), T_MID_CHECKED)
 
-#define T_ALL_INTEGER                  T_MID_CHECKED
-#define is_all_integer(p)              has_mid_type_bit(T_Sym(p), T_ALL_INTEGER)
-#define set_all_integer(p)             set_mid_type_bit(T_Sym(p), T_ALL_INTEGER)
 
-#define T_UNSAFE                       (1 << (16 + 7))
-#define T_MID_UNSAFE                   (1 << 7)
-#define set_unsafe(p)                  set_mid_type_bit(T_Pair(p), T_MID_UNSAFE)
-#define set_unsafely_optimized(p)      full_type(T_Pair(p)) = (full_type(p) | T_UNSAFE | T_OPTIMIZED) /* T_OPTIMIZED is a low_type bit */
-#define is_unsafe(p)                   has_mid_type_bit(T_Pair(p), T_MID_UNSAFE)
-#define clear_unsafe(p)                clear_mid_type_bit(T_Pair(p), T_MID_UNSAFE)
-#define is_safely_optimized(p)         ((full_type(T_Pair(p)) & (T_OPTIMIZED | T_UNSAFE)) == T_OPTIMIZED)
 /* optimizer flag saying "this expression is not completely self-contained.  It might involve the stack, etc" */
 /* see also T_NO_FLOAT_OPT below */
 
-#define T_CLEAN_SYMBOL                 T_MID_UNSAFE
-#define is_clean_symbol(p)             has_mid_type_bit(T_Sym(p), T_CLEAN_SYMBOL)
-#define set_clean_symbol(p)            set_mid_type_bit(T_Sym(p), T_CLEAN_SYMBOL)
 /* set if we know the symbol name can be printed without quotes (slashification) */
 
-#define T_HAS_STEPPER                  T_MID_UNSAFE
-#define has_stepper(p)                 has_mid_type_bit(T_Slt(p), T_HAS_STEPPER)
-#define set_has_stepper(p)             set_mid_type_bit(T_Slt(p), T_HAS_STEPPER)
 
-#define T_DOX_SLOT2                    T_MID_UNSAFE
-#define has_dox_slot2(p)               has_mid_type_bit(T_Let(p), T_DOX_SLOT2)
-#define set_has_dox_slot2(p)           set_mid_type_bit(T_Let(p), T_DOX_SLOT2)
 /* marks a let that includes the dox_slot2 */
 
-#define T_IMMUTABLE                    (1 << (16 + 8))
-#define T_MID_IMMUTABLE                (1 << 8)
-#define is_immutable(p)                has_mid_type_bit(T_Exs(p), T_MID_IMMUTABLE)
-#define set_immutable(p)               set_mid_type_bit(T_Exs(p), T_MID_IMMUTABLE) /* can be a slot, so not T_Ext */
-#define set_immutable_let(p)           set_mid_type_bit(T_Let(p), T_MID_IMMUTABLE)
-#define set_immutable_slot(p)          set_mid_type_bit(T_Slt(p), T_MID_IMMUTABLE)
-#define set_immutable_string(p)        set_mid_type_bit(T_Str(p), T_MID_IMMUTABLE)
-#define set_immutable_pair(p)          set_mid_type_bit(T_Pair(p), T_MID_IMMUTABLE)
-#define is_immutable_port(p)           has_mid_type_bit(T_Prt(p), T_MID_IMMUTABLE)
-#define is_immutable_symbol(p)         has_mid_type_bit(T_Sym(p), T_MID_IMMUTABLE)
-#define is_immutable_slot(p)           has_mid_type_bit(T_Slt(p), T_MID_IMMUTABLE)
-#define is_immutable_pair(p)           has_mid_type_bit(T_Pair(p), T_MID_IMMUTABLE)
-#define is_immutable_vector(p)         has_mid_type_bit(T_Vec(p), T_MID_IMMUTABLE)
-#define is_immutable_string(p)         has_mid_type_bit(T_Str(p), T_MID_IMMUTABLE)
-#define is_immutable_hash_table(p)     has_mid_type_bit(T_Hsh(p), T_MID_IMMUTABLE)
-#define is_immutable_let(p)            has_mid_type_bit(T_Let(p), T_MID_IMMUTABLE)
 /* T_IMMUTABLE is compatible with T_MUTABLE -- the latter is an internal bit for locally mutable numbers */
 
-#define T_FULL_ALLOW_OTHER_KEYS        (1 << (16 + 9))
-#define T_ALLOW_OTHER_KEYS             (1 << 9)
-#define set_allow_other_keys(p)        set_mid_type_bit(T_Pair(p), T_ALLOW_OTHER_KEYS)
-#define allows_other_keys(p)           has_mid_type_bit(T_Pair(p), T_ALLOW_OTHER_KEYS)
-#define c_function_set_allow_other_keys(p) set_mid_type_bit(T_Fst(p), T_ALLOW_OTHER_KEYS)
-#define c_function_allows_other_keys(p)    has_mid_type_bit(T_Fst(p), T_ALLOW_OTHER_KEYS)
 /* marks arglist (or c_function*) that allows keyword args other than those in the parameter list;
  *   we can't allow (define* (f :allow-other-keys)...) (where there are no args) because there's only one nil, and besides, it does say "other".
  */
 
-#define T_LET_REMOVED                  T_ALLOW_OTHER_KEYS
-#define let_set_removed(p)             set_mid_type_bit(T_Let(p), T_LET_REMOVED)
-#define let_removed(p)                 has_mid_type_bit(T_Let(p), T_LET_REMOVED)
 /* mark lets that have been removed from the heap or checked for that possibility */
 
-#define T_HAS_EXPRESSION               T_ALLOW_OTHER_KEYS
-#define slot_set_has_expression(p)     set_mid_type_bit(T_Slt(p), T_HAS_EXPRESSION)
-#define slot_has_expression(p)         has_mid_type_bit(T_Slt(p), T_HAS_EXPRESSION)
 
-#define T_MUTABLE                      (1 << (16 + 10))
-#define T_MID_MUTABLE                  (1 << 10)
-#define is_mutable(p)                  has_mid_type_bit(p, T_MID_MUTABLE)
-#define is_mutable_number(p)           has_mid_type_bit(T_Num(p), T_MID_MUTABLE)
-#define is_mutable_integer(p)          has_mid_type_bit(T_Int(p), T_MID_MUTABLE)
 #if S7_DEBUGGING
-#define clear_mutable_number(p)        do {check_mutable_bit(p); clear_mid_type_bit(T_Num(p), T_MID_MUTABLE);} while (0)
-#define clear_mutable_integer(p)       do {check_mutable_bit(p); clear_mid_type_bit(T_Int(p), T_MID_MUTABLE);} while (0)
 #else
-#define clear_mutable_number(p)        clear_mid_type_bit(T_Num(p), T_MID_MUTABLE)
-#define clear_mutable_integer(p)       clear_mid_type_bit(T_Int(p), T_MID_MUTABLE)
 #endif
 /* used for mutable numbers, can occur with T_IMMUTABLE (outside view vs inside) */
 
-#define T_HAS_KEYWORD                  T_MID_MUTABLE
-#define has_keyword(p)                 has_mid_type_bit(T_Sym(p), T_HAS_KEYWORD)
-#define set_has_keyword(p)             set_mid_type_bit(T_Sym(p), T_HAS_KEYWORD)
 
-#define T_MARK_SEQ                     T_MID_MUTABLE
-#define has_carrier(p)                 has_mid_type_bit(T_Itr(p), T_MARK_SEQ)
 #if S7_DEBUGGING
-  #define set_has_carrier(p)           do {set_mid_type_bit(T_Itr(p), T_MARK_SEQ); p->carrier_line = __LINE__;} while (0)
 #else
-  #define set_has_carrier(p)           set_mid_type_bit(T_Itr(p), T_MARK_SEQ)
 #endif
 /* used in iterators for GC mark of sequence */
 
-#define T_HAS_LOOP_END                 T_MID_MUTABLE
-#define has_loop_end(p)                has_mid_type_bit(T_Slt(p), T_HAS_LOOP_END)
-#define loop_end_fits(Slot, Len)       ((has_loop_end(Slot)) && (denominator(slot_value(Slot)) <= Len))
-#define set_has_loop_end(p)            set_mid_type_bit(T_Slt(p), T_HAS_LOOP_END)
 /* marks a slot that holds a do-loop's step-or-end variable, numerator=current, denominator=end */
 
-#define T_NO_CELL_OPT                  T_MID_MUTABLE
-#define set_no_cell_opt(p)             set_mid_type_bit(T_Pair(p), T_NO_CELL_OPT)
-#define no_cell_opt(p)                 has_mid_type_bit(T_Pair(p), T_NO_CELL_OPT)
 
-#define T_IS_ELIST                     T_MUTABLE
-#define T_MID_IS_ELIST                 T_MID_MUTABLE
-#define set_is_elist(p)                set_mid_type_bit(T_Lst(p), T_MID_IS_ELIST)
-#define is_elist(p)                    has_mid_type_bit(T_Lst(p), T_MID_IS_ELIST)
 
-#define T_NO_INT_OPT                   T_ALLOW_OTHER_KEYS
-#define set_no_int_opt(p)              set_mid_type_bit(T_Pair(p), T_NO_INT_OPT)
-#define no_int_opt(p)                  has_mid_type_bit(T_Pair(p), T_NO_INT_OPT)
 
-#define T_NO_FLOAT_OPT                 T_MID_UNSAFE
-#define set_no_float_opt(p)            set_mid_type_bit(T_Pair(p), T_NO_FLOAT_OPT)
-#define no_float_opt(p)                has_mid_type_bit(T_Pair(p), T_NO_FLOAT_OPT)
 
-#define T_INTEGER_KEYS                 T_ALLOW_OTHER_KEYS
-#define set_has_integer_keys(p)        set_mid_type_bit(T_Pair(p), T_INTEGER_KEYS)
-#define has_integer_keys(p)            has_mid_type_bit(T_Pair(p), T_INTEGER_KEYS)
 
-#define T_SAFE_STEPPER                 (1 << (16 + 11))
-#define T_MID_SAFE_STEPPER             (1 << 11)
-#define is_safe_stepper(p)             has_mid_type_bit(T_Slt(p), T_MID_SAFE_STEPPER)
-#define set_safe_stepper(p)            set_mid_type_bit(T_Slt(p), T_MID_SAFE_STEPPER)
-#define clear_safe_stepper(p)          clear_mid_type_bit(T_Slt(p), T_MID_SAFE_STEPPER)
-#define is_safe_stepper_expr(p)        has_mid_type_bit(T_Pair(p), T_MID_SAFE_STEPPER)
-#define set_safe_stepper_expr(p)       set_mid_type_bit(T_Pair(p), T_MID_SAFE_STEPPER)
 
-#define T_NO_BOOL_OPT                  T_MID_SAFE_STEPPER
-#define set_no_bool_opt(p)             set_mid_type_bit(T_Pair(p), T_NO_BOOL_OPT)
-#define no_bool_opt(p)                 has_mid_type_bit(T_Pair(p), T_NO_BOOL_OPT)
 
-#define T_MAYBE_SAFE                   T_MID_SAFE_STEPPER
-#define is_maybe_safe(p)               has_mid_type_bit(T_Fnc(p), T_MAYBE_SAFE)
-#define set_maybe_safe(p)              set_mid_type_bit(T_Fnc(p), T_MAYBE_SAFE)
 
-#define T_PAIR_MACRO                   T_MID_SAFE_STEPPER
-#define has_pair_macro(p)              has_mid_type_bit(T_Mac(p), T_PAIR_MACRO)
-#define set_has_pair_macro(p)          set_mid_type_bit(T_Mac(p), T_PAIR_MACRO)
 
-#define T_WEAK_HASH                    T_MID_SAFE_STEPPER
-#define set_weak_hash_table(p)         set_mid_type_bit(T_Hsh(p), T_WEAK_HASH)
-#define is_weak_hash_table(p)          has_mid_type_bit(T_Hsh(p), T_WEAK_HASH)
 
-#define T_ALL_FLOAT                    T_MID_SAFE_STEPPER
-#define is_all_float(p)                has_mid_type_bit(T_Sym(p), T_ALL_FLOAT)
-#define set_all_float(p)               set_mid_type_bit(T_Sym(p), T_ALL_FLOAT)
-#define set_all_integer_and_float(p)   set_mid_type_bit(T_Sym(p), (T_ALL_INTEGER | T_ALL_FLOAT))
 
-#define T_COPY_ARGS                    (1 << (16 + 12))
-#define T_MID_COPY_ARGS                (1 << 12)
-#define needs_copied_args(p)           has_mid_type_bit(T_Ext(p), T_MID_COPY_ARGS) /* set via explicit T_COPY_ARGS */
-#define set_needs_copied_args(p)       set_mid_type_bit(T_Pair(p), T_MID_COPY_ARGS)
-#define clear_needs_copied_args(p)     clear_mid_type_bit(T_Pair(p), T_MID_COPY_ARGS)
 /* this marks something that might mess with its argument list, it should not be in the second byte */
 
-#define T_GENSYM                       (1 << (16 + 13))
-#define T_MID_GENSYM                   (1 << 13)
-#define is_gensym(p)                   has_mid_type_bit(T_Sym(p), T_MID_GENSYM)
 /* symbol is from gensym (GC-able etc) */
 
-#define T_FUNCLET                      T_GENSYM
-#define T_MID_FUNCLET                  T_MID_GENSYM
-#define is_funclet(p)                  has_mid_type_bit(T_Let(p), T_MID_FUNCLET)
-#define set_funclet(p)                 set_mid_type_bit(T_Let(p), T_MID_FUNCLET)
 /* this marks a funclet */
 
-#define T_HASH_CHOSEN                  T_MID_GENSYM
-#define hash_chosen(p)                 has_mid_type_bit(T_Hsh(p), T_HASH_CHOSEN)
-#define hash_set_chosen(p)             set_mid_type_bit(T_Hsh(p), T_HASH_CHOSEN)
-#define hash_clear_chosen(p)           clear_mid_type_bit(T_Hsh(p), T_HASH_CHOSEN)
 
-#define T_DOCUMENTED                   T_MID_GENSYM
-#define is_documented(p)               has_mid_type_bit(T_Str(p), T_DOCUMENTED)
-#define set_documented(p)              set_mid_type_bit(T_Str(p), T_DOCUMENTED)
 /* this marks a symbol that has documentation (bit is set on name cell) */
 
-#define T_FX_TREED                     T_MID_GENSYM
-#define is_fx_treed(p)                 has_mid_type_bit(T_Pair(p), T_FX_TREED)
-#define set_fx_treed(p)                set_mid_type_bit(T_Pair(p), T_FX_TREED)
 
-#define T_SUBVECTOR                    T_GENSYM
-#define T_MID_SUBVECTOR                T_MID_GENSYM
-#define is_subvector(p)                has_mid_type_bit(T_Vec(p), T_MID_SUBVECTOR)
 
-#define T_HAS_PENDING_VALUE            T_MID_GENSYM
-#define slot_set_has_pending_value(p)  set_mid_type_bit(T_Slt(p), T_HAS_PENDING_VALUE)
-#define slot_has_pending_value(p)      has_mid_type_bit(T_Slt(p), T_HAS_PENDING_VALUE)
-#define slot_clear_has_pending_value(p) do {clear_mid_type_bit(T_Slt(p), T_HAS_PENDING_VALUE); slot_set_pending_value(p, sc->F);} while (0)
-#define slot_has_setter_or_pending_value(p) has_mid_type_bit(T_Slt(p), T_HAS_SETTER | T_HAS_PENDING_VALUE)
 
-#define T_HAS_METHODS                  (1 << (16 + 14))
-#define T_MID_HAS_METHODS              (1 << 14)
-#define has_methods(p)                 has_mid_type_bit(T_Exs(p), T_MID_HAS_METHODS) /* display slot hits T_Ext here */
-#define has_methods_unchecked(p)       has_mid_type_bit(p, T_MID_HAS_METHODS)
-#define is_openlet(p)                  has_mid_type_bit(T_Let(p), T_MID_HAS_METHODS)
-#define has_active_methods(Sc, p)      ((has_mid_type_bit(T_Ext(p), T_MID_HAS_METHODS)) && (Sc->has_openlets)) /* g_char #<eof> */
-#define set_has_methods(p)             set_mid_type_bit(T_Met(p), T_MID_HAS_METHODS)
-#define clear_has_methods(p)           clear_mid_type_bit(T_Met(p), T_MID_HAS_METHODS)
 /* this marks a let or closure that is "open" for generic functions etc, don't reuse this bit */
 
-#define mid_type(p)                    (p)->tf.bits.mid_bits
-#define T_HAS_LET_SET_FALLBACK         T_SAFE_STEPPER
-#define T_MID_HAS_LET_SET_FALLBACK     T_MID_SAFE_STEPPER
-#define T_HAS_LET_REF_FALLBACK         T_MUTABLE
-#define T_MID_HAS_LET_REF_FALLBACK     T_MID_MUTABLE
-#define has_let_ref_fallback(p)        ((mid_type(T_Let(p)) & (T_MID_HAS_LET_REF_FALLBACK | T_MID_HAS_METHODS)) == (T_MID_HAS_LET_REF_FALLBACK | T_MID_HAS_METHODS))
-#define has_let_set_fallback(p)        ((mid_type(T_Let(p)) & (T_MID_HAS_LET_SET_FALLBACK | T_MID_HAS_METHODS)) == (T_MID_HAS_LET_SET_FALLBACK | T_MID_HAS_METHODS))
-#define set_has_let_ref_fallback(p)    set_mid_type_bit(T_Let(p), T_MID_HAS_LET_REF_FALLBACK)
-#define set_has_let_set_fallback(p)    set_mid_type_bit(T_Let(p), T_MID_HAS_LET_SET_FALLBACK)
-#define has_let_fallback(p)            has_mid_type_bit(T_Let(p), (T_MID_HAS_LET_REF_FALLBACK | T_MID_HAS_LET_SET_FALLBACK))
-#define set_all_methods(p, Let)        mid_type(T_Let(p)) |= (mid_type(Let) & (T_MID_HAS_METHODS | T_MID_HAS_LET_REF_FALLBACK | T_MID_HAS_LET_SET_FALLBACK))
 
-#define T_ITER_OK                      (1LL << (16 + 15))
-#define T_MID_ITER_OK                  (1 << 15)
-#define iter_ok(p)                     has_mid_type_bit(T_Itr(p), T_MID_ITER_OK)
-#define clear_iter_ok(p)               clear_mid_type_bit(T_Itr(p), T_MID_ITER_OK)
 
-#define T_LOOP_END_POSSIBLE            T_MID_ITER_OK
-#define loop_end_possible(p)           has_mid_type_bit(T_Pair(p), T_LOOP_END_POSSIBLE)
-#define set_loop_end_possible(p)       set_mid_type_bit(T_Pair(p), T_LOOP_END_POSSIBLE)
 
-#define T_IN_ROOTLET                   T_MID_ITER_OK
-#define in_rootlet(p)                  has_mid_type_bit(T_Slt(p), T_IN_ROOTLET)
-#define set_in_rootlet(p)              set_mid_type_bit(T_Slt(p), T_IN_ROOTLET)
 
-#define T_BOOL_FUNCTION                T_MID_ITER_OK
-#define is_bool_function(p)            has_mid_type_bit(T_Prc(p), T_BOOL_FUNCTION)
-#define set_is_bool_function(p)        set_mid_type_bit(T_CFn(p), T_BOOL_FUNCTION)
 
-#define T_SYMBOL_FROM_SYMBOL           T_MID_ITER_OK
-#define is_symbol_from_symbol(p)       has_mid_type_bit(T_Sym(p), T_SYMBOL_FROM_SYMBOL)
-#define set_is_symbol_from_symbol(p)   set_mid_type_bit(T_Sym(p), T_SYMBOL_FROM_SYMBOL)
-#define clear_symbol_from_symbol(p)    clear_mid_type_bit(T_Sym(p), T_SYMBOL_FROM_SYMBOL) /* was high_type?? 20-Dec-23 */
 
 
 /* -------- high type bits -------- */
 /* it's faster here to use the high_bits bits rather than typeflag bits */
-#define T_FULL_SYMCONS                 (1LL << (48 + 0))
-#define T_SYMCONS                      (1 << 0)
-#define is_possibly_constant(p)        has_high_type_bit(T_Sym(p), T_SYMCONS)
-#define set_possibly_constant(p)       set_high_type_bit(T_Sym(p), T_SYMCONS)
-#define is_probably_constant(p)        has_type_bit(T_Sym(p), (T_FULL_SYMCONS | T_IMMUTABLE))
 
-#define T_HAS_LET_ARG                  T_SYMCONS
-#define has_let_arg(p)                 has_high_type_bit(T_Prc(p), T_HAS_LET_ARG)
-#define set_has_let_arg(p)             set_high_type_bit(T_Prc(p), T_HAS_LET_ARG)
 /* p is a setter procedure, "let arg" refers to the setter's optional third (let) argument */
 
-#define T_HASH_VALUE_TYPE              T_SYMCONS
-#define has_hash_value_type(p)         has_high_type_bit(T_Hsh(p), T_HASH_VALUE_TYPE)
-#define set_has_hash_value_type(p)     set_high_type_bit(T_Hsh(p), T_HASH_VALUE_TYPE)
 
-#define T_INT_OPTABLE                  T_SYMCONS
-#define is_int_optable(p)              has_high_type_bit(T_Pair(p), T_INT_OPTABLE)
-#define set_is_int_optable(p)          set_high_type_bit(T_Pair(p), T_INT_OPTABLE)
 
-#define T_UNLET                        T_SYMCONS
-#define is_unlet(p)                    has_high_type_bit(T_Let(p), T_UNLET)
-#define set_is_unlet(p)                set_high_type_bit(T_Let(p), T_UNLET)
 
-#define T_SYMBOL_TABLE                 T_SYMCONS
-#define is_symbol_table(p)             has_high_type_bit(T_Nvc(p), T_SYMBOL_TABLE)
-#define set_is_symbol_table(p)         set_high_type_bit(T_Nvc(p), T_SYMBOL_TABLE)
 
-#define T_FULL_HAS_LET_FILE            (1LL << (48 + 1))
-#define T_HAS_LET_FILE                 (1 << 1)
-#define has_let_file(p)                has_high_type_bit(T_Let(p), T_HAS_LET_FILE)
-#define set_has_let_file(p)            set_high_type_bit(T_Let(p), T_HAS_LET_FILE)
-#define clear_has_let_file(p)          clear_high_type_bit(T_Let(p), T_HAS_LET_FILE)
 
-#define T_TYPED_VECTOR                 T_HAS_LET_FILE
-#define is_typed_vector(p)             has_high_type_bit(T_Nvc(p), T_TYPED_VECTOR)
-#define is_typed_t_vector(p)           ((is_t_vector(p)) && (is_typed_vector(p)))
-#define set_typed_vector(p)            set_high_type_bit(T_Nvc(p), T_TYPED_VECTOR)
-#define clear_typed_vector(p)          clear_high_type_bit(T_Nvc(p), T_TYPED_VECTOR)
 
-#define T_TYPED_HASH_TABLE             T_HAS_LET_FILE
-#define is_typed_hash_table(p)         has_high_type_bit(T_Hsh(p), T_TYPED_HASH_TABLE)
-#define set_is_typed_hash_table(p)     set_high_type_bit(T_Hsh(p), T_TYPED_HASH_TABLE)
-#define clear_is_typed_hash_table(p)   clear_high_type_bit(T_Hsh(p), T_TYPED_HASH_TABLE)
 
-#define T_BOOL_SETTER                  T_HAS_LET_FILE
-#define c_function_has_bool_setter(p)  has_high_type_bit(T_CFn(p), T_BOOL_SETTER)
-#define c_function_set_has_bool_setter(p) set_high_type_bit(T_CFn(p), T_BOOL_SETTER)
 
-#define T_REST_SLOT                    T_HAS_LET_FILE
-#define is_rest_slot(p)                has_high_type_bit(T_Slt(p), T_REST_SLOT)
-#define set_is_rest_slot(p)            set_high_type_bit(T_Slt(p), T_REST_SLOT)
 
-#define T_NO_DEFAULTS                  T_HAS_LET_FILE
-#define T_FULL_NO_DEFAULTS             T_FULL_HAS_LET_FILE
-#define has_no_defaults(p)             has_high_type_bit(T_Pcs(p), T_NO_DEFAULTS)
-#define set_has_no_defaults(p)         set_high_type_bit(T_Pcs(p), T_NO_DEFAULTS)
 /* pair=closure* body, transferred to closure* */
 
-#define T_FULL_DEFINER                 (1LL << (48 + 2))
-#define T_DEFINER                      (1 << 2)
-#define is_definer(p)                  has_high_type_bit(T_Sym(p), T_DEFINER)
-#define set_is_definer(p)              set_high_type_bit(T_Sym(p), T_DEFINER)
-#define is_func_definer(p)             has_high_type_bit(T_CFn(p), T_DEFINER)
-#define set_func_is_definer(p)         do {set_high_type_bit(T_CFn(initial_value(p)), T_DEFINER); set_high_type_bit(T_Sym(p), T_DEFINER);} while (0)
-#define is_syntax_definer(p)           has_high_type_bit(T_Syn(p), T_DEFINER)
-#define set_syntax_is_definer(p)       do {set_high_type_bit(T_Syn(initial_value(p)), T_DEFINER); set_high_type_bit(T_Sym(p), T_DEFINER);} while (0)
 /* this marks "definers" like define and define-macro */
 
-#define T_MACLET                       T_DEFINER
-#define is_maclet(p)                   has_high_type_bit(T_Let(p), T_MACLET)
-#define set_maclet(p)                  set_high_type_bit(T_Let(p), T_MACLET)
 
-#define T_HAS_FX                       T_DEFINER
-#define set_has_fx(p)                  set_high_type_bit(T_Pair(p), T_HAS_FX)
-#define has_fx(p)                      has_high_type_bit(T_Pair(p), T_HAS_FX)
-#define clear_has_fx(p)                clear_high_type_bit(T_Pair(p), T_HAS_FX)
 
-#define T_SLOT_DEFAULTS                T_DEFINER
-#define slot_defaults(p)               has_high_type_bit(T_Slt(p), T_SLOT_DEFAULTS)
-#define set_slot_defaults(p)           set_high_type_bit(T_Slt(p), T_SLOT_DEFAULTS)
 
-#define T_WEAK_HASH_ITERATOR           T_DEFINER
-#define is_weak_hash_iterator(p)       has_high_type_bit(T_Itr(p), T_WEAK_HASH_ITERATOR)
-#define set_weak_hash_iterator(p)      set_high_type_bit(T_Itr(p), T_WEAK_HASH_ITERATOR)
-#define clear_weak_hash_iterator(p)    clear_high_type_bit(T_Itr(p), T_WEAK_HASH_ITERATOR)
 
-#define T_HASH_KEY_TYPE                T_DEFINER
-#define has_hash_key_type(p)           has_high_type_bit(T_Hsh(p), T_HASH_KEY_TYPE)
-#define set_has_hash_key_type(p)       set_high_type_bit(T_Hsh(p), T_HASH_KEY_TYPE)
 
-#define T_FULL_BINDER                  (1LL << (48 + 3))
-#define T_BINDER                       (1 << 3)
-#define set_syntax_is_binder(p)        do {set_high_type_bit(T_Syn(initial_value(p)), T_BINDER); set_high_type_bit(T_Sym(p), T_BINDER);} while (0)
-#define is_definer_or_binder(p)        has_high_type_bit(T_Sym(p), T_DEFINER | T_BINDER)
 /* this marks "binders" like let */
 
-#define T_SEMISAFE                     T_BINDER
-#define is_semisafe(p)                 has_high_type_bit(T_CFn(p), T_SEMISAFE)
-#define set_is_semisafe(p)             set_high_type_bit(T_CFn(p), T_SEMISAFE)
 
 /* #define T_TREE_COLLECTED            T_FULL_BINDER */
-#define T_SHORT_TREE_COLLECTED         T_BINDER
-#define tree_is_collected(p)           has_high_type_bit(T_Pair(p), T_SHORT_TREE_COLLECTED)
-#define tree_set_collected(p)          set_high_type_bit(T_Pair(p), T_SHORT_TREE_COLLECTED)
-#define tree_clear_collected(p)        clear_high_type_bit(T_Pair(p), T_SHORT_TREE_COLLECTED)
 
-#define T_SIMPLE_VALUES                T_BINDER
-#define has_simple_values(p)           has_high_type_bit(T_Hsh(p), T_SIMPLE_VALUES)
-#define set_has_simple_values(p)       set_high_type_bit(T_Hsh(p), T_SIMPLE_VALUES)
-#define clear_has_simple_values(p)     clear_high_type_bit(T_Hsh(p), T_SIMPLE_VALUES)
 
-#define T_VERY_SAFE_CLOSURE            (1LL << (48 + 4))
-#define T_SHORT_VERY_SAFE_CLOSURE      (1 << 4)
-#define is_very_safe_closure(p)        has_high_type_bit(T_Clo(p), T_SHORT_VERY_SAFE_CLOSURE)
-#define set_very_safe_closure(p)       set_high_type_bit(T_Clo(p), T_SHORT_VERY_SAFE_CLOSURE)
-#define closure_bits(p)                (full_type(T_Pair(p)) & (T_SAFE_CLOSURE | T_VERY_SAFE_CLOSURE | T_FULL_NO_DEFAULTS))
-#define is_very_safe_closure_body(p)   has_high_type_bit(T_Pair(p), T_SHORT_VERY_SAFE_CLOSURE)
-#define set_very_safe_closure_body(p)  set_high_type_bit(T_Pair(p), T_SHORT_VERY_SAFE_CLOSURE)
 
-#define T_BAFFLE_LET                   T_SHORT_VERY_SAFE_CLOSURE
-#define is_baffle_let(p)               has_high_type_bit(T_Let(p), T_BAFFLE_LET)
-#define set_baffle_let(p)              set_high_type_bit(T_Let(p), T_BAFFLE_LET)
 
-#define T_CYCLIC                       (1LL << (48 + 5))
-#define T_SHORT_CYCLIC                 (1 << 5)
-#define is_cyclic(p)                   has_high_type_bit(T_Seq(p), T_SHORT_CYCLIC)
-#define set_cyclic(p)                  set_high_type_bit(T_Seq(p), T_SHORT_CYCLIC)
 
-#define T_CYCLIC_SET                   (1LL << (48 + 6))
-#define T_SHORT_CYCLIC_SET             (1 << 6)
-#define is_cyclic_set(p)               has_high_type_bit(T_Seq(p), T_SHORT_CYCLIC_SET)
-#define set_cyclic_set(p)              set_high_type_bit(T_Seq(p), T_SHORT_CYCLIC_SET)
-#define clear_cyclic_bits(p)           clear_type_bit(p, T_COLLECTED | T_SHARED | T_CYCLIC | T_CYCLIC_SET) /* not T_Seq, p can be free(!) */
 
-#define T_KEYWORD                      (1LL << (48 + 7))
-#define T_SHORT_KEYWORD                (1 << 7)
-#define is_keyword(p)                  has_high_type_bit(T_Sym(p), T_SHORT_KEYWORD)
-#define is_symbol_and_keyword(p)       ((is_symbol(p)) && (is_keyword(p)))
 /* this bit distinguishes a symbol from a symbol that is also a keyword */
 
-#define T_FX_TREEABLE                  T_SHORT_KEYWORD
-#define is_fx_treeable(p)              has_high_type_bit(T_Pair(p), T_FX_TREEABLE)
-#define set_is_fx_treeable(p)          set_high_type_bit(T_Pair(p), T_FX_TREEABLE)
 
-#define T_FULL_SIMPLE_ELEMENTS         (1LL << (48 + 8))
-#define T_SIMPLE_ELEMENTS              (1 << 8)
-#define has_simple_elements(p)         has_high_type_bit(T_Nvc(p), T_SIMPLE_ELEMENTS)
-#define set_has_simple_elements(p)     set_high_type_bit(T_Nvc(p), T_SIMPLE_ELEMENTS)
-#define clear_has_simple_elements(p)   clear_high_type_bit(T_Nvc(p), T_SIMPLE_ELEMENTS)
-#define c_function_has_simple_elements(p)     has_high_type_bit(T_CFn(p), T_SIMPLE_ELEMENTS)
-#define c_function_set_has_simple_elements(p) set_high_type_bit(T_CFn(p), T_SIMPLE_ELEMENTS)
 /* c_func case here refers to boolean? et al -- structure element type declaration that ensures a simple object */
 
-#define T_SIMPLE_KEYS                  T_SIMPLE_ELEMENTS
-#define has_simple_keys(p)             has_high_type_bit(T_Hsh(p), T_SIMPLE_KEYS)
-#define set_has_simple_keys(p)         set_high_type_bit(T_Hsh(p), T_SIMPLE_KEYS)
-#define clear_has_simple_keys(p)       clear_high_type_bit(T_Hsh(p), T_SIMPLE_KEYS)
 
-#define T_SAFE_SETTER                  T_SIMPLE_ELEMENTS
-#define is_safe_setter(p)              has_high_type_bit(T_Sym(p), T_SAFE_SETTER)
-#define set_is_safe_setter(p)          set_high_type_bit(T_Sym(p), T_SAFE_SETTER)
 
-#define T_FLOAT_OPTABLE                T_SIMPLE_ELEMENTS
-#define is_float_optable(p)            has_high_type_bit(T_Pair(p), T_FLOAT_OPTABLE)
-#define set_is_float_optable(p)        set_high_type_bit(T_Pair(p), T_FLOAT_OPTABLE)
 
-#define T_FULL_CASE_KEY                (1LL << (48 + 9))
-#define T_CASE_KEY                     (1 << 9)
-#define is_case_key(p)                 has_high_type_bit(T_Ext(p), T_CASE_KEY)
-#define set_case_key(p)                set_high_type_bit(T_Sym(p), T_CASE_KEY)
 
-#define T_OPT1_FUNC_LISTED             T_CASE_KEY
-#define opt1_func_listed(p)            has_high_type_bit(T_Pair(p), T_OPT1_FUNC_LISTED)
-#define set_opt1_func_listed(p)        set_high_type_bit(T_Pair(p), T_OPT1_FUNC_LISTED)
 
-#define T_FULL_TRUE_IS_DONE            (1LL << (48 + 10))
-#define T_TRUE_IS_DONE                 (1 << 10)
-#define true_is_done(p)                has_high_type_bit(T_Pair(p), T_TRUE_IS_DONE)
-#define set_true_is_done(p)            set_high_type_bit(T_Pair(p), T_TRUE_IS_DONE)
-#define set_a_is_cadr(p)               set_true_is_done(p)
-#define a_is_cadr(p)                   true_is_done(p)
 
 /* #define T_FULL_IS_SAVER             T_FULL_TRUE_IS_DONE */
-#define T_IS_SAVER                     T_TRUE_IS_DONE
-#define is_saver(p)                    has_high_type_bit(p, T_IS_SAVER)
-#define set_is_saver(p)                do {set_high_type_bit(T_Sym(p), T_IS_SAVER); set_high_type_bit(T_Fnc(global_value(p)), T_IS_SAVER);} while (0)
 
-#define T_FULL_UNKNOPT                 (1LL << (48 + 11))
-#define T_UNKNOPT                      (1 << 11)
-#define is_unknopt(p)                  has_high_type_bit(T_Pair(p), T_UNKNOPT)
-#define set_is_unknopt(p)              set_high_type_bit(T_Pair(p), T_UNKNOPT)
 
 /* #define T_FULL_IS_TRANSLUCENT       T_FULL_UNKNOPT */
-#define T_IS_TRANSLUCENT               T_UNKNOPT
-#define is_translucent(p)              (((is_symbol(p)) || (is_c_function(p))) && (has_high_type_bit(p, T_IS_TRANSLUCENT)))
-#define set_is_translucent(p)          do {set_high_type_bit(T_Sym(p), T_IS_TRANSLUCENT); set_high_type_bit(T_Fnc(global_value(p)), T_IS_TRANSLUCENT);} while (0)
 
-#define T_MAC_OK                       T_UNKNOPT
-#define mac_is_ok(p)                   has_high_type_bit(T_Pair(p), T_MAC_OK)
-#define set_mac_is_ok(p)               set_high_type_bit(T_Pair(p), T_MAC_OK)
 /* marks a macro (via (macro...)) that has been checked -- easier (and slower) than making 4 or 5 more ops, op_macro_unchecked and so on */
 
-#define T_FULL_SAFETY_CHECKED          (1LL << (48 + 12))
-#define T_SAFETY_CHECKED               (1 << 12)
-#define is_safety_checked(p)           has_high_type_bit(T_Pair(p), T_SAFETY_CHECKED)
-#define set_safety_checked(p)          do {if (in_heap(p)) set_high_type_bit(T_Pair(p), T_SAFETY_CHECKED);} while (0)
 
-#define T_SETTER                       T_SAFETY_CHECKED
-#define set_is_setter(p)               do {set_high_type_bit(T_Sym(p), T_SETTER); set_high_type_bit(global_value(p), T_SETTER);} while (0)
-#define is_setter(p)                   ((has_high_type_bit(p, T_SETTER)) && (!is_pair(p)))
 /* optimizer flag for a procedure that sets some variable (set-car! for example) */
 
-#define T_FULL_HAS_FN                  (1LL << (48 + 13))
-#define T_HAS_FN                       (1 << 13)
-#define set_has_fn(p)                  set_high_type_bit(T_Pair(p), T_HAS_FN)
-#define has_fn(p)                      has_high_type_bit(T_Pair(p), T_HAS_FN)
-#define clear_has_fn(p)                clear_high_type_bit(T_Pair(p), T_HAS_FN)
 
 /* #define T_FULL_IS_ESCAPER           T_FULL_HAS_FN */
-#define T_IS_ESCAPER                   T_HAS_FN
-#define is_escaper(p)                  ((has_high_type_bit(p, T_IS_ESCAPER)) && (!is_pair(p)))
-#define set_is_escaper_syntax(p)       do {set_high_type_bit(T_Sym(p), T_IS_ESCAPER); set_high_type_bit(T_Syn(global_value(p)), T_IS_ESCAPER);} while (0)
-#define set_is_escaper_function(p)     do {set_high_type_bit(T_Sym(p), T_IS_ESCAPER); set_high_type_bit(T_Fnc(global_value(p)), T_IS_ESCAPER);} while (0)
 
-#define T_UNHEAP                       0x4000000000000000
-#define T_SHORT_UNHEAP                 (1 << 14)
-#define in_heap(p)                     (((T_Pos(p))->tf.bits.high_bits & T_SHORT_UNHEAP) == 0) /* can be slot, make_starlet let_set_slot */
-#define unheap(p)                      set_high_type_bit(T_Ext(p), T_SHORT_UNHEAP)
 
-#define T_GC_MARK                      0x8000000000000000
-#define is_marked(p)                   has_type_bit(p, T_GC_MARK)
-#define set_mark(p)                    set_type_bit(T_Pos(p), T_GC_MARK)
-#define clear_mark(p)                  clear_type_bit(p, T_GC_MARK)
 /* using the sign bit, bit 23 (or 55) == 31 (or 63) for this makes a big difference in the GC */
 
-#define is_eof(p)                      ((T_Ext(p)) == eof_object)
-#define is_true(Sc, p)                 ((T_Ext(p)) != Sc->F)
-#define is_false(Sc, p)                ((T_Ext(p)) == Sc->F)
 
 #ifdef _MSC_VER
   static s7_pointer make_boolean(s7_scheme *sc, bool val) {if (val) return(sc->T); return(sc->F);}
 #else
-  #define make_boolean(Sc, Val)        ((Val) ? Sc->T : Sc->F)
 #endif
 
-#define is_pair(p)                     (type(p) == T_PAIR)
-#define is_mutable_pair(p)             ((is_pair(p)) && (!is_immutable(p))) /* same speed: ((full_type(p) & (TYPE_MASK | T_IMMUTABLE)) == T_PAIR) */
-#define is_null(p)                     ((T_Exs(p)) == sc->nil)
-#define is_not_null(p)                 ((T_Exs(p)) != sc->nil)
-#define is_list(p)                     ((is_pair(p)) || (type(p) == T_NIL))
-#define is_quote(Sc, p)                (((p) == Sc->quote_symbol) || ((p) == Sc->quote_function)) /* order here apparently does not matter */
-#define is_safe_quote(Sc, p)           ((((p) == Sc->quote_symbol) && (is_global(Sc->quote_symbol))) || ((p) == Sc->quote_function))
-#define is_quoted_pair(Sc, p)          ((is_pair(p)) && (is_quote(Sc, car(p))))
-#define is_safe_quoted_pair(Sc, p)     ((is_pair(p)) && (is_safe_quote(Sc, car(p))))
-#define is_unquoted_pair(Sc, p)        ((is_pair(p)) && (!is_quote(Sc, car(p))))
-#define is_quoted_symbol(Sc, p)        ((is_quoted_pair(Sc, p)) && (is_pair(cdr(p))) && (is_symbol(cadr(p))))
 
 /* pair line/file/position */
-#define PAIR_LINE_BITS                 24
-#define PAIR_FILE_BITS                 12
-#define PAIR_POSITION_BITS             28
-#define PAIR_LINE_OFFSET               0
-#define PAIR_FILE_OFFSET               PAIR_LINE_BITS
-#define PAIR_POSITION_OFFSET           (PAIR_LINE_BITS + PAIR_FILE_BITS)
-#define PAIR_LINE_MASK                 ((1 << PAIR_LINE_BITS) - 1)
-#define PAIR_FILE_MASK                 ((1 << PAIR_FILE_BITS) - 1)
-#define PAIR_POSITION_MASK             ((1 << PAIR_POSITION_BITS) - 1)
 
-#define port_location(Port)            ((((s7_uint)port_line_number(Port) & PAIR_LINE_MASK) << PAIR_LINE_OFFSET) | \
-                                        (((s7_uint)port_file_number(Port) & PAIR_FILE_MASK) << PAIR_FILE_OFFSET) | \
-                                        (((s7_uint)port_position(Port) & PAIR_POSITION_MASK) << PAIR_POSITION_OFFSET))
 
-#define location_to_line(Loc)          ((Loc >> PAIR_LINE_OFFSET) & PAIR_LINE_MASK)
-#define location_to_file(Loc)          ((Loc >> PAIR_FILE_OFFSET) & PAIR_FILE_MASK)
-#define location_to_position(Loc)      ((Loc >> PAIR_POSITION_OFFSET) & PAIR_POSITION_MASK)
 
-#define pair_line_number(p)            location_to_line(pair_location(p))
-#define pair_file_number(p)            location_to_file(pair_location(p))
-#define pair_position(p)               location_to_position(pair_location(p))
 
 #if !S7_DEBUGGING
-#define pair_location(p)               (p)->object.sym_cons.location
-#define pair_set_location(p, X)        (p)->object.sym_cons.location = X
-#define pair_raw_hash(p)               (p)->object.sym_cons.hash
-#define pair_set_raw_hash(p, X)        (p)->object.sym_cons.hash = X
-#define pair_raw_len(p)                (p)->object.sym_cons.location
-#define pair_set_raw_len(p, X)         (p)->object.sym_cons.location = X
-#define pair_raw_name(p)               (p)->object.sym_cons.fstr
-#define pair_set_raw_name(p, X)        (p)->object.sym_cons.fstr = X
 /* opt1 == raw_hash, opt2 == raw_name, opt3 == line|ctr + len, but hash/name/len only apply to the symbol table so there's no collision */
 
-#define opt1(p, r)                     ((p)->object.cons.opt1)
-#define set_opt1(p, x, r)              (p)->object.cons.opt1 = x
-#define opt2(p, r)                     ((p)->object.cons.o2.opt2)
-#define set_opt2(p, x, r)              (p)->object.cons.o2.opt2 = (s7_pointer)(x)
-#define opt2_n(p, r)                   ((p)->object.cons.o2.n)
-#define set_opt2_n(p, x, r)            (p)->object.cons.o2.n = x
-#define opt3(p, r)                     ((p)->object.cons.o3.opt3)
-#define set_opt3(p, x, r)              do {(p)->object.cons.o3.opt3 = x; clear_type_bit(p, T_LOCATION);} while (0)
-#define opt3_n(p, r)                   ((p)->object.cons.o3.n)
-#define set_opt3_n(p, x, r)            do {(p)->object.cons.o3.n = x; clear_type_bit(p, T_LOCATION);} while (0)
 
 #else
 
@@ -2939,280 +909,55 @@ void init_types(void)
  * the bits and funcs here try to track each such use, and report any cross-talk or collisions.
  * all of this machinery vanishes if debugging is turned off.
  */
-#define OPT1_SET                       (1 << 0)
-#define OPT2_SET                       (1 << 1)
-#define OPT3_SET                       (1 << 2)
 
-#define OPT1_FAST                      (1 << 3)   /* fast list in member/assoc circular list check */
-#define OPT1_CFUNC                     (1 << 4)   /* c-function */
-#define OPT1_CLAUSE                    (1 << 5)   /* case clause */
-#define OPT1_LAMBDA                    (1 << 6)   /* lambda(*) */
-#define OPT1_SYM                       (1 << 7)   /* symbol */
-#define OPT1_PAIR                      (1 << 8)   /* pair */
-#define OPT1_CON                       (1 << 9)   /* constant from eval's point of view */ /* 10 was opt1_goto, unused */
-#define OPT1_ANY                       (1 << 11)  /* anything -- deliberate unchecked case */
-#define OPT1_HASH                      (1 << 12)  /* hash code used in the symbol table (pair_raw_hash) */
-#define OPT1_MASK                      (OPT1_FAST | OPT1_CFUNC | OPT1_CLAUSE | OPT1_LAMBDA | OPT1_SYM | OPT1_PAIR | OPT1_CON | OPT1_ANY | OPT1_HASH)
 
-#define opt1_is_set(p)                 (((T_Pair(p))->debugger_bits & OPT1_SET) != 0)
-#define set_opt1_is_set(p)             (T_Pair(p))->debugger_bits |= OPT1_SET
-#define opt1_role_matches(p, Role)     (((T_Pair(p))->debugger_bits & OPT1_MASK) == Role)
-#define set_opt1_role(p, Role)         (T_Pair(p))->debugger_bits = (Role | ((p)->debugger_bits & ~OPT1_MASK))
-#define opt1(p, Role)                  opt1_1(sc, T_Pair(p), Role, __func__, __LINE__)
-#define set_opt1(p, x, Role)           set_opt1_1(T_Pair(p), x, Role, __func__, __LINE__)
 
-#define OPT2_KEY                       (1 << 13)  /* case key */
-#define OPT2_SLOW                      (1 << 14)  /* slow list in member/assoc circular list check */
-#define OPT2_SYM                       (1 << 15)  /* symbol */
-#define OPT2_PAIR                      (1 << 16)  /* pair */
-#define OPT2_CON                       (1 << 17)  /* constant as above */
-#define OPT2_FX                        (1 << 18)  /* fx (fx_*) func (sc, form) */
-#define OPT2_FN                        (1 << 19)  /* fn (s7_function) func (sc, arglist) */
-#define OPT2_LAMBDA                    (1 << 20)  /* lambda form */
-#define OPT2_NAME                      (1 << 21)  /* named used by symbol table (pair_raw_name) */
-#define OPT2_DIRECT                    (1LL << 32)
-#define OPT2_INT                       (1LL << 33)
-#define OPT2_MASK                      (OPT2_KEY | OPT2_SLOW | OPT2_SYM | OPT2_PAIR | OPT2_CON | OPT2_FX | \
-                                        OPT2_FN | OPT2_LAMBDA | OPT2_DIRECT | OPT2_NAME | OPT2_INT)
 
-#define opt2_is_set(p)                 (((T_Pair(p))->debugger_bits & OPT2_SET) != 0)
-#define set_opt2_is_set(p)             (T_Pair(p))->debugger_bits |= OPT2_SET
-#define opt2_role_matches(p, Role)     (((T_Pair(p))->debugger_bits & OPT2_MASK) == Role)
-#define set_opt2_role(p, Role)         (T_Pair(p))->debugger_bits = (Role | ((p)->debugger_bits & ~OPT2_MASK))
-#define opt2(p, Role)                  opt2_1(sc, T_Pair(p), Role, __func__, __LINE__)
-#define set_opt2(p, x, Role)           set_opt2_1(sc, T_Pair(p), (s7_pointer)(x), Role, __func__, __LINE__)
-#define opt2_n(p, Role)                opt2_n_1(sc, T_Pair(p), Role, __func__, __LINE__)
-#define set_opt2_n(p, x, Role)         set_opt2_n_1(sc, T_Pair(p), x, Role, __func__, __LINE__)
 
-#define OPT3_ARGLEN                    (1 << 22)  /* arglist length */
-#define OPT3_SYM                       (1 << 23)  /* expression symbol access */
-#define OPT3_AND                       (1 << 24)  /* and second clause */
-#define OPT3_DIRECT                    (1 << 25)  /* direct call info */
-#define OPT3_ANY                       (1 << 26)
-#define OPT3_LET                       (1 << 27)  /* let or #f */
-#define OPT3_CON                       (1 << 28)
-#define OPT3_LOCATION                  (1 << 29)
-#define OPT3_LEN                       (1 << 30)
-#define OPT3_BYTE                      (1LL << 31)
-#define OPT3_INT                       (1LL << 34)
-#define OPT3_MASK                      (OPT3_ARGLEN | OPT3_SYM | OPT3_AND | OPT3_ANY | OPT3_LET | OPT3_BYTE | \
-                                        OPT3_LOCATION | OPT3_LEN | OPT3_DIRECT | OPT3_CON | OPT3_INT)
 
-#define opt3_is_set(p)                 (((T_Pair(p))->debugger_bits & OPT3_SET) != 0)
-#define set_opt3_is_set(p)             (T_Pair(p))->debugger_bits |= OPT3_SET
-#define opt3_role_matches(p, Role)     (((T_Pair(p))->debugger_bits & OPT3_MASK) == Role)
-#define set_opt3_role(p, Role)         (T_Pair(p))->debugger_bits = (Role | ((p)->debugger_bits & ~OPT3_MASK))
-#define opt3(p, Role)                  opt3_1(sc, T_Pair(p), Role, __func__, __LINE__)
-#define set_opt3(p, x, Role)           set_opt3_1(T_Pair(p), x, Role)
-#define opt3_n(p, Role)                opt3_n_1(sc, T_Pair(p), Role, __func__, __LINE__)
-#define set_opt3_n(p, x, Role)         set_opt3_n_1(T_Pair(p), x, Role)
 
-#define pair_location(p)               opt3_location_1(sc, T_Pair(p), __func__, __LINE__)
-#define pair_set_location(p, X)        set_opt3_location_1(T_Pair(p), X)
-#define pair_raw_hash(p)               opt1_hash_1(sc, T_Pair(p), __func__, __LINE__)
-#define pair_set_raw_hash(p, X)        set_opt1_hash_1(T_Pair(p), X)
-#define pair_raw_len(p)                opt3_len_1(sc, T_Pair(p), __func__, __LINE__)
-#define pair_set_raw_len(p, X)         set_opt3_len_1(T_Pair(p), X)
-#define pair_raw_name(p)               opt2_name_1(sc, T_Pair(p), __func__, __LINE__)
-#define pair_set_raw_name(p, X)        set_opt2_name_1(T_Pair(p), X)
 
-#define L_HIT                          (1LL << 40) /* "L_SET" is taken */
-#define L_FUNC                         (1LL << 41)
-#define L_DOX                          (1LL << 42)
-#define L_MASK                         (L_FUNC | L_DOX)
 #endif
 
-#define opt1_fast(P)                   T_Lst(opt1(P,                OPT1_FAST))
-#define set_opt1_fast(P, X)            set_opt1(P, T_Pair(X),       OPT1_FAST)
-#define opt1_cfunc(P)                  T_Exs(opt1(P,                OPT1_CFUNC))
-#define set_opt1_cfunc(P, X)           set_opt1(P, T_CFn(X),        OPT1_CFUNC)
-#define opt1_lambda_unchecked(P)       opt1(P,                      OPT1_LAMBDA) /* can be free/null? from s7_call? */
-#define opt1_lambda(P)                 T_Clo(opt1(P,                OPT1_LAMBDA))
-#define set_opt1_lambda(P, X)          set_opt1(P, T_Clo(X),        OPT1_LAMBDA)
-#define set_opt1_lambda_add(P, X)      do {set_opt1(P, T_Clo(X),    OPT1_LAMBDA); add_opt1_func(sc, P);} while (0)
-#define opt1_clause(P)                 T_Exs(opt1(P,                OPT1_CLAUSE))
-#define set_opt1_clause(P, X)          set_opt1(P, T_Exs(X),        OPT1_CLAUSE)
-#define opt1_sym(P)                    T_Sym(opt1(P,                OPT1_SYM))
-#define set_opt1_sym(P, X)             set_opt1(P, T_Sym(X),        OPT1_SYM)
-#define opt1_pair(P)                   T_Lst(opt1(P,                OPT1_PAIR))
-#define set_opt1_pair(P, X)            set_opt1(P, T_Lst(X),        OPT1_PAIR)
-#define opt1_con(P)                    T_Exs(opt1(P,                OPT1_CON))
-#define set_opt1_con(P, X)             set_opt1(P, T_Exs(X),        OPT1_CON)    /* can be #<unused> */
-#define opt1_any(P)                    opt1(P,                      OPT1_ANY)    /* can be free in closure_is_ok */
-#define set_opt1_any(P, X)             set_opt1(P, X,               OPT1_ANY)
 
-#define opt2_any(P)                    opt2(P,                      OPT2_KEY)
-#define set_opt2_any(P, X)             set_opt2(P, X,               OPT2_KEY)
-#define opt2_int(P)                    opt2_n(P,                    OPT2_INT)
-#define set_opt2_int(P, X)             set_opt2_n(P, X,             OPT2_INT)
-#define opt2_slow(P)                   T_Lst(opt2(P,                OPT2_SLOW))
-#define set_opt2_slow(P, X)            set_opt2(P, T_Pair(X),       OPT2_SLOW)
-#define opt2_sym(P)                    T_Sym(opt2(P,                OPT2_SYM))
-#define set_opt2_sym(P, X)             set_opt2(P, T_Sym(X),        OPT2_SYM)
-#define opt2_pair(P)                   T_Lst(opt2(P,                OPT2_PAIR))
-#define set_opt2_pair(P, X)            set_opt2(P, T_Lst(X),        OPT2_PAIR)
-#define opt2_con(P)                    T_Exs(opt2(P,                OPT2_CON))
-#define set_opt2_con(P, X)             set_opt2(P, T_Exs(X),        OPT2_CON)
-#define opt2_lambda(P)                 T_Pair(opt2(P,               OPT2_LAMBDA))
-#define set_opt2_lambda(P, X)          set_opt2(P, T_Pair(X),       OPT2_LAMBDA)
-#define opt2_direct(P)                 opt2(P,                      OPT2_DIRECT)
-#define set_opt2_direct(P, X)          set_opt2(P, (s7_pointer)(X), OPT2_DIRECT)
 
-#define opt3_arglen(P)                 opt3_n(P,                    OPT3_ARGLEN)
-#define set_opt3_arglen(P, X)          set_opt3_n(P, X,             OPT3_ARGLEN)
-#define opt3_int(P)                    opt3_n(P,                    OPT3_INT)
-#define set_opt3_int(P, X)             set_opt3_n(P, X,             OPT3_INT)
-#define opt3_sym(P)                    T_Sym(opt3(P,                OPT3_SYM))
-#define set_opt3_sym(P, X)             set_opt3(P, T_Sym(X),        OPT3_SYM)
-#define opt3_con(P)                    T_Exs(opt3(P,                OPT3_CON))
-#define set_opt3_con(P, X)             set_opt3(P, T_Exs(X),        OPT3_CON)
-#define opt3_pair(P)                   T_Pair(opt3(P,               OPT3_AND))
-#define set_opt3_pair(P, X)            set_opt3(P, T_Pair(X),       OPT3_AND)
-#define opt3_any(P)                    opt3(P,                      OPT3_ANY)
-#define set_opt3_any(P, X)             set_opt3(P, X,               OPT3_ANY)   /* can be -1 (arity), check_lambda[78617] */
-#define opt3_let(P)                    T_Let(opt3(P,                OPT3_LET))
-#define set_opt3_let(P, X)             set_opt3(P, T_Let(X),        OPT3_LET)
-#define opt3_direct(P)                 opt3(P,                      OPT3_DIRECT)
-#define set_opt3_direct(P, X)          set_opt3(P, (s7_pointer)(X), OPT3_DIRECT)
 
 #if S7_DEBUGGING
-#define opt3_byte(p)                   opt3_byte_1(sc, T_Pair(p), OPT3_BYTE, __func__, __LINE__)
-#define set_opt3_byte(p, x)            set_opt3_byte_1(T_Pair(p), x, OPT3_BYTE, __func__, __LINE__)
 #else
-#define opt3_byte(P)                   T_Pair(P)->object.cons.o3.opt_type /* op_if_is_type, opt_type == opt3 in cons */
-#define set_opt3_byte(P, X)            do {T_Pair(P)->object.cons.o3.opt_type = X; clear_type_bit(P, T_LOCATION);} while (0)
 #endif
 
-#define pair_macro(P)                  opt2_sym(P)
-#define set_pair_macro(P, Name)        set_opt2_sym(P, Name)
 
-#define fn_proc(f)                     ((s7_function)(opt2(f, OPT2_FN)))
-#define fx_proc(f)                     ((s7_function)(opt2(f, OPT2_FX)))
-#define fn_proc_unchecked(f)           ((s7_function)(T_Pair(f)->object.cons.o2.opt2))
 
-#define set_fx(f, _X_)                 do {s7_pointer X; X = (s7_pointer)(_X_); set_opt2(f, X, OPT2_FX); if (X) set_has_fx(f); else clear_has_fx(f);} while (0)
-#define set_fx_direct(f, X)            do {clear_has_fn(f); set_opt2(f, (s7_pointer)(X), OPT2_FX); set_has_fx(f);} while (0)
-#define set_fn(f, _X_)                 do {s7_pointer X; X = (s7_pointer)(_X_); set_opt2(f, X, OPT2_FN); if (X) set_has_fn(f); else clear_has_fn(f);} while (0)
-#define set_fn_direct(f, X)            do {set_opt2(f, (s7_pointer)(X), OPT2_FN); set_has_fn(f);} while (0)
-#define set_class_and_fn_proc(X, f)    do {set_opt1_cfunc(X, f); set_fn_direct(X, c_function_call(f));} while (0)
 
 #if WITH_GCC
 #if S7_DEBUGGING
-  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = Sc->code; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
-  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = Sc->code; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
   /* this warning can happen when calling apply_mv from splice_in_values -- it appears to be innocuous */
 #else
-  #define fx_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fx_proc(_P_)(Sc, car(_P_));})
-  #define fn_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fn_proc(_P_)(Sc, cdr(_P_));})
 #endif
 #else
-#define fx_call(Sc, F)                 fx_proc(F)(Sc, car(F))
-#define fn_call(Sc, F)                 fn_proc(F)(Sc, cdr(F))
 #endif
 /* fx_call can affect the stack and sc->value */
 
-#define car(p)                         (T_Pair(p))->object.cons.car
-#define car_unchecked(p)               (T_Pos(p))->object.cons.car
-#define set_car(p, Val)                car(p) = Val                   /* can be a slot or #<unused> or #<catch> etc */
-#define cdr(p)                         (T_Pair(p))->object.cons.cdr
-#define set_cdr_unchecked(p, Val)      cdr(p) = T_Exs(Val)            /* #<unused> in g_gc */
-#define cdr_unchecked(p)               (T_Exs(p))->object.cons.cdr
 #if S7_DEBUGGING
   static void check_set_cdr(s7_pointer p, s7_pointer Val, const char *func, int32_t line);
-  #define set_cdr(p, Val)              check_set_cdr(p, Val, __func__, __LINE__)
 #else
-  #define set_cdr(p, Val)              cdr(p) = T_Ext(Val)
 #endif
 
-#define caar(p)                        car(car(p))
-#define cadr(p)                        car(cdr(p))
-#define set_cadr(p, Val)               car(cdr(p)) = T_Exs(Val) /* #<unused> in g_gc[8178], set_elist_2, we're clearing the elists */
-#define cdar(p)                        cdr(car(p))
-#define set_cdar(p, Val)               cdr(car(p)) = T_Ext(Val)
-#define cddr(p)                        cdr(cdr(p))
 
-#define caaar(p)                       car(car(car(p)))
-#define cadar(p)                       car(cdr(car(p)))
-#define cdadr(p)                       cdr(car(cdr(p)))
-#define caddr(p)                       car(cdr(cdr(p)))
-#define set_caddr(p, Val)              car(cdr(cdr(p))) = T_Ext(Val)
-#define caadr(p)                       car(car(cdr(p)))
-#define cdaar(p)                       cdr(car(car(p)))
-#define cdddr(p)                       cdr(cdr(cdr(p)))
-#define set_cdddr(p, Val)              cdr(cdr(cdr(p))) = T_Ext(Val)
-#define cddar(p)                       cdr(cdr(car(p)))
 
-#define caaadr(p)                      car(car(car(cdr(p))))
-#define caadar(p)                      car(car(cdr(car(p))))
-#define cadaar(p)                      car(cdr(car(car(p))))
-#define cadddr(p)                      car(cdr(cdr(cdr(p))))
-#define caaddr(p)                      car(car(cdr(cdr(p))))
-#define cddddr(p)                      cdr(cdr(cdr(cdr(p))))
-#define caddar(p)                      car(cdr(cdr(car(p))))
-#define cdadar(p)                      cdr(car(cdr(car(p))))
-#define cdaddr(p)                      cdr(car(cdr(cdr(p))))
-#define caaaar(p)                      car(car(car(car(p))))
-#define cadadr(p)                      car(cdr(car(cdr(p))))
-#define cdaadr(p)                      cdr(car(car(cdr(p))))
-#define cdaaar(p)                      cdr(car(car(car(p))))
-#define cdddar(p)                      cdr(cdr(cdr(car(p))))
-#define cddadr(p)                      cdr(cdr(car(cdr(p))))
-#define cddaar(p)                      cdr(cdr(car(car(p))))
 
-#define cadaddr(p)                     cadr(caddr(p))
-#define caddadr(p)                     caddr(cadr(p))
-#define caddaddr(p)                    caddr(caddr(p))
 
 #if WITH_GCC
   /* slightly tricky because cons can be called recursively, macro here is faster than inline function */
-  #define cons(Sc, A, B)   ({s7_pointer _X_, _A_, _B_; _A_ = A; _B_ = B; new_cell(Sc, _X_, T_PAIR | T_SAFE_PROCEDURE); set_car(_X_, _A_); set_cdr(_X_, _B_); _X_;})
 #else
-  #define cons(Sc, A, B)               s7_cons(Sc, A, B)
 #endif
 
-#define list_1(Sc, A)                  cons(Sc, A, Sc->nil)
-#define list_1_unchecked(Sc, A)        cons_unchecked(Sc, A, Sc->nil)
-#define list_2(Sc, A, B)               cons_unchecked(Sc, A, cons(Sc, B, Sc->nil))
-#define list_2_unchecked(Sc, A, B)     cons_unchecked(Sc, A, cons_unchecked(Sc, B, Sc->nil))
-#define list_3(Sc, A, B, C)            cons_unchecked(Sc, A, cons_unchecked(Sc, B, cons(Sc, C, Sc->nil)))
-#define list_4(Sc, A, B, C, D)         cons_unchecked(Sc, A, cons_unchecked(Sc, B, cons_unchecked(Sc, C, cons(Sc, D, Sc->nil))))
-#define with_list_t1(Sc, A)            (set_car(Sc->t1_1, A), Sc->t1_1) /* this is slower than explicit code, esp t3, procedures are same as this */
-#define with_list_t2(Sc, A, B)         (set_car(Sc->t2_1, A), set_car(Sc->t2_2, B), Sc->t2_1)
-#define with_list_t3(Sc, A, B, C)      (set_car(Sc->t3_1, A), set_car(Sc->t3_2, B), set_car(Sc->t3_3, C), Sc->t3_1)
 /* #define with_list_t4(Sc, A, B, C, D) (set_car(Sc->t4_1, A), set_car(Sc->t3_1, B), set_car(Sc->t3_2, C), set_car(Sc->t3_3, D), Sc->t4_1) */
 
-#define is_string(p)                   (type(p) == T_STRING)
-#define is_mutable_string(p)           ((full_type(T_Ext(p)) & (TYPE_MASK | T_IMMUTABLE)) == T_STRING)
-#define string_value(p)                (T_Str(p))->object.string.svalue
-#define string_length(p)               (T_Str(p))->object.string.length
-#define string_hash(p)                 (T_Str(p))->object.string.hash
-#define string_block(p)                (T_Str(p))->object.string.block
-#define string_block_unchecked(p)      p->object.string.block
 
-#define character(p)                   (T_Chr(p))->object.chr.c
-#define is_character(p)                (type(p) == T_CHARACTER)
-#define upper_character(p)             (T_Chr(p))->object.chr.up_c
-#define is_char_alphabetic(p)          (T_Chr(p))->object.chr.alpha_c
-#define is_char_numeric(p)             (T_Chr(p))->object.chr.digit_c
-#define is_char_whitespace(p)          (T_Chr(p))->object.chr.space_c
-#define is_char_uppercase(p)           (T_Chr(p))->object.chr.upper_c
-#define is_char_lowercase(p)           (T_Chr(p))->object.chr.lower_c
-#define character_name(p)              (T_Chr(p))->object.chr.c_name
-#define character_name_length(p)       (T_Chr(p))->object.chr.length
 
-#define optimize_op(P)                 (T_Ext(P))->tf.bits.opt_bits
-#define optimize_op_unchecked(P)       (P)->tf.bits.opt_bits
-#define set_optimize_op(P, Op)         (T_Ext(P))->tf.bits.opt_bits = (Op) /* not T_Pair */
-#define OP_HOP_MASK                    0xfffe
-#define optimize_op_match(P, Q)        ((is_optimized(P)) && ((optimize_op(P) & OP_HOP_MASK) == (Q)))
-#define op_no_hop(P)                   (optimize_op(P) & OP_HOP_MASK)
-#define op_has_hop(P)                  ((optimize_op(P) & 1) != 0)
-#define clear_optimize_op(P)           set_optimize_op(P, OP_UNOPT)
-#define set_safe_optimize_op(P, Q)     do {set_optimized(P); set_optimize_op(P, Q);} while (0)
-#define set_unsafe_optimize_op(P, Q)   do {set_unsafely_optimized(P); set_optimize_op(P, Q);} while (0)
 
 #if S7_DEBUGGING
-#define s7_t_slot(Sc, P) s7_t_slot_1(Sc, P, __func__, __LINE__)
 s7_pointer s7_t_slot_1(s7_scheme *sc, s7_pointer symbol, const char *func, int line)
 {
   s7_pointer p = s7_slot(sc, symbol);
@@ -3221,21 +966,8 @@ s7_pointer s7_t_slot_1(s7_scheme *sc, s7_pointer symbol, const char *func, int l
   return(p);
 }
 #else
-#define s7_t_slot(Sc, P) s7_slot(Sc, P)
 #endif
 
-#define is_symbol(p)                   (type(p) == T_SYMBOL)
-#define is_normal_symbol(p)            ((is_symbol(p)) && (!is_keyword(p)))  /* ((full_type(p) & (0xff | T_KEYWORD)) == T_SYMBOL) is exactly the same speed */
-#define is_bound_symbol(Sc, p)         (is_slot(s7_slot(Sc, p))) /* (s7_slot(Sc, p) != Sc->undefined) is the same speed apparently */
-#define is_safe_symbol(Sc, p)          ((is_symbol(p)) && (is_bound_symbol(Sc, p)))
-#define symbol_name_cell(p)            T_Str((T_Sym(p))->object.sym.name)
-#define symbol_set_name_cell(p, S)     (T_Sym(p))->object.sym.name = T_Str(S)
-#define symbol_name(p)                 string_value(symbol_name_cell(p))
-#define symbol_name_length(p)          string_length(symbol_name_cell(p))
-#define gensym_block(p)                symbol_name_cell(p)->object.string.gensym_block
-#define pointer_map(p)                 (s7_uint)((intptr_t)(p))
-#define symbol_id(p)                   (T_Sym(p))->object.sym.id
-#define symbol_set_id_unchecked(p, X)  (T_Sym(p))->object.sym.id = X
 #if S7_DEBUGGING
 void symbol_set_id(s7_pointer sym, s7_int id)
 {
@@ -3252,507 +984,99 @@ void symbol_set_id(s7_pointer sym, s7_int id)
 /* we need 64-bits here, since we don't want this thing to wrap around, and lets are created at a great rate
  *    callgrind says this is faster than a uint32_t!
  */
-#define symbol_info(p)                 (symbol_name_cell(p))->object.string.block
-#define symbol_type(p)                 (block_size(symbol_info(p)) & 0xff)                    /* boolean function bool type */
-#define symbol_set_type(p, Type)       block_size(symbol_info(p)) = ((block_size(symbol_info(p)) & ~0xff) | ((Type) & 0xff))
-#define symbol_clear_type(p)           block_size(symbol_info(p)) = 0
-#define starlet_symbol_id(p)           ((uint8_t)((block_size(symbol_info(p)) >> 8) & 0xff))  /* *s7* id -- can be gensym, eval unopt section */
-#define starlet_symbol_set_id(p, F)    block_size(symbol_info(p)) = ((block_size(symbol_info(p)) & ~0xff00) | (((F) & 0xff) << 8))
 
-#define REPORT_ROOTLET_REDEF 0
 #if REPORT_ROOTLET_REDEF
   /* to find who is stomping on our symbols: */
   static void set_local_1(s7_scheme *sc, s7_pointer symbol, const char *func, int32_t line);
-  #define set_local(Symbol)            set_local_1(sc, T_Sym(Symbol), __func__, __LINE__)
 #else
-  #define set_local(p)                 full_type(T_Sym(p)) &= ~(T_DONT_EVAL_ARGS | T_SYNTACTIC)
   /* if symbol_increment_ctr, local shadowing value is not found? same if {} */
 #endif
-#define is_global(p)                   (symbol_id(p) == 0)
-#define is_defined_global(p)           ((is_slot(global_slot(p))) && (symbol_id(p) == 0))
 
-#define global_slot(p)                 T_Sld((T_Sym(p))->object.sym.global_slot)
-#define set_global_slot(p, Val)        (T_Sym(p))->object.sym.global_slot = T_Sld(Val) /* #<undefined> from new_symbol and g_gensym */
-#define local_slot(p)                  T_Slt((T_Sym(p))->object.sym.local_slot)        /* was T_Sld 1-Aug-25 */
-#define set_local_slot(p, Val)         (T_Sym(p))->object.sym.local_slot = T_Slt(Val)
 
-#define initial_value(p)               symbol_info(p)->ex.ex_ptr
-#define set_initial_value(p, Val)      initial_value(p) = T_Ext(Val)
-#define local_value(p)                 slot_value(local_slot(T_Sym(p)))
-#define local_value_unchecked(p)       local_slot(p)->object.slt.val
-#define global_value(p)                slot_value(global_slot(T_Sym(p)))
-#define set_global_value(p, Val)       slot_set_value(global_slot(T_Sym(p)), Val) /* slot_set_value checks T_Ext */
 
-#define keyword_symbol(p)              symbol_info(T_Key(p))->nx.ksym        /* keyword only, so does not collide with documentation */
-#define keyword_symbol_unchecked(p)    symbol_info(p)->nx.ksym
-#define keyword_set_symbol(p, Val)     symbol_info(T_Key(p))->nx.ksym = T_Sym(Val)
-#define symbol_help(p)                 symbol_info(p)->nx.documentation
-#define symbol_set_help(p, Doc)        symbol_info(p)->nx.documentation = Doc
-#define big_symbol_tag(p)              symbol_info(p)->dx.tag
-#define set_big_symbol_tag(p, Val)     symbol_info(p)->dx.tag = Val
 
-#define small_symbol_tag(p)            (T_Sym(p))->object.sym.small_symbol_tag
-#define set_small_symbol_tag(p, Val)   (T_Sym(p))->object.sym.small_symbol_tag = Val
-#define symbol_shadows(p)              symbol_info(p)->ln.iter_or_size
 /* #define symbol_set_shadows(p, Val)     symbol_info(p)->ln.iter_or_size = Val */ /* checked in new_symbol that it's 0 for a gensym */
 /* field incremented in add_symbol_to_big_symbol_set and decremented in cleanup_big_symbol_set */
-#define symbol_clear_shadows(p)        symbol_info(p)->ln.iter_or_size = 0
 
-#define symbol_ctr(p)                  (T_Sym(p))->object.sym.ctr            /* needs to be in the symbol object (not symbol_info) for speed */
-#define symbol_clear_ctr(p)            (T_Sym(p))->object.sym.ctr = 0        /* used only to set initial ctr value */
-#define symbol_increment_ctr(p)        (T_Sym(p))->object.sym.ctr++          /* despite this expense, ctr does save a lot overall */
-#define symbol_has_help(p)             (is_documented(symbol_name_cell(p)))
-#define symbol_set_has_help(p)         set_documented(symbol_name_cell(p))
 
-#define symbol_set_local_slot_unchecked(Symbol, Id, Slot) \
-  do {(Symbol)->object.sym.local_slot = T_Sld(Slot); symbol_set_id_unchecked(Symbol, Id); symbol_increment_ctr(Symbol);} while (0)
-#define symbol_set_local_slot_unchecked_and_unincremented(Symbol, Id, Slot) \
-  do {(Symbol)->object.sym.local_slot = T_Sld(Slot); symbol_set_id_unchecked(Symbol, Id);} while (0)
-#define symbol_set_local_slot(Symbol, Id, Slot) \
-  do {set_local_slot(Symbol, Slot); symbol_set_id(Symbol, Id); symbol_increment_ctr(Symbol);} while (0)
-#define symbol_set_local_slot_unincremented(Symbol, Id, Slot) \
-  do {set_local_slot(Symbol, Slot); symbol_set_id(Symbol, Id);} while (0)
 /* set slot before id in case Slot is an expression that tries to find the current Symbol slot (using its old Id obviously) */
 
 /* block_index(symbol_info()) is free. We won't deallocate a symbol unless it is a gensym.  remove_gensym_from_symbol_table could be opt'd by using this as the location.
  * high bits of block_size(symbol_info()) might be free.  Maybe use the gensym block instead?
  */
 
-#define is_slot(p)                     (type(p) == T_SLOT)
-#define slot_symbol(p)                 T_Sym((T_Slt(p))->object.slt.sym)
-#define slot_set_symbol(p, Sym)        (T_Slt(p))->object.slt.sym = T_Sym(Sym)
-#define slot_value(p)                  T_Nmv((T_Slt(p))->object.slt.val)
 #if S7_DEBUGGING
 /* how to see an unheaped and un-GC-checked slot with a heap value?  Can't do it here because unheap=most rootlet slots */
-#define slot_set_value(slot, value) \
-  do { \
-       if (is_immutable_slot(slot)) fprintf(stderr, "%s[%d]: setting immutable slot %s\n", __func__, __LINE__, symbol_name(slot_symbol(slot))); \
-       (T_Slt(slot))->object.slt.val = T_Nmv(value); \
-     } while (0)
 #else
-#define slot_set_value(p, Val)         (T_Slt(p))->object.slt.val = T_Nmv(Val)
 #endif
-#define slot_set_symbol_and_value(Slot, Symbol, Value) do {slot_set_symbol(Slot, Symbol); slot_set_value(Slot, Value);} while (0)
-#define slot_set_value_with_hook(Slot, Value) \
-  do {if (hook_has_functions(sc->rootlet_redefinition_hook)) slot_set_value_with_hook_1(sc, T_Slt(Slot), T_Nmv(Value)); else slot_set_value(T_Slt(Slot), T_Nmv(Value));} while (0)
-#define next_slot(p)                   T_Sln((T_Slt(p))->object.slt.nxt)
-#define slot_set_next(p, Val)          (T_Slt(p))->object.slt.nxt = T_Sln(Val)
-#define slot_set_pending_value(p, Val) do {(T_Slt(p))->object.slt.pending_value = T_Nmv(Val); slot_set_has_pending_value(p);} while (0)
-#define slot_simply_set_pending_value(p, Val) (T_Slt(p))->object.slt.pending_value = T_Nmv(Val)
 #if S7_DEBUGGING
 s7_pointer slot_pending_value(s7_pointer p) \
   {if (slot_has_pending_value(p)) return(p->object.slt.pending_value); fprintf(stderr, "%s[%d]: slot: no pending value\n", __func__, __LINE__); abort(); return(NULL);}
 static s7_pointer slot_expression(s7_pointer p)    \
   {if (slot_has_expression(p)) return(p->object.slt.expr); fprintf(stderr, "%s[%d]: slot: no expression\n", __func__, __LINE__); abort(); return(NULL);}
 #else
-#define slot_pending_value(p)          (T_Slt(p))->object.slt.pending_value
-#define slot_expression(p)             (T_Slt(p))->object.slt.expr
 #endif
-#define slot_pending_value_unchecked(p) (T_Slt(p))->object.slt.pending_value
 
-#define slot_set_expression(p, Val)    do {(T_Slt(p))->object.slt.expr = T_Ext(Val); slot_set_has_expression(p);} while (0)
-#define slot_just_set_expression(p, Val) (T_Slt(p))->object.slt.expr = T_Ext(Val)
-#define slot_setter(p)                 T_Prc((T_Slt(p)->object.slt.pending_value))
-#define slot_set_setter_1(p, Val)      (T_Slt(p))->object.slt.pending_value = T_Prc(Val)
 
 #if S7_DEBUGGING
-  #define is_not_slot_end(p)           ((p) && (T_Slt(p)))
 #else
-  #define is_not_slot_end(p)           (p) /* used for loop through let slots which end in null, not for general slot recognition */
 #endif
-#define slot_end                       NULL
-#define is_slot_end(p)                 (!(p))
-#define curlet_has_slots(Sc)           is_not_slot_end(let_slots(Sc->curlet))
 
-#define is_syntax(p)                   (type(p) == T_SYNTAX)
-#define syntax_symbol(p)               T_Sym((T_Syn(p))->object.syn.symbol)
-#define syntax_set_symbol(p, Sym)      (T_Syn(p))->object.syn.symbol = T_Sym(Sym)
-#define syntax_opcode(p)               (T_Syn(p))->object.syn.op
-#define syntax_min_args(p)             (T_Syn(p))->object.syn.min_args
-#define syntax_max_args(p)             (T_Syn(p))->object.syn.max_args
-#define syntax_documentation(p)        (T_Syn(p))->object.syn.documentation
-#define pair_set_syntax_op(p, X)       do {set_optimize_op(p, X); set_syntactic_pair(p);} while (0)
-#define symbol_syntax_op_checked(p)    ((is_syntactic_pair(p)) ? optimize_op(p) : symbol_syntax_op(car(p)))
-#define symbol_syntax_op(p)            syntax_opcode(global_value(p))
-#define is_syntax_or_qq(p)	       ((is_syntax(p)) || ((p) == sc->quasiquote_function)) /* qq is from s7_define_macro -> T_C_MACRO */
 /* reader's quote datum head: honors (*s7* 'symbol-quote?) — #t yields the 'quote symbol, #f (s7 default) the #_quote syntax object */
-#define reader_quote_head(Sc)        ((Sc->symbol_quote) ? Sc->quote_symbol : Sc->quote_function)
 
-#define let_id(p)                      (T_Let(p))->object.let.id
-#define is_let(p)                      (type(p) == T_LET)
-#define is_let_unchecked(p)            (type_unchecked(p) == T_LET)
-#define let_slots(p)                   T_Sln((T_Let(p))->object.let.slots)
-#define let_outlet(p)                  T_Out((T_Let(p))->object.let.nxt)
-#define let_set_outlet(p, ol)          (T_Let(p))->object.let.nxt = T_Out(ol)
 #if S7_DEBUGGING
-  #define let_set_id(p, Id)            do {(T_Let(p))->object.let.id = Id; if ((p == sc->rootlet) && (Id != -1)) {fprintf(stderr, "%s[%d]: rootlet id: %" ld64 "\n", __func__, __LINE__, (s7_int)Id); if (sc->stop_at_error) abort();}} while (0)
-  #define let_set_slots(p, Slot)       check_let_set_slots(sc, p, Slot, __func__, __LINE__)
-  #define C_Let(p, role)               check_let_ref(p, role, __func__, __LINE__)
-  #define S_Let(p, role)               check_let_set(p, role, __func__, __LINE__)
 #else
-  #define let_set_id(p, Id)            (T_Let(p))->object.let.id = Id
-  #define let_set_slots(p, Slot)       (T_Let(p))->object.let.slots = T_Sln(Slot)
-  #define C_Let(p, role)               p
-  #define S_Let(p, role)               p
 #endif
-#define funclet_function(p)            T_Sym((C_Let(p, L_FUNC))->object.let.edat.efnc.function)
-#define funclet_set_function(p, F)     (S_Let(p, L_FUNC))->object.let.edat.efnc.function = T_Sym(F)
-#define set_curlet(Sc, P)              Sc->curlet = T_Let(P)
 
-#define let_baffle_key(p)              (T_Let(p))->object.let.edat.key
-#define let_set_baffle_key(p, K)       (T_Let(p))->object.let.edat.key = K
 
-#define let_line(p)                    (C_Let(p, L_FUNC))->object.let.edat.efnc.line
-#define let_set_line(p, L)             (S_Let(p, L_FUNC))->object.let.edat.efnc.line = L
-#define let_file(p)                    (C_Let(p, L_FUNC))->object.let.edat.efnc.file
-#define let_set_file(p, F)             (S_Let(p, L_FUNC))->object.let.edat.efnc.file = F
 
-#define let_dox_slot1(p)               T_Slt((C_Let(p, L_DOX))->object.let.edat.dox.dox1)
-#define let_set_dox_slot1(p, S)        do {(S_Let(p, L_DOX))->object.let.edat.dox.dox1 = T_Slt(S); set_has_dox_slot1(p);} while (0)
-#define let_dox_slot2(p)               T_Sld((C_Let(p, L_DOX))->object.let.edat.dox.dox2) /* #<undefined> from opt_cell_do */
-#define let_set_dox_slot2(p, S)        do {(S_Let(p, L_DOX))->object.let.edat.dox.dox2 = T_Slt(S); set_has_dox_slot2(p);} while (0)
-#define let_dox_slot2_unchecked(p)     T_Sld(C_Let(p, L_DOX)->object.let.edat.dox.dox2)
-#define let_set_dox_slot2_unchecked(p, S) do {S_Let(p, L_DOX)->object.let.edat.dox.dox2 = T_Sld(S); set_has_dox_slot2(p);} while (0)
-#define let_dox1_value(p)              slot_value(let_dox_slot1(p))
-#define let_dox2_value(p)              slot_value(let_dox_slot2(p))
 
-#define unique_name(p)                 (p)->object.unq.name /* not T_Uniq(p) here -- see make_unique */
-#define unique_name_length(p)          (p)->object.unq.len
-#define is_unspecified(p)              (type(p) == T_UNSPECIFIED)
-#define unique_car(p)                  (p)->object.unq.car
-#define unique_cdr(p)                  (p)->object.unq.cdr
 
-#define is_undefined(p)                (type(p) == T_UNDEFINED)
-#define undefined_name(p)              (T_Undf(p))->object.undef.name
-#define undefined_name_length(p)       (T_Undf(p))->object.undef.len
-#define undefined_set_name_length(p, L) (T_Undf(p))->object.undef.len = L
-#define eof_name(p)                    (T_Eof(p))->object.eof.name
-#define eof_name_length(p)             (T_Eof(p))->object.eof.len
 
-#define is_any_vector(p)               t_vector_p[type(p)]
-#define is_t_vector(p)                 (type(p) == T_VECTOR)
-#define vector_length(p)               (p)->object.vector.length
-#define vector_elements_unchecked(p)   (p)->object.vector.elements.objects
-#define vector_element_unchecked(p, i) ((p)->object.vector.elements.objects[i])
-#define vector_element(p, i)           ((T_Nvc(p))->object.vector.elements.objects[i])
-#define vector_elements(p)             (T_Nvc(p))->object.vector.elements.objects
-#define any_vector_elements(p)         (T_Vec(p))->object.vector.elements.objects
-#define vector_getter(p)               (T_Vec(p))->object.vector.vget
-#define vector_setter(p)               (T_Vec(p))->object.vector.setv.vset
-#define vector_block(p)                (T_Vec(p))->object.vector.block
-#define vector_block_unchecked(p)      p->object.vector.block
 
-#define typed_vector_typer(p)          T_Prc((T_Nvc(p))->object.vector.setv.fset)
-#define typed_vector_set_typer(p, Fnc) (T_Nvc(p))->object.vector.setv.fset = T_Prc(Fnc)
-#define typed_vector_gc_mark(p)        ((is_c_function(typed_vector_typer(p))) ? c_function_marker(typed_vector_typer(p)) : mark_typed_vector_1)
-#define typed_vector_typer_call(Sc, p, Args) \
-  ((is_c_function(typed_vector_typer(p))) ? c_function_call(typed_vector_typer(p))(Sc, Args) : s7_apply_function(Sc, typed_vector_typer(p), Args))
 
-#define is_int_vector(p)               (type(p) == T_INT_VECTOR)
-#define int_vector(p, i)               ((T_Ivc(p))->object.vector.elements.ints[i])
-#define int_vector_ints(p)             (T_Ivc(p))->object.vector.elements.ints
 
-#define is_float_vector(p)             (type(p) == T_FLOAT_VECTOR)
-#define float_vector(p, i)             ((T_Fvc(p))->object.vector.elements.floats[i])
-#define float_vector_floats(p)         (T_Fvc(p))->object.vector.elements.floats
 
-#define is_complex_vector(p)           (type(p) == T_COMPLEX_VECTOR)
-#define complex_vector(p, i)           ((T_Cvc(p))->object.vector.elements.complexes[i])
-#define complex_vector_complexes(p)    (T_Cvc(p))->object.vector.elements.complexes
 
-#define is_byte_vector(p)              (type(p) == T_BYTE_VECTOR)
-#define byte_vector_length(p)          (T_BVc(p))->object.vector.length
-#define byte_vector_bytes(p)           (T_BVc(p))->object.vector.elements.bytes
-#define byte_vector(p, i)              ((T_BVc(p))->object.vector.elements.bytes[i])
-#define is_string_or_byte_vector(p)    ((type(p) == T_STRING) || (type(p) == T_BYTE_VECTOR))
 
-#define vector_dimension_info(p)       ((vdims_t *)(T_Vec(p))->object.vector.block->ex.ex_info)
-#define vector_set_dimension_info(p, d) (T_Vec(p))->object.vector.block->ex.ex_info = (void  *)d
-#define vector_ndims(p)                vdims_rank(vector_dimension_info(p))
-#define vector_dimension(p, i)         vdims_dims(vector_dimension_info(p))[i]
-#define vector_dimensions(p)           vdims_dims(vector_dimension_info(p))
-#define vector_offset(p, i)            vdims_offsets(vector_dimension_info(p))[i]
-#define vector_offsets(p)              vdims_offsets(vector_dimension_info(p))
-#define vector_rank(p)                 ((vector_dimension_info(p)) ? vector_ndims(p) : 1)
-#define vector_has_dimension_info(p)   (vector_dimension_info(p))
 
-#define subvector_vector(p)            T_Vec(((vector_dimension_info(T_SVec(p))) ? vdims_original(vector_dimension_info(p)) : (p)->object.vector.block->nx.ksym))
-#define subvector_set_vector(p, vect)  (T_SVec(p))->object.vector.block->nx.ksym = T_Vec(vect)
 
-#define stack_element(p, i)            vector_element_unchecked(T_Stk(p), i)
-#define stack_elements(p)              vector_elements_unchecked(T_Stk(p))
-#define stack_block(p)                 vector_block_unchecked(T_Stk(p))
-#define stack_top(Sc)                  ((Sc)->stack_end - (Sc)->stack_start)
-#define temp_stack_top(p)              (T_Stk(p))->object.stk.top
 /* #define stack_flags(p)              (T_Stk(p))->object.stk.flags */
-#define stack_clear_flags(p)           (T_Stk(p))->object.stk.flags = 0
-#define stack_has_pairs(p)             (((T_Stk(p))->object.stk.flags & 1) != 0)
-#define stack_set_has_pairs(p)         (T_Stk(p))->object.stk.flags |= 1
-#define stack_has_counters(p)          (((T_Stk(p))->object.stk.flags & 2) != 0)
-#define stack_set_has_counters(p)      (T_Stk(p))->object.stk.flags |= 2
 
-#define is_hash_table(p)               (type(p) == T_HASH_TABLE)
-#define is_mutable_hash_table(p)       ((full_type(T_Ext(p)) & (TYPE_MASK | T_IMMUTABLE)) == T_HASH_TABLE)
-#define hash_table_mask(p)             (T_Hsh(p))->object.hasher.mask
 /* hash_table_mask comes from an earlier hash_map, but hash_table_size is still a power of 2, so hash_map's % wastes an entry, but
  *   the mask (pow2-1) is still useful -- in pointer_map for example if we divide by pow2, we can end up just tossing the 3 lower bits,
  *   (hash-table :a 1 :b 2 :c 3) -> hash-stats:empty|1|2|n|most (7 0 0 1 3)
  */
-#define hash_table_size(p)             ((T_Hsh(p))->object.hasher.mask + 1)
-#define hash_table_block(p)            (T_Hsh(p))->object.hasher.block
-#define hash_table_block_unchecked(p)  p->object.hasher.block
-#define hash_table_set_block(p, b)     (T_Hsh(p))->object.hasher.block = b
-#define hash_table_element(p, i)       (T_Hsh(p))->object.hasher.elements[i]
-#define hash_table_elements(p)         (T_Hsh(p))->object.hasher.elements /* block data (dx) */
-#define hash_table_entries(p)          hash_table_block(p)->nx.nx_uint
-#define hash_table_checker(p)          (T_Hsh(p))->object.hasher.hash_func
-#define hash_table_mapper(p)           (T_Hsh(p))->object.hasher.loc
-#define hash_table_procedures(p)       T_Lst(hash_table_block(p)->ex.ex_ptr)
-#define hash_table_set_procedures(p, Lst)       hash_table_block(p)->ex.ex_ptr = T_Lst(Lst)  /* both the checker/mapper: car/cdr, and the two typers (opt1/opt2) */
-#define hash_table_procedures_checker(p)        T_Prc(car(hash_table_procedures(p)))
-#define hash_table_procedures_mapper(p)         T_Prc(cdr(hash_table_procedures(p)))
-#define hash_table_set_procedures_checker(p, f) set_car(hash_table_procedures(p), T_Prc(f))
-#define hash_table_set_procedures_mapper(p, f)  set_cdr(hash_table_procedures(p), T_Prc(f))
-#define hash_table_key_typer(p)                 T_Prc(opt1_any(hash_table_procedures(p)))
-#define hash_table_key_typer_unchecked(p)       hash_table_block(p)->ex.ex_ptr->object.cons.opt1
-#define hash_table_set_key_typer(p, Fnc)        set_opt1_any(hash_table_procedures(T_Hsh(p)), T_Prc(Fnc))
-#define hash_table_value_typer(p)               T_Prc(opt2_any(hash_table_procedures(p)))
-#define hash_table_value_typer_unchecked(p)     hash_table_block(p)->ex.ex_ptr->object.cons.o2.opt2
-#define hash_table_set_value_typer(p, Fnc)      set_opt2_any(hash_table_procedures(T_Hsh(p)), T_Prc(Fnc))
-#define weak_hash_iters(p)                      hash_table_block(p)->ln.iter_or_size
-#define missing_key_value(Sc)                   hash_entry_value(Sc->unentry)
 
 #if S7_DEBUGGING
-  #define T_Itr_Pos(p)                 titr_pos(sc, T_Itr(p), __func__, __LINE__)
-  #define T_Itr_Len(p)                 titr_len(sc, T_Itr(p), __func__, __LINE__)
-  #define T_Itr_Hash(p)                titr_hash(sc, T_Itr(p), __func__, __LINE__)
-  #define T_Itr_Let(p)                 titr_let(sc, T_Itr(p), __func__, __LINE__)
-  #define T_Itr_Pair(p)                titr_pair(sc, T_Itr(p), __func__, __LINE__)
 #else
-  #define T_Itr_Pos(p)                 p
-  #define T_Itr_Len(p)                 p
-  #define T_Itr_Hash(p)                p
-  #define T_Itr_Let(p)                 p
-  #define T_Itr_Pair(p)                p
 #endif
 
-#define is_iterator(p)                 (type(p) == T_ITERATOR)
-#define iterator_sequence(p)           (T_Itr(p))->object.iter.seq
-#define iterator_position(p)           (T_Itr_Pos(p))->object.iter.lc.loc
-#define iterator_length(p)             (T_Itr_Len(p))->object.iter.lw.len
-#define iterator_next(p)               (T_Itr(p))->object.iter.next
-#define iterator_current(p)            (T_Itr(p))->object.iter.cur
-#define iterator_carrier(p)            (T_Itr(p))->object.iter.cur
-#define iterator_is_at_end(p)          (!iter_ok(p))                /* ((full_type(T_Itr(p)) & T_ITER_OK) == 0) */
-#define iterator_at_end_value(Sc)      Sc->iterator_at_end_value
 
-#define pair_iterator_slow(p)          T_Lst((T_Itr_Pair(p))->object.iter.lw.slow) /* applies only to pairs */
-#define pair_iterator_set_slow(p, Val) (T_Itr_Pair(p))->object.iter.lw.slow = T_Lst(Val)
-#define hash_iterator_entry(p)         (T_Itr_Hash(p))->object.iter.lw.entry       /* applies only to hash-tables */
-#define let_iterator_slot(p)           T_Sln((T_Itr_Let(p))->object.iter.lc.slot)  /* applies only to lets */
-#define let_iterator_set_slot(p, Val)  (T_Itr_Let(p))->object.iter.lc.slot = T_Sln(Val)
 
-#define is_input_port(p)               (type(p) == T_INPUT_PORT)
-#define is_output_port(p)              (type(p) == T_OUTPUT_PORT)
-#define port_port(p)                   (T_Prt(p))->object.prt.port
-#define is_string_port(p)              (port_type(p) == string_port)
-#define is_file_port(p)                (port_type(p) == file_port)
-#define is_function_port(p)            (port_type(p) == function_port)
-#define port_filename_block(p)         port_port(p)->filename_block
-#define port_filename(p)               port_port(p)->filename
-#define port_filename_length(p)        port_port(p)->filename_length
-#define port_file(p)                   port_port(p)->file
-#define port_data_block(p)             port_port(p)->block
-#define port_data_block_unchecked(p)   p->object.prt.port->block
-#define port_line_number(p)            port_port(p)->line_number
-#define port_file_number(p)            port_port(p)->file_number
-#define port_data(p)                   (T_Prt(p))->object.prt.data
-#define port_data_size(p)              (T_Prt(p))->object.prt.size
-#define port_position(p)               (T_Prt(p))->object.prt.point
-#define port_block(p)                  (T_Prt(p))->object.prt.block
-#define port_type(p)                   port_port(p)->ptype
-#define port_is_closed(p)              port_port(p)->is_closed
-#define port_is_binary(p)              port_port(p)->is_binary
-#define port_set_binary(p, Val)        port_port(p)->is_binary = Val
-#define port_set_closed(p, Val)        port_port(p)->is_closed = Val
-#define port_needs_free(p)             port_port(p)->needs_free
-#define port_next(p)                   port_block(p)->nx.next
-#define port_output_function(p)        port_port(p)->output_function /* these two are for function ports */
-#define port_input_function(p)         port_port(p)->input_function
-#define port_string_or_function(p)     port_port(p)->orig_str
-#define port_set_string_or_function(p, S) port_port(p)->orig_str = S
-#define port_utf8_buf(p)              port_port(p)->utf8_buf
-#define port_buf_pos(p)               port_port(p)->buf_pos
-#define port_buf_len(p)               port_port(p)->buf_len
 
-#define current_input_port(Sc)         T_Pri(Sc->input_port)
-#define set_current_input_port(Sc, P)  Sc->input_port = T_Pri(P)
-#define current_output_port(Sc)        T_Pro(Sc->output_port)
-#define set_current_output_port(Sc, P) Sc->output_port = T_Pro(P)
-#define current_error_port(Sc)         T_Pro(Sc->error_port)
-#define set_current_error_port(Sc, P)  Sc->error_port = T_Pro(P)
 
-#define port_read_character(p)         port_port(p)->pf->read_character
-#define port_read_line(p)              port_port(p)->pf->read_line
-#define port_display(p)                port_port(p)->pf->displayer
-#define port_write_character(p)        port_port(p)->pf->write_character
-#define port_write_string(p)           port_port(p)->pf->write_string
-#define port_read_semicolon(p)         port_port(p)->pf->read_semicolon
-#define port_read_white_space(p)       port_port(p)->pf->read_white_space
-#define port_read_name(p)              port_port(p)->pf->read_name
-#define port_read_sharp(p)             port_port(p)->pf->read_sharp
-#define port_close(p)                  port_port(p)->pf->close_port
 
-#define is_c_function(f)               (type(f) >= T_C_FUNCTION)                   /* does not include T_C_FUNCTION_STAR */
-#define is_c_function_star(f)          (type(f) == T_C_FUNCTION_STAR)
-#define is_any_c_function(f)           (type(f) >= T_C_FUNCTION_STAR)
-#define is_safe_c_function(f)          ((is_c_function(f)) && (is_safe_procedure(f)))
-#define c_function_data(f)             (T_Fnc(f))->object.fnc.c_proc               /* not T_CFn -- this also applies to T_C_MACROs */
-#define c_function_call(f)             (T_Fnc(f))->object.fnc.ff
-#define c_function_min_args(f)         (T_Fnc(f))->object.fnc.required_args
-#define c_function_optional_args(f)    (T_Fnc(f))->object.fnc.optional_args
-#define c_function_max_args(f)         (T_Fnc(f))->object.fnc.all_args
-#define c_function_is_aritable(f, N)   ((c_function_min_args(f) <= N) && (c_function_max_args(f) >= N))
-#define c_function_name(f)             c_function_data(f)->name                    /* const char* */
-#define c_function_name_length(f)      c_function_data(f)->name_length             /* int32_t */
-#define c_function_documentation(f)    c_function_data(f)->doc                     /* const char* */
-#define c_function_signature(f)        T_Prf(c_function_data(f)->signature)        /* pair or #f */
-#define c_function_set_signature(f, Val) c_function_data(f)->signature = T_Prf(Val)
-#define c_function_setter(f)           T_Prc(c_function_data(f)->setter)
-#define c_function_set_setter(f, Val)  c_function_data(f)->setter = T_Prc(Val)
-#define c_function_class(f)            c_function_data(f)->class_id                /* uint32_t */
-#define c_function_chooser(f)          c_function_data(f)->chooser
-#define c_function_base(f)             T_CFn(c_function_data(f)->generic_ff)
-#define c_function_set_base(f, Val)    c_function_data(f)->generic_ff = T_CFn(Val)
-#define c_function_marker(f)           c_function_data(f)->cam.marker              /* the mark function for the vector (mark_vector_1 etc) */
-#define c_function_set_marker(f, Val)  c_function_data(f)->cam.marker = Val
-#define c_function_symbol(f)           T_Sym(c_function_data(f)->sam.c_sym)        /* f is c_function or c_macro, but not c_function* -- doesn't fit current checks */
-#define c_function_set_symbol(f, Sym)  c_function_data(f)->sam.c_sym = T_Sym(Sym)
-#define c_function_let(f)              T_Let(c_function_data(f)->let)
-#define c_function_set_let(f, Val)     c_function_data(f)->let = T_Let(Val)
 
-#define c_function_bool_setter(f)      T_CFn(c_function_data(f)->dam.bool_setter)
-#define c_function_set_bool_setter(f, Val) c_function_data(f)->dam.bool_setter = T_CFn(Val)
 
-#define c_function_arg_defaults(f)     c_function_data(T_Fst(f))->dam.arg_defaults /* array of s7_pointer */
-#define c_function_call_args(f)        c_function_data(T_Fst(f))->cam.call_args    /* pair or NULL */
-#define c_function_par_names(f)        c_function_data(T_Fst(f))->sam.arg_names    /* array of s7_pointer */
-#define c_function_opt_data(f)         c_function_data(f)->opt_data                /* opt_funcs_t (vunion) */
 
-#define is_c_macro(p)                  (type(p) == T_C_MACRO)
-#define c_macro_data(f)                (T_CMac(f))->object.fnc.c_proc
-#define c_macro_call(f)                (T_CMac(f))->object.fnc.ff
-#define c_macro_name(f)                c_macro_data(f)->name
-#define c_macro_name_length(f)         c_macro_data(f)->name_length
-#define c_macro_min_args(f)            (T_CMac(f))->object.fnc.required_args
-#define c_macro_max_args(f)            (T_CMac(f))->object.fnc.all_args
-#define c_macro_setter(f)              T_Prc(c_macro_data(f)->setter)
-#define c_macro_set_setter(f, Val)     c_macro_data(f)->setter = T_Prc(Val)
-#define could_be_macro_setter(Obj)     t_macro_setter_p[type(Obj)]
 
-#define is_random_state(p)             (type(p) == T_RANDOM_STATE)
-#define random_gmp_state(p)            (p)->object.rng.state /* sweep sees free cell in big_random_state gc_list and needs to call gmprandclear on its value */
-#define random_seed(p)                 (T_Ran(p))->object.rng.seed
-#define random_carry(p)                (T_Ran(p))->object.rng.carry
 
-#define is_macro(p)                    (type(p) == T_MACRO)
-#define is_macro_star(p)               (type(p) == T_MACRO_STAR)
-#define is_bacro(p)                    (type(p) == T_BACRO)
-#define is_bacro_star(p)               (type(p) == T_BACRO_STAR)
-#define is_either_macro(p)             ((is_macro(p)) || (is_macro_star(p)))
-#define is_either_bacro(p)             ((is_bacro(p)) || (is_bacro_star(p)))
 
-#define is_closure(p)                  (type(p) == T_CLOSURE)
-#define is_closure_star(p)             (type(p) == T_CLOSURE_STAR)
-#define closure_pars(p)                T_Arg((T_Clo(p))->object.func.args)
-#define closure_set_pars(p, Val)       (T_Clo(p))->object.func.args = T_Arg(Val)
-#define closure_body(p)                (T_Pair((T_Clo(p))->object.func.body))
-#define closure_set_body(p, Val)       (T_Clo(p))->object.func.body = T_Pair(Val)
-#define closure_let(p)                 T_Let((T_Clo(p))->object.func.let)
-#define closure_set_let(p, L)          (T_Clo(p))->object.func.let = T_Let(L)
-#define closure_arity(p)               (T_Clo(p))->object.func.arity
-#define closure_set_arity(p, A)        (T_Clo(p))->object.func.arity = A
 
-#define closure_setter(p)              (T_Prc((T_Clo(p))->object.func.setter))
-#define closure_set_setter(p, Val)     (T_Clo(p))->object.func.setter = T_Prc(Val)
-#define closure_map_list(p)            (T_Pair((T_Clo(p))->object.func.setter))
-#define closure_set_map_list(p, Val)   (T_Clo(p))->object.func.setter = T_Pair(Val)
-#define closure_setter_or_map_list(p)  (T_Clo(p)->object.func.setter)
-#define closure_set_setter_or_map_list(p, Val) T_Clo(p)->object.func.setter = Val
 /* closure_map_list refers to a cyclic list detector in map */
 
-#define CLOSURE_ARITY_NOT_SET          0x40000000
-#define MAX_ARITY                      0x20000000
-#define closure_arity_unknown(p)       (closure_arity(p) == CLOSURE_ARITY_NOT_SET)
-#define is_thunk(Sc, Fnc)              ((type(Fnc) >= T_GOTO) && (s7_is_aritable(Sc, Fnc, 0)))
 
-#define hook_has_functions(p)          (is_pair(s7_hook_functions(sc, T_Clo(p))))
 
-#define catch_tag(p)                   (T_Cat(p))->object.rcatch.tag
-#define catch_goto_loc(p)              (T_Cat(p))->object.rcatch.goto_loc
-#define catch_op_loc(p)                (T_Cat(p))->object.rcatch.op_stack_loc
-#define catch_cstack(p)                (T_Cat(p))->object.rcatch.cstack
-#define catch_handler(p)               T_Ext((T_Cat(p))->object.rcatch.handler)
-#define catch_set_handler(p, val)      (T_Cat(p))->object.rcatch.handler = T_Ext(val)
 
-#define dynamic_wind_state(p)          (T_Dyn(p))->object.winder.state
-#define dynamic_wind_in(p)             (T_Dyn(p))->object.winder.in
-#define dynamic_wind_out(p)            (T_Dyn(p))->object.winder.out
-#define dynamic_wind_body(p)           (T_Dyn(p))->object.winder.body
 
-#define is_c_object(p)                 (type(p) == T_C_OBJECT)
-#define c_object_value(p)              (T_Obj(p))->object.c_obj.value
-#define c_object_type(p)               (T_Obj(p))->object.c_obj.type
-#define c_object_let(p)                T_Let((T_Obj(p))->object.c_obj.let)
-#define c_object_set_let(p, L)         (T_Obj(p))->object.c_obj.let = T_Let(L)
-#define c_object_sc(p)                 (T_Obj(p))->object.c_obj.sc
 
-#define c_object_info(Sc, p)           Sc->c_object_types[c_object_type(T_Obj(p))]
-#define c_object_free(Sc, p)           c_object_info(Sc, p)->free
-#define c_object_mark(Sc, p)           c_object_info(Sc, p)->mark
-#define c_object_gc_mark(Sc, p)        c_object_info(Sc, p)->gc_mark
-#define c_object_gc_free(Sc, p)        c_object_info(Sc, p)->gc_free
-#define c_object_ref(Sc, p)            c_object_info(Sc, p)->ref
-#define c_object_getf(Sc, p)           c_object_info(Sc, p)->getter
-#define c_object_set(Sc, p)            c_object_info(Sc, p)->set
-#define c_object_setf(Sc, p)           c_object_info(Sc, p)->setter
 #if !DISABLE_DEPRECATED
-  #define c_object_print(Sc, p)        c_object_info(Sc, p)->print
 #endif
-#define c_object_len(Sc, p)            c_object_info(Sc, p)->length
-#define c_object_eql(Sc, p)            c_object_info(Sc, p)->eql
-#define c_object_equal(Sc, p)          c_object_info(Sc, p)->equal
-#define c_object_equivalent(Sc, p)     c_object_info(Sc, p)->equivalent
-#define c_object_fill(Sc, p)           c_object_info(Sc, p)->fill
-#define c_object_copy(Sc, p)           c_object_info(Sc, p)->copy
-#define c_object_reverse(Sc, p)        c_object_info(Sc, p)->reverse
-#define c_object_to_list(Sc, p)        c_object_info(Sc, p)->to_list
-#define c_object_to_string(Sc, p)      c_object_info(Sc, p)->to_string
-#define c_object_scheme_name(Sc, p)    T_Str(c_object_info(Sc, p)->scheme_name)
 
-#define c_pointer(p)                   (T_Ptr(p))->object.cptr.c_pointer
-#define c_pointer_type(p)              (T_Ptr(p))->object.cptr.c_type
-#define c_pointer_info(p)              (T_Ptr(p))->object.cptr.info
-#define c_pointer_weak1(p)             (T_Ptr(p))->object.cptr.weak1
-#define c_pointer_weak2(p)             (T_Ptr(p))->object.cptr.weak2
-#define c_pointer_set_weak1(p, q)      (T_Ptr(p))->object.cptr.weak1 = T_Ext(q)
-#define c_pointer_set_weak2(p, q)      (T_Ptr(p))->object.cptr.weak2 = T_Ext(q)
-#define is_c_pointer(p)                (type(p) == T_C_POINTER)
 
-#define is_counter(p)                  (type(p) == T_COUNTER)
-#define counter_result(p)              (T_Ctr(p))->object.ctr.result
-#define counter_set_result(p, Val)     (T_Ctr(p))->object.ctr.result = T_Ext(Val)
-#define counter_list(p)                (T_Ctr(p))->object.ctr.list
-#define counter_set_list(p, Val)       (T_Ctr(p))->object.ctr.list = T_Ext(Val)
-#define counter_capture(p)             (T_Ctr(p))->object.ctr.cap
-#define counter_set_capture(p, Val)    (T_Ctr(p))->object.ctr.cap = Val
-#define counter_let(p)                 T_Let((T_Ctr(p))->object.ctr.let)
-#define counter_set_let(p, L)          (T_Ctr(p))->object.ctr.let = T_Let(L)
-#define counter_slots(p)               T_Sln(T_Ctr(p)->object.ctr.slots)
-#define counter_set_slots(p, Val)      (T_Ctr(p))->object.ctr.slots = T_Sln(Val)
 
 #if S7_DEBUGGING
-#define begin_temp(P, Val)             do {s7_pointer __val__ = Val; begin_temp_1(sc, P, __val__, __func__, __LINE__); P = __val__;} while (0)
 void begin_temp_1(s7_scheme *sc, s7_pointer p, s7_pointer val, const char *func, int line)
 {
   if(p != sc->unused)
@@ -3773,38 +1097,17 @@ void begin_temp_1(s7_scheme *sc, s7_pointer p, s7_pointer val, const char *func,
       else sc->t_line = line;
 }
 #else
-#define begin_temp(p, Val)              p = Val
 #endif
-#define end_temp(p)                     p = sc->unused
-#define return_with_end_temp(Temp)      do {s7_pointer Result = Temp; end_temp(Temp); return(Result);} while (0)
 
 #if __cplusplus && HAVE_COMPLEX_NUMBERS
   static s7_double Real(complex<s7_double> x) {return(real(x));} /* protect the C++ name */
   static s7_double Imag(complex<s7_double> x) {return(imag(x));}
 #endif
 
-#define integer(p)                     (T_Int(p))->object.number.integer_value
-#define set_integer(p, x)              integer(p) = x
-#define real(p)                        (T_Rel(p))->object.number.real_value
-#define set_real(p, x)                 real(p) = x
-#define numerator(p)                   (T_Frc(p))->object.number.fraction_value.numerator
-#define set_numerator(p, x)            numerator(p) = x
-#define denominator(p)                 (T_Frc(p))->object.number.fraction_value.denominator
-#define set_denominator(p, x)          denominator(p) = x
-#define fraction(p)                    (((long_double)numerator(p)) / ((long_double)denominator(p)))
-#define inverted_fraction(p)           (((long_double)denominator(p)) / ((long_double)numerator(p)))
-#define real_part(p)                   (T_Cmp(p))->object.number.cz.complex_value.rl
-#define set_real_part(p, x)            real_part(p) = x
-#define imag_part(p)                   (T_Cmp(p))->object.number.cz.complex_value.im
-#define set_imag_part(p, x)            imag_part(p) = x
 #if WITH_CLANG_PP
-#define a_bi(p)                        CMPLX((T_Cmp(p))->object.number.cz.complex_value.rl, p->object.number.cz.complex_value.im)
 #else
-#define a_bi(p)                        (T_Cmp(p))->object.number.cz.z
-#define set_a_bi(p, x)                 a_bi(p) = x
 #endif
 #if HAVE_COMPLEX_NUMBERS
-  #define to_c_complex(p)              CMPLX(real_part(p), imag_part(p))
 #endif
 
 
@@ -3821,7 +1124,6 @@ const char *display(s7_pointer obj)
   return(result);
 }
 #else
-#define display(Obj) string_value(s7_object_to_string(sc, Obj, false))
 #endif
 #define display_truncated(Obj) string_value(object_to_string_truncated(sc, Obj))
 
@@ -3860,19 +1162,13 @@ void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line)
 
 static int32_t s7_int_digits_by_radix[17];
 
-#define S7_INT_BITS 63
 
-#define S7_INT64_MAX 9223372036854775807LL
 /* #define S7_INT64_MIN -9223372036854775808LL */   /* why is this disallowed in C? "warning: integer constant is so large that it is unsigned" */
-#define S7_INT64_MIN (int64_t)(-S7_INT64_MAX - 1LL) /* in gcc 9 we had to assign this to an s7_int, then use that! */
 
-#define S7_INT32_MAX 2147483647LL
-#define S7_INT32_MIN (-S7_INT32_MAX - 1LL)
 
 static void init_int_limits(void)
 {
   /* actually not safe = (log (- (expt 2 63) 1)) and (log (- (expt 2 31) 1)) (using 63 and 31 bits) */
-  #define S7_LOG_INT64_MAX 43.668274
   s7_int_digits_by_radix[0] = 0;
   s7_int_digits_by_radix[1] = 0;
   for (int32_t i = 2; i < 17; i++)
@@ -3887,9 +1183,7 @@ static s7_pointer make_permanent_integer(s7_int i)
   return(p);
 }
 
-#define NUM_CHARS 256
 #ifndef NUM_SMALL_INTS
-  #define NUM_SMALL_INTS 8192
 #else
 #if (NUM_SMALL_INTS < NUM_CHARS) /* g_char_to_integer assumes this is at least NUM_CHARS, as does the byte_vector stuff (256) */
   #error NUM_SMALL_INTS is less than NUM_CHARS which will not work
@@ -3899,8 +1193,6 @@ static s7_pointer make_permanent_integer(s7_int i)
 
 static bool t_number_separator_p[NUM_CHARS];
 s7_cell *small_ints = NULL;
-#define small_int(Val) &small_ints[Val]
-#define is_small_int(n) ((n & ~(NUM_SMALL_INTS - 1)) == 0)   /* ((n >= 0) && (n < NUM_SMALL_INTS)) is slower */
 
 s7_pointer real_zero, real_NaN, complex_NaN, real_pi, real_one, arity_not_set, max_arity, real_infinity, real_minus_infinity;
 s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, mostfix, leastfix;
@@ -3917,15 +1209,8 @@ static void init_small_ints(void)
       set_integer(p, i);
     }
   /* setup a few other numbers while we're here */
-  #define EXTRA_NUMBERS 11
   cells = (s7_cell *)Malloc(EXTRA_NUMBERS * sizeof(s7_cell));
 
-  #define init_integer(Ptr, Num) \
-    do {full_type(Ptr) = T_INTEGER | T_IMMUTABLE | T_UNHEAP; set_integer(Ptr, Num);} while (0)
-  #define init_real(Ptr, Num) \
-    do {full_type(Ptr) = T_REAL | T_IMMUTABLE | T_UNHEAP; set_real(Ptr, Num);} while (0)
-  #define init_complex(Ptr, Real, Imag) \
-    do {full_type(Ptr) = T_COMPLEX | T_IMMUTABLE | T_UNHEAP; set_real_part(Ptr, Real); set_imag_part(Ptr, Imag);} while (0)
 
   real_zero = &cells[0]; init_real(real_zero, 0.0);
   real_one = &cells[1]; init_real(real_one, 1.0);
@@ -3957,7 +1242,6 @@ static void init_small_ints(void)
   t_number_separator_p[(uint8_t)'E'] = false;
 }
 
-#define clamp_length(NLen, Len) (((NLen) < (Len)) ? (NLen) : (Len))
 
 
 /* -------------------------------------------------------------------------------- */
@@ -3984,12 +1268,9 @@ static void init_small_ints(void)
     return((ts.tv_nsec == 0) ? 1000000000 : (1000000000 / ts.tv_nsec));
   }
 #else
-  #define my_clock clock /* but this is cpu time? */
-  #define ticks_per_second() CLOCKS_PER_SEC
 #endif
 
 #ifndef GC_TRIGGER_SIZE
-  #define GC_TRIGGER_SIZE 64
 #endif
 
 #if S7_DEBUGGING
@@ -3999,15 +1280,7 @@ static void init_small_ints(void)
   void try_to_call_gc(s7_scheme *sc);
 #endif
 
-#define GC_STATS 1
-#define HEAP_STATS 2
-#define STACK_STATS 4
-#define PROTECTED_OBJECTS_STATS 8
 
-#define show_gc_stats(Sc)                ((Sc->gc_stats & GC_STATS) != 0)
-#define show_stack_stats(Sc)             ((Sc->gc_stats & STACK_STATS) != 0)
-#define show_heap_stats(Sc)              ((Sc->gc_stats & HEAP_STATS) != 0)
-#define show_protected_objects_stats(Sc) ((Sc->gc_stats & PROTECTED_OBJECTS_STATS) != 0)
 
 
 /* new_cell has to include the new cell's type.  In the free list, it is 0 (T_FREE).  If we remove it here,
@@ -4015,81 +1288,28 @@ static void init_small_ints(void)
  *   does not return it to the free list: a memory leak.
  */
 #if !S7_DEBUGGING
-#define new_cell(Sc, Obj, Type)			\
-  do {						\
-    if (Sc->free_heap_top <= Sc->free_heap_trigger) try_to_call_gc(Sc); \
-    Obj = (*(--(Sc->free_heap_top))); \
-    set_full_type(Obj, Type);	      \
-    } while (0)
 
-#define new_cell_unchecked(Sc, Obj, Type) do {Obj = (*(--(Sc->free_heap_top))); set_full_type(Obj, Type);} while (0)
   /* since sc->free_heap_trigger is GC_TRIGGER_SIZE above the free heap base, we don't need
    *   to check it repeatedly after the first such check.
    */
 #else
 
-#define FINIT NULL /* or sc->unused */
-#define new_cell(Sc, Obj, Type)						\
-  do {									\
-    if (Sc->gc_in_progress) fprintf(stderr, "%s[%d]: new_cell during GC\n", __func__, __LINE__); \
-    if (Sc->free_heap_top <= Sc->free_heap_trigger) try_to_call_gc(Sc); \
-    Obj = (*(--(Sc->free_heap_top)));					\
-    Obj->debugger_bits = 0; Obj->gc_func = NULL; Obj->gc_line = 0;	\
-    Obj->object.cons.car = FINIT; Obj->object.cons.cdr = FINIT; Obj->object.cons.opt1 = FINIT; Obj->object.cons.o2.opt2 = FINIT; Obj->object.cons.o3.opt3 = FINIT; \
-    set_full_type(Obj, Type);						\
-  } while (0)
 
-#define new_cell_unchecked(Sc, Obj, Type)				\
-  do {									\
-    if (Sc->gc_in_progress) fprintf(stderr, "%s[%d]: new_cell_unchecked during GC\n", __func__, __LINE__); \
-    Obj = (*(--(Sc->free_heap_top)));					\
-    if (Sc->free_heap_top < Sc->free_heap) {fprintf(stderr, "%s[%d]: free heap exhausted\n", __func__, __LINE__); abort();}\
-    Obj->debugger_bits = 0; Obj->gc_func = NULL; Obj->gc_line = 0;	\
-    Obj->object.cons.car = FINIT; Obj->object.cons.cdr = FINIT; Obj->object.cons.opt1 = FINIT; Obj->object.cons.o2.opt2 = FINIT; Obj->object.cons.o3.opt3 = FINIT; \
-    set_full_type(Obj, Type);						\
-    } while (0)
 #endif
 
 /* #define gc_if_at_trigger(Sc) if (Sc->free_heap_top <= Sc->free_heap_trigger) try_to_call_gc(Sc) */
 
 
 #if WITH_GCC
-#define make_integer(Sc, N) \
-  ({ s7_int _N_; _N_ = (N); (is_small_int(_N_) ? small_int(_N_) : ({ s7_pointer _I_; new_cell(Sc, _I_, T_INTEGER); set_integer(_I_, _N_); _I_;}) ); })
-#define make_integer_unchecked(Sc, N) \
-  ({ s7_int _N_; _N_ = (N); (is_small_int(_N_) ? small_int(_N_) : ({ s7_pointer _I_; new_cell_unchecked(Sc, _I_, T_INTEGER); set_integer(_I_, _N_); _I_;}) ); })
 
-#define make_real(Sc, X) ({ s7_pointer _R_; s7_double _N_ = (X); new_cell(Sc, _R_, T_REAL); set_real(_R_, _N_); _R_;})
-#define make_real_unchecked(Sc, X) ({ s7_pointer _R_; s7_double _N_ = (X); new_cell_unchecked(Sc, _R_, T_REAL); set_real(_R_, _N_); _R_;})
 
 #if S7_DEBUGGING
-#define make_complex_not_0i(Sc, R, I) \
-  ({ s7_double _im_; _im_ = (I); if (_im_ == 0.0) fprintf(stderr, "%s[%d]: make_complex i: %f\n", __func__, __LINE__, _im_); \
-     ({ s7_pointer _C_; new_cell(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}); })
 #else
-#define make_complex_not_0i(Sc, R, I) ({ s7_pointer _C_; new_cell(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, I); _C_;})
 #endif
-#define make_complex(Sc, R, I) \
-  ({ s7_double _im_; _im_ = (I); ((_im_ == 0.0) ? make_real(Sc, R) : \
-				  ({ s7_pointer _C_; new_cell(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}) ); })
-#define make_complex_unchecked(Sc, R, I) \
-  ({ s7_double _im_; _im_ = (I); ((_im_ == 0.0) ? make_real_unchecked(Sc, R) : \
-				  ({ s7_pointer _C_; new_cell_unchecked(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}) ); })
 
-#define real_to_double(Sc, X, Caller) ({ s7_pointer _x_; _x_ = (X); ((type(_x_) == T_REAL) ? real(_x_) : s7_number_to_real_with_caller(Sc, _x_, Caller)); })
-#define rational_to_double(Sc, X)     ({ s7_pointer _x_; _x_ = (X); ((type(_x_) == T_INTEGER) ? (s7_double)integer(_x_) : (s7_double)fraction(_x_)); })
 
 #else
 
-#define make_integer(Sc, N)              s7_make_integer(Sc, N)
-#define make_integer_unchecked(Sc, N)    s7_make_integer(Sc, N)
-#define make_real(Sc, X)                 s7_make_real(Sc, X)
-#define make_real_unchecked(Sc, X)       s7_make_real(Sc, X)
-#define make_complex(Sc, R, I)           s7_make_complex(Sc, R, I)
-#define make_complex_unchecked(Sc, R, I) s7_make_complex(Sc, R, I)
-#define make_complex_not_0i(Sc, R, I)    make_complex_raw(Sc, R, I)
-#define real_to_double(Sc, X, Caller)    s7_number_to_real_with_caller(Sc, X, Caller)
-#define rational_to_double(Sc, X)        s7_number_to_real(Sc, X)
 #endif
 
 
@@ -4130,10 +1350,7 @@ static void local_memset(void *s, uint8_t val, size_t n)
     }
 }
 
-#define local_strcmp(S1, S2) (strcmp(S1, S2) == 0)
-#define c_strings_are_equal(Str1, Str2) (local_strcmp(Str1, Str2))  /* scheme strings can have embedded nulls */
 
-#define strings_are_equal_with_length(Str1, Str2, Len) (local_strncmp(Str1, Str2, Len))
 
 char *pos_int_to_str(s7_scheme *sc, s7_int num, s7_int *len, char endc)
 {
@@ -4167,248 +1384,23 @@ char *pos_int_to_str_direct_1(s7_scheme *sc, s7_int num)
 #if WITH_GCC
   #if S7_DEBUGGING
     s7_pointer lookup_1(s7_scheme *sc, const s7_pointer symbol);
-    #define lookup(Sc, Sym) check_null_sym(Sc, lookup_1(Sc, T_Sym(Sym)), Sym, __LINE__, __func__)
     s7_pointer check_null_sym(s7_scheme *sc, s7_pointer p, s7_pointer sym, int32_t line, const char *func);
-    #define lookup_unexamined(Sc, Sym) lookup_1(Sc, T_Sym(Sym))
-    #define lookup_checked(Sc, Sym) ({s7_pointer _x_; _x_ = lookup_1(Sc, T_Sym(Sym)); ((_x_) ? _x_ : unbound_variable(Sc, T_Sym(Sym)));})
   #else
     s7_pointer lookup(s7_scheme *sc, const s7_pointer symbol);
-    #define lookup_unexamined(Sc, Sym) lookup(Sc, Sym)
-    #define lookup_checked(Sc, Sym) ({s7_pointer _x_; _x_ = lookup(Sc, Sym); ((_x_) ? _x_ : unbound_variable(Sc, Sym));})
   #endif
 #else
   s7_pointer lookup(s7_scheme *sc, const s7_pointer symbol);
-  #define lookup_unexamined(Sc, Sym) s7_symbol_value(Sc, Sym)  /* changed 3-Nov-22 -- we're using lookup_unexamined below to avoid the unbound_variable check */
-  #define lookup_checked(Sc, Sym) lookup(Sc, Sym)
 #endif
 s7_pointer symbol_to_local_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let);
 
 
 /* ---------------- evaluator ops ---------------- */
 /* C=constant, S=symbol, A=fx-callable, Q=quote, N=any number of next >= 1, FX=list of A's, P=parlous?, O=one form, M=multiform */
-enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_protect used below as lower boundary marker */
 
-      OP_SAFE_C_NC, HOP_SAFE_C_NC, OP_SAFE_C_S, HOP_SAFE_C_S,
-      OP_SAFE_C_SS, HOP_SAFE_C_SS, OP_SAFE_C_SC, HOP_SAFE_C_SC, OP_SAFE_C_CS, HOP_SAFE_C_CS, OP_SAFE_C_CQ, HOP_SAFE_C_CQ,
-      OP_SAFE_C_SSS, HOP_SAFE_C_SSS, OP_SAFE_C_SCS, HOP_SAFE_C_SCS, OP_SAFE_C_SSC, HOP_SAFE_C_SSC, OP_SAFE_C_CSS, HOP_SAFE_C_CSS,
-      OP_SAFE_C_SCC, HOP_SAFE_C_SCC, OP_SAFE_C_CSC, HOP_SAFE_C_CSC, OP_SAFE_C_CCS, HOP_SAFE_C_CCS,
-      OP_SAFE_C_NS, HOP_SAFE_C_NS, OP_SAFE_C_opNCq, HOP_SAFE_C_opNCq, OP_SAFE_C_opSq, HOP_SAFE_C_opSq,
-      OP_SAFE_C_opSSq, HOP_SAFE_C_opSSq, OP_SAFE_C_opSCq, HOP_SAFE_C_opSCq,
-      OP_SAFE_C_opCSq, HOP_SAFE_C_opCSq, OP_SAFE_C_S_opSq, HOP_SAFE_C_S_opSq,
-      OP_SAFE_C_C_opSCq, HOP_SAFE_C_C_opSCq, OP_SAFE_C_S_opSCq, HOP_SAFE_C_S_opSCq, OP_SAFE_C_S_opCSq, HOP_SAFE_C_S_opCSq,
-      OP_SAFE_C_opSq_S, HOP_SAFE_C_opSq_S, OP_SAFE_C_opSq_C, HOP_SAFE_C_opSq_C,
-      OP_SAFE_C_opSq_opSq, HOP_SAFE_C_opSq_opSq, OP_SAFE_C_S_opSSq, HOP_SAFE_C_S_opSSq, OP_SAFE_C_C_opSq, HOP_SAFE_C_C_opSq,
-      OP_SAFE_C_opCSq_C, HOP_SAFE_C_opCSq_C, OP_SAFE_C_opSSq_C, HOP_SAFE_C_opSSq_C, OP_SAFE_C_C_opSSq, HOP_SAFE_C_C_opSSq,
-      OP_SAFE_C_opSSq_opSSq, HOP_SAFE_C_opSSq_opSSq, OP_SAFE_C_opSSq_opSq, HOP_SAFE_C_opSSq_opSq, OP_SAFE_C_opSq_opSSq, HOP_SAFE_C_opSq_opSSq,
-      OP_SAFE_C_opSSq_S, HOP_SAFE_C_opSSq_S, OP_SAFE_C_opCSq_S, HOP_SAFE_C_opCSq_S, OP_SAFE_C_opSCq_C, HOP_SAFE_C_opSCq_C,
-      OP_SAFE_C_op_opSSqq_S, HOP_SAFE_C_op_opSSqq_S, OP_SAFE_C_op_opSqq, HOP_SAFE_C_op_opSqq,
-      OP_SAFE_C_op_S_opSqq, HOP_SAFE_C_op_S_opSqq, OP_SAFE_C_op_opSq_Sq, HOP_SAFE_C_op_opSq_Sq, OP_SAFE_C_opSq_CS, HOP_SAFE_C_opSq_CS,
 
-      OP_SAFE_C_A, HOP_SAFE_C_A, OP_SAFE_C_AA, HOP_SAFE_C_AA, OP_SAFE_C_SA, HOP_SAFE_C_SA, OP_SAFE_C_AS, HOP_SAFE_C_AS,
-      OP_SAFE_C_CA, HOP_SAFE_C_CA, OP_SAFE_C_AC, HOP_SAFE_C_AC, OP_SAFE_C_AAA, HOP_SAFE_C_AAA, OP_SAFE_C_4A, HOP_SAFE_C_4A,
-      OP_SAFE_C_NA, HOP_SAFE_C_NA, OP_SAFE_C_ALL_CA, HOP_SAFE_C_ALL_CA,
-      OP_SAFE_C_SSA, HOP_SAFE_C_SSA, OP_SAFE_C_SAS, HOP_SAFE_C_SAS, OP_SAFE_C_SAA, HOP_SAFE_C_SAA,
-      OP_SAFE_C_CSA, HOP_SAFE_C_CSA, OP_SAFE_C_SCA, HOP_SAFE_C_SCA, OP_SAFE_C_ASS, HOP_SAFE_C_ASS,
-      OP_SAFE_C_CAC, HOP_SAFE_C_CAC, OP_SAFE_C_AGG, HOP_SAFE_C_AGG,
-      OP_SAFE_C_opAq, HOP_SAFE_C_opAq, OP_SAFE_C_opAAq, HOP_SAFE_C_opAAq, OP_SAFE_C_opAAAq, HOP_SAFE_C_opAAAq,
-      OP_SAFE_C_S_opAq, HOP_SAFE_C_S_opAq, OP_SAFE_C_opAq_S, HOP_SAFE_C_opAq_S, OP_SAFE_C_S_opAAq, HOP_SAFE_C_S_opAAq,
-      OP_SAFE_C_STAR, HOP_SAFE_C_STAR, OP_SAFE_C_STAR_A, HOP_SAFE_C_STAR_A,
-      OP_SAFE_C_STAR_AA, HOP_SAFE_C_STAR_AA, OP_SAFE_C_STAR_NA, HOP_SAFE_C_STAR_NA,
-
-      OP_SAFE_C_P, HOP_SAFE_C_P, OP_SAFE_C_PP, HOP_SAFE_C_PP, OP_SAFE_C_FF, HOP_SAFE_C_FF, OP_SAFE_C_SP, HOP_SAFE_C_SP,
-      OP_SAFE_C_CP, HOP_SAFE_C_CP, OP_SAFE_C_AP, HOP_SAFE_C_AP, OP_SAFE_C_PA, HOP_SAFE_C_PA, OP_SAFE_C_PS, HOP_SAFE_C_PS,
-      OP_SAFE_C_PC, HOP_SAFE_C_PC, OP_SAFE_C_SSP, HOP_SAFE_C_SSP, OP_ANY_C_NP, HOP_ANY_C_NP, OP_SAFE_C_3P, HOP_SAFE_C_3P,
-
-      OP_THUNK, HOP_THUNK, OP_THUNK_O, HOP_THUNK_O, OP_THUNK_ANY, HOP_THUNK_ANY,
-      OP_SAFE_THUNK, HOP_SAFE_THUNK, OP_SAFE_THUNK_A, HOP_SAFE_THUNK_A, OP_SAFE_THUNK_ANY, HOP_SAFE_THUNK_ANY,
-
-      OP_CLOSURE_S, HOP_CLOSURE_S, OP_CLOSURE_S_O, HOP_CLOSURE_S_O,
-      OP_CLOSURE_A, HOP_CLOSURE_A, OP_CLOSURE_A_O, HOP_CLOSURE_A_O, OP_CLOSURE_P, HOP_CLOSURE_P,
-      OP_CLOSURE_AP, HOP_CLOSURE_AP, OP_CLOSURE_PA, HOP_CLOSURE_PA, OP_CLOSURE_PP, HOP_CLOSURE_PP,
-      OP_CLOSURE_FA, HOP_CLOSURE_FA, OP_CLOSURE_SS, HOP_CLOSURE_SS, OP_CLOSURE_SS_O, HOP_CLOSURE_SS_O,
-      OP_CLOSURE_SC, HOP_CLOSURE_SC, OP_CLOSURE_SC_O, HOP_CLOSURE_SC_O,
-      OP_CLOSURE_3S, HOP_CLOSURE_3S, OP_CLOSURE_3S_O, HOP_CLOSURE_3S_O, OP_CLOSURE_4S, HOP_CLOSURE_4S, OP_CLOSURE_4S_O, HOP_CLOSURE_4S_O, OP_CLOSURE_5S, HOP_CLOSURE_5S,
-      OP_CLOSURE_AA, HOP_CLOSURE_AA, OP_CLOSURE_AA_O, HOP_CLOSURE_AA_O, OP_CLOSURE_3A, HOP_CLOSURE_3A, OP_CLOSURE_4A, HOP_CLOSURE_4A,
-      OP_CLOSURE_NA, HOP_CLOSURE_NA, OP_CLOSURE_ASS, HOP_CLOSURE_ASS, OP_CLOSURE_SAS, HOP_CLOSURE_SAS ,OP_CLOSURE_AAS, HOP_CLOSURE_AAS,
-      OP_CLOSURE_SAA, HOP_CLOSURE_SAA, OP_CLOSURE_ASA, HOP_CLOSURE_ASA, OP_CLOSURE_NS, HOP_CLOSURE_NS,
-
-      OP_SAFE_CLOSURE_S, HOP_SAFE_CLOSURE_S, OP_SAFE_CLOSURE_S_O, HOP_SAFE_CLOSURE_S_O,
-      OP_SAFE_CLOSURE_S_A, HOP_SAFE_CLOSURE_S_A, OP_SAFE_CLOSURE_S_TO_S, HOP_SAFE_CLOSURE_S_TO_S, OP_SAFE_CLOSURE_S_TO_SC, HOP_SAFE_CLOSURE_S_TO_SC,
-      OP_SAFE_CLOSURE_P, HOP_SAFE_CLOSURE_P, OP_SAFE_CLOSURE_P_A, HOP_SAFE_CLOSURE_P_A,
-      OP_SAFE_CLOSURE_AP, HOP_SAFE_CLOSURE_AP, OP_SAFE_CLOSURE_PA, HOP_SAFE_CLOSURE_PA, OP_SAFE_CLOSURE_PP, HOP_SAFE_CLOSURE_PP,
-      OP_SAFE_CLOSURE_A, HOP_SAFE_CLOSURE_A, OP_SAFE_CLOSURE_A_O, HOP_SAFE_CLOSURE_A_O, OP_SAFE_CLOSURE_A_A, HOP_SAFE_CLOSURE_A_A,
-      OP_SAFE_CLOSURE_A_TO_SC, HOP_SAFE_CLOSURE_A_TO_SC,
-      OP_SAFE_CLOSURE_SS, HOP_SAFE_CLOSURE_SS, OP_SAFE_CLOSURE_SS_O, HOP_SAFE_CLOSURE_SS_O, OP_SAFE_CLOSURE_SS_A, HOP_SAFE_CLOSURE_SS_A,
-      OP_SAFE_CLOSURE_SC, HOP_SAFE_CLOSURE_SC, OP_SAFE_CLOSURE_SC_O, HOP_SAFE_CLOSURE_SC_O,
-      OP_SAFE_CLOSURE_AA, HOP_SAFE_CLOSURE_AA, OP_SAFE_CLOSURE_AA_O, HOP_SAFE_CLOSURE_AA_O, OP_SAFE_CLOSURE_AA_A, HOP_SAFE_CLOSURE_AA_A,
-      OP_SAFE_CLOSURE_SAA, HOP_SAFE_CLOSURE_SAA, OP_SAFE_CLOSURE_SSA, HOP_SAFE_CLOSURE_SSA,
-      OP_SAFE_CLOSURE_AGG, HOP_SAFE_CLOSURE_AGG, OP_SAFE_CLOSURE_3A, HOP_SAFE_CLOSURE_3A, OP_SAFE_CLOSURE_NA, HOP_SAFE_CLOSURE_NA,
-      OP_SAFE_CLOSURE_3S, HOP_SAFE_CLOSURE_3S, OP_SAFE_CLOSURE_NS, HOP_SAFE_CLOSURE_NS, /* safe_closure_4s gained very little */
-      OP_SAFE_CLOSURE_3S_A, HOP_SAFE_CLOSURE_3S_A,
-
-      OP_ANY_CLOSURE_3P, HOP_ANY_CLOSURE_3P, OP_ANY_CLOSURE_4P, HOP_ANY_CLOSURE_4P, OP_ANY_CLOSURE_NP, HOP_ANY_CLOSURE_NP,
-      OP_ANY_CLOSURE_SYM, HOP_ANY_CLOSURE_SYM, OP_ANY_CLOSURE_A_SYM, HOP_ANY_CLOSURE_A_SYM,
-
-      OP_CLOSURE_STAR_A, HOP_CLOSURE_STAR_A, OP_CLOSURE_STAR_NA, HOP_CLOSURE_STAR_NA,
-      OP_SAFE_CLOSURE_STAR_A, HOP_SAFE_CLOSURE_STAR_A, OP_SAFE_CLOSURE_STAR_AA, HOP_SAFE_CLOSURE_STAR_AA,
-      OP_SAFE_CLOSURE_STAR_AA_O, HOP_SAFE_CLOSURE_STAR_AA_O, OP_SAFE_CLOSURE_STAR_A1, HOP_SAFE_CLOSURE_STAR_A1,
-      OP_SAFE_CLOSURE_STAR_KA, HOP_SAFE_CLOSURE_STAR_KA, OP_CLOSURE_STAR_KA, HOP_CLOSURE_STAR_KA, OP_SAFE_CLOSURE_STAR_3A, HOP_SAFE_CLOSURE_STAR_3A,
-      OP_SAFE_CLOSURE_STAR_NA, HOP_SAFE_CLOSURE_STAR_NA, OP_SAFE_CLOSURE_STAR_NA_0, HOP_SAFE_CLOSURE_STAR_NA_0,
-      OP_SAFE_CLOSURE_STAR_NA_1, HOP_SAFE_CLOSURE_STAR_NA_1, OP_SAFE_CLOSURE_STAR_NA_2, HOP_SAFE_CLOSURE_STAR_NA_2,
-
-      OP_C_SS, HOP_C_SS, OP_C_S, HOP_C_S, OP_C_SC, HOP_C_SC, OP_READ_S, HOP_READ_S, OP_C_P, HOP_C_P, OP_C_AP, HOP_C_AP,
-      OP_C_A, HOP_C_A, OP_C_AA, HOP_C_AA, OP_C, HOP_C, OP_C_NC, HOP_C_NC, OP_C_NA, HOP_C_NA,
-
-      OP_CL_S, HOP_CL_S, OP_CL_SS, HOP_CL_SS, OP_CL_A, HOP_CL_A, OP_CL_AA, HOP_CL_AA,
-      OP_CL_NA, HOP_CL_NA, OP_CL_FA, HOP_CL_FA, OP_CL_SAS, HOP_CL_SAS,
-      /* end of h_opts */
-
-      OP_APPLY_SS, OP_APPLY_SA, OP_APPLY_SL, OP_MACRO_D, OP_MACRO_STAR_D,
-      OP_WITH_IO, OP_WITH_IO_1, OP_WITH_OUTPUT_TO_STRING, OP_WITH_IO_C, OP_CALL_WITH_OUTPUT_STRING,
-      OP_S, OP_S_G, OP_S_A, OP_S_AA, OP_A_A, OP_A_AA, OP_A_SC, OP_P_S, OP_P_S_1, OP_MAP_FOR_EACH_FA, OP_MAP_FOR_EACH_FAA,
-      OP_F, OP_F_A, OP_F_AA, OP_F_NP, OP_F_NP_1,
-
-      OP_IMPLICIT_GOTO, OP_IMPLICIT_GOTO_A, OP_IMPLICIT_CONTINUATION_A, OP_IMPLICIT_ITERATE,
-      OP_IMPLICIT_VECTOR_REF_A, OP_IMPLICIT_VECTOR_REF_AA,
-      OP_IMPLICIT_STRING_REF_A, OP_IMPLICIT_C_OBJECT_REF_A, OP_IMPLICIT_PAIR_REF_A, OP_IMPLICIT_PAIR_REF_AA,
-      OP_IMPLICIT_HASH_TABLE_REF_A, OP_IMPLICIT_HASH_TABLE_REF_AA,
-      OP_IMPLICIT_LET_REF_C, OP_IMPLICIT_LET_REF_A, OP_IMPLICIT_STARLET_REF_S, OP_IMPLICIT_STARLET_SET_S,
-      OP_UNKNOWN, OP_UNKNOWN_NS, OP_UNKNOWN_NA, OP_UNKNOWN_S, OP_UNKNOWN_GG, OP_UNKNOWN_A, OP_UNKNOWN_AA, OP_UNKNOWN_NP,
-
-      OP_SYMBOL, OP_CONSTANT, OP_PAIR_SYM, OP_PAIR_PAIR, OP_PAIR_ANY, HOP_HASH_TABLE_INCREMENT, OP_CLEAR_OPTS,
-
-      OP_READ_INTERNAL, OP_EVAL, OP_EVAL_ARGS, OP_EVAL_ARGS1, OP_EVAL_ARGS2, OP_EVAL_ARGS3, OP_EVAL_ARGS4, OP_EVAL_ARGS5,
-      OP_EVAL_SET1_NO_MV, OP_EVAL_SET2, OP_EVAL_SET2_MV, OP_EVAL_SET2_NO_MV, OP_EVAL_SET3, OP_EVAL_SET3_MV, OP_EVAL_SET3_NO_MV,
-      OP_APPLY, OP_EVAL_MACRO, OP_LAMBDA, OP_QUOTE, OP_QUOTE_UNCHECKED, OP_MACROEXPAND, OP_CALL_CC, OP_CALL_WITH_EXIT, OP_CALL_WITH_EXIT_O,
-      OP_C_CATCH, OP_C_CATCH_ALL, OP_C_CATCH_ALL_O, OP_C_CATCH_ALL_A,
-
-      OP_DEFINE, OP_DEFINE1, OP_BEGIN, OP_BEGIN_HOOK, OP_BEGIN_NO_HOOK, OP_BEGIN_UNCHECKED, OP_BEGIN_2_UNCHECKED, OP_BEGIN_NA, OP_BEGIN_AA,
-      OP_IF, OP_IF1, OP_WHEN, OP_UNLESS, OP_SET, OP_SET1, OP_SET2,
-      OP_LET, OP_LET1, OP_LET_STAR, OP_LET_STAR1, OP_LET_STAR2, OP_LET_STAR_SHADOWED,
-      OP_LETREC, OP_LETREC1, OP_LETREC_STAR, OP_LETREC_STAR1,
-      OP_LET_TEMPORARILY, OP_LET_TEMP_UNCHECKED, OP_LET_TEMP_INIT1, OP_LET_TEMP_INIT2, OP_LET_TEMP_DONE, OP_LET_TEMP_DONE1,
-      OP_LET_TEMP_S7, OP_LET_TEMP_NA, OP_LET_TEMP_A, OP_LET_TEMP_SETTER, OP_LET_TEMP_UNWIND, OP_LET_TEMP_S7_UNWIND, OP_LET_TEMP_SETTER_UNWIND,
-      OP_LET_TEMP_A_A, OP_LET_TEMP_S7_OPENLETS, OP_LET_TEMP_S7_OPENLETS_UNWIND,
-      OP_COND, OP_COND1, OP_FEED_TO_1, OP_COND_SIMPLE, OP_COND1_SIMPLE, OP_COND_SIMPLE_O, OP_COND1_SIMPLE_O,
-      OP_AND, OP_OR,
-      OP_DEFINE_MACRO, OP_DEFINE_MACRO_STAR, OP_DEFINE_EXPANSION, OP_DEFINE_EXPANSION_STAR, OP_MACRO, OP_MACRO_STAR,
-      OP_CASE,
-      OP_READ_LIST, OP_READ_NEXT, OP_READ_DOT, OP_READ_QUOTE,
-      OP_READ_QUASIQUOTE, OP_READ_UNQUOTE, OP_READ_APPLY_VALUES,
-      OP_READ_VECTOR, OP_READ_BYTE_VECTOR, OP_READ_INT_VECTOR, OP_READ_FLOAT_VECTOR, OP_READ_COMPLEX_VECTOR, OP_READ_DONE,
-      OP_LOAD_RETURN_IF_EOF, OP_LOAD_CLOSE_AND_POP_IF_EOF, OP_EVAL_DONE, OP_SPLICE_VALUES, OP_NO_VALUES,
-      OP_CATCH, OP_DYNAMIC_WIND, OP_DYNAMIC_UNWIND, OP_DYNAMIC_UNWIND_PROFILE, OP_PROFILE_IN,
-      OP_DEFINE_CONSTANT, OP_DEFINE_CONSTANT1,
-      OP_DO, OP_DO_END, OP_DO_END1, OP_DO_STEP, OP_DO_STEP2, OP_DO_INIT,
-      OP_DEFINE_STAR, OP_LAMBDA_STAR, OP_LAMBDA_STAR_DEFAULT, OP_ERROR_QUIT, OP_UNWIND_INPUT, OP_UNWIND_OUTPUT, OP_ERROR_HOOK_QUIT,
-      OP_WITH_LET, OP_WITH_LET1, OP_WITH_LET_UNCHECKED, OP_WITH_LET_S,
-      OP_WITH_BAFFLE, OP_WITH_BAFFLE_UNCHECKED, OP_EXPANSION,
-      OP_FOR_EACH, OP_FOR_EACH_1, OP_FOR_EACH_2, OP_FOR_EACH_3,
-      OP_MAP, OP_MAP_1, OP_MAP_2, OP_MAP_GATHER, OP_MAP_GATHER_1, OP_MAP_GATHER_2, OP_MAP_GATHER_3, OP_MAP_UNWIND,
-      OP_BARRIER, OP_DEACTIVATE_GOTO,
-      OP_DEFINE_BACRO, OP_DEFINE_BACRO_STAR, OP_BACRO, OP_BACRO_STAR,
-      OP_GET_OUTPUT_STRING,
-      OP_SORT, OP_SORT1, OP_SORT2, OP_SORT3, OP_SORT_PAIR_END, OP_SORT_VECTOR_END, OP_SORT_STRING_END,
-      OP_EVAL_STRING,
-      OP_MEMBER_IF, OP_ASSOC_IF, OP_MEMBER_IF1, OP_ASSOC_IF1,
-      OP_LAMBDA_UNCHECKED, OP_LET_UNCHECKED, OP_CATCH_1, OP_CATCH_2, OP_CATCH_ALL,
-
-      OP_SET_UNCHECKED, OP_SET_S_C, OP_SET_S_S, OP_SET_S_P, OP_SET_S_A,
-      OP_SET_NORMAL, OP_SET_opSq_A, OP_SET_opSAq_A, OP_SET_opSAq_P, OP_SET_opSAq_P_1, OP_SET_opSAAq_A, OP_SET_opSAAq_P, OP_SET_opSAAq_P_1,
-      OP_SET_FROM_SETTER, OP_SET_FROM_LET_TEMP, OP_SET_SAFE,
-      OP_INCREMENT_BY_1, OP_DECREMENT_BY_1, OP_INCREMENT_SS, OP_INCREMENT_SA, OP_INCREMENT_SAA, OP_SET_CONS,
-
-      OP_LETREC_UNCHECKED, OP_LETREC_STAR_UNCHECKED, OP_COND_UNCHECKED,
-      OP_LAMBDA_STAR_UNCHECKED, OP_DO_UNCHECKED, OP_DEFINE_UNCHECKED, OP_DEFINE_STAR_UNCHECKED, OP_DEFINE_FUNCHECKED, OP_DEFINE_CONSTANT_UNCHECKED,
-      OP_DEFINE_WITH_SETTER,
-
-      OP_LET_NO_VARS, OP_NAMED_LET, OP_NAMED_LET_NO_VARS, OP_NAMED_LET_A, OP_NAMED_LET_AA, OP_NAMED_LET_NA, OP_NAMED_LET_STAR,
-      OP_LET_NA_OLD, OP_LET_NA_NEW, OP_LET_2A_OLD, OP_LET_2A_NEW, OP_LET_3A_OLD, OP_LET_3A_NEW,
-      OP_LET_opaSSq_OLD, OP_LET_opaSSq_NEW, OP_LET_ONE_OLD, OP_LET_ONE_NEW, OP_LET_ONE_P_OLD, OP_LET_ONE_P_NEW,
-      OP_LET_ONE_OLD_1, OP_LET_ONE_NEW_1, OP_LET_ONE_P_OLD_1, OP_LET_ONE_P_NEW_1,
-      OP_LET_A_OLD, OP_LET_A_NEW, OP_LET_A_P_OLD, OP_LET_A_P_NEW,
-      OP_LET_A_A_OLD, OP_LET_A_A_NEW, OP_LET_A_NA_OLD, OP_LET_A_NA_NEW, OP_LET_A_OLD_2, OP_LET_A_NEW_2,
-      OP_LET_STAR_NA, OP_LET_STAR_NA_A,
-
-      OP_CASE_A_E_S, OP_CASE_A_I_S, OP_CASE_A_G_S, OP_CASE_A_E_G, OP_CASE_A_G_G, OP_CASE_A_S_G,
-      OP_CASE_P_E_S, OP_CASE_P_I_S, OP_CASE_P_G_S, OP_CASE_P_E_G, OP_CASE_P_G_G,
-      OP_CASE_E_S, OP_CASE_I_S, OP_CASE_G_S, OP_CASE_E_G, OP_CASE_G_G,
-      OP_CASE_A_I_S_A, OP_CASE_A_E_S_A, OP_CASE_A_G_S_A, OP_CASE_A_S_G_A,
-
-      OP_IF_UNCHECKED, OP_AND_P, OP_AND_P1, OP_AND_AP, OP_AND_PAIR_P,
-      OP_AND_SAFE_P1, OP_AND_SAFE_P2, OP_AND_SAFE_P3, OP_AND_SAFE_P_REST, OP_AND_2A, OP_AND_3A, OP_AND_N, OP_AND_S_2,
-      OP_OR_P, OP_OR_P1, OP_OR_AP, OP_OR_2A, OP_OR_3A, OP_OR_N, OP_OR_S_2, OP_OR_S_TYPE_2,
-      OP_WHEN_S, OP_WHEN_A, OP_WHEN_P, OP_WHEN_AND_AP, OP_WHEN_AND_2A, OP_WHEN_AND_3A, OP_UNLESS_S, OP_UNLESS_A, OP_UNLESS_P,
-
-      OP_IF_A_C_C, OP_IF_A_A, OP_IF_A_A_A, OP_IF_S_A_A, OP_IF_AND2_S_A, OP_IF_NOT_A_A, OP_IF_NOT_A_A_A,
-      OP_IF_B_A, OP_IF_B_P, OP_IF_B_R, OP_IF_B_A_P, OP_IF_B_P_A, OP_IF_B_P_P, OP_IF_B_N_N,
-      OP_IF_A_A_P, OP_IF_A_P_A, OP_IF_S_P_A, OP_IF_S_A_P, OP_IF_S_P, OP_IF_S_P_P, OP_IF_S_R, OP_IF_S_N, OP_IF_S_N_N,
-      OP_IF_opSq_P, OP_IF_opSq_P_P, OP_IF_opSq_R, OP_IF_opSq_N, OP_IF_opSq_N_N,
-      OP_IF_IS_TYPE_S_P, OP_IF_IS_TYPE_S_P_P, OP_IF_IS_TYPE_S_R, OP_IF_IS_TYPE_S_N, OP_IF_IS_TYPE_S_N_N, OP_IF_IS_TYPE_S_P_A, OP_IF_IS_TYPE_S_A_A, OP_IF_IS_TYPE_S_A_P,
-      OP_IF_A_P, OP_IF_A_P_P, OP_IF_A_R, OP_IF_A_N, OP_IF_A_N_N,
-      OP_IF_AND2_P, OP_IF_AND2_P_P, OP_IF_AND2_R, OP_IF_AND2_N, OP_IF_AND2_N_N,
-      OP_IF_AND3_P, OP_IF_AND3_P_P, OP_IF_AND3_R, OP_IF_AND3_N, OP_IF_AND3_N_N,  /* or3 got few hits */
-      OP_IF_P_P, OP_IF_P_P_P, OP_IF_P_R, OP_IF_P_N, OP_IF_P_N_N,
-      OP_IF_ANDP_P, OP_IF_ANDP_P_P, OP_IF_ANDP_R, OP_IF_ANDP_N, OP_IF_ANDP_N_N,
-      OP_IF_ORP_P, OP_IF_ORP_P_P, OP_IF_ORP_R, OP_IF_ORP_N, OP_IF_ORP_N_N,
-      OP_IF_OR2_P, OP_IF_OR2_P_P, OP_IF_OR2_R, OP_IF_OR2_N, OP_IF_OR2_N_N,
-      OP_IF_PP, OP_IF_PPP, OP_IF_PN, OP_IF_PR, OP_IF_PRR, OP_WHEN_PP, OP_UNLESS_PP,
-
-      OP_COND_NA_NA, OP_COND_NA_NP, OP_COND_NA_NP_1, OP_COND_NA_2E, OP_COND_NA_3E, OP_COND_NA_NP_O,
-      OP_COND_FEED, OP_COND_FEED_1,
-
-      OP_SIMPLE_DO, OP_SIMPLE_DO_STEP, OP_SAFE_DOTIMES, OP_SAFE_DOTIMES_STEP, OP_SAFE_DOTIMES_STEP_O,
-      OP_SAFE_DO, OP_SAFE_DO_STEP, OP_DOX, OP_DOX_STEP, OP_DOX_STEP_O, OP_DOX_NO_BODY, OP_DOX_PENDING_NO_BODY, OP_DOX_INIT,
-      OP_DOTIMES_P, OP_DOTIMES_STEP_O,
-      OP_DO_NO_VARS, OP_DO_NO_VARS_NO_OPT, OP_DO_NO_VARS_NO_OPT_1,
-      OP_DO_NO_BODY_NA_VARS, OP_DO_NO_BODY_NA_VARS_STEP, OP_DO_NO_BODY_NA_VARS_STEP_1,
-
-      OP_SAFE_C_P_1, OP_SAFE_C_PP_1, OP_SAFE_C_PP_3_MV, OP_SAFE_C_PP_5,
-      OP_SAFE_C_3P_1, OP_SAFE_C_3P_2, OP_SAFE_C_3P_3, OP_SAFE_C_3P_1_MV, OP_SAFE_C_3P_2_MV, OP_SAFE_C_3P_3_MV,
-      OP_SAFE_C_SP_1, OP_SAFE_CONS_SP_1, OP_SAFE_ADD_SP_1, OP_SAFE_MULTIPLY_SP_1, OP_SAFE_C_PS_1, OP_SAFE_C_PC_1,
-      OP_EVAL_MACRO_MV, OP_MACROEXPAND_1, OP_APPLY_LAMBDA,
-      OP_ANY_C_NP_1, OP_ANY_C_NP_MV, OP_SAFE_C_SSP_1, OP_C_P_1, OP_C_AP_1, OP_ANY_C_NP_2, OP_SAFE_C_PA_1,
-      OP_SET_WITH_LET_1, OP_SET_WITH_LET_2,
-
-      OP_CLOSURE_AP_1, OP_CLOSURE_PA_1, OP_CLOSURE_PP_1, OP_CLOSURE_P_1,
-      OP_SAFE_CLOSURE_P_1, OP_SAFE_CLOSURE_P_A_1, OP_SAFE_CLOSURE_AP_1, OP_SAFE_CLOSURE_PA_1, OP_SAFE_CLOSURE_PP_1,
-      OP_ANY_CLOSURE_3P_1, OP_ANY_CLOSURE_3P_2, OP_ANY_CLOSURE_3P_3, OP_ANY_CLOSURE_NP_1,
-      OP_ANY_CLOSURE_4P_1, OP_ANY_CLOSURE_4P_2, OP_ANY_CLOSURE_4P_3, OP_ANY_CLOSURE_4P_4, OP_ANY_CLOSURE_NP_2,
-
-      OP_TC_AND_A_OR_A_LA, OP_TC_OR_A_AND_A_LA, OP_TC_AND_A_OR_A_L2A, OP_TC_OR_A_AND_A_L2A, OP_TC_AND_A_OR_A_L3A, OP_TC_OR_A_AND_A_L3A,
-      OP_TC_OR_A_A_AND_A_A_LA, OP_TC_OR_A_AND_A_A_L3A, OP_TC_AND_A_OR_A_A_LA, OP_TC_OR_A_AND_A_A_LA,
-      OP_TC_WHEN_LA, OP_TC_WHEN_L2A, OP_TC_WHEN_L3A, OP_TC_LET_WHEN_L2A,
-      OP_TC_COND_A_Z_A_L2A_L2A, OP_TC_LET_COND, OP_TC_COND_N,
-      OP_TC_IF_A_Z_LA, OP_TC_IF_A_Z_L2A, OP_TC_IF_A_Z_L3A,
-      OP_TC_IF_A_Z_IF_A_Z_LA, OP_TC_IF_A_Z_IF_A_LA_Z, OP_TC_IF_A_Z_IF_A_Z_L2A, OP_TC_IF_A_Z_IF_A_L2A_Z,
-      OP_TC_IF_A_Z_IF_A_Z_L3A, OP_TC_IF_A_Z_IF_A_L3A_Z, OP_TC_IF_A_Z_IF_A_L3A_L3A,
-      OP_TC_LET_IF_A_Z_LA, OP_TC_LET_IF_A_Z_L2A, OP_TC_IF_A_Z_LET_IF_A_Z_L2A,
-      OP_TC_AND_A_IF_A_Z_LA, OP_TC_AND_A_IF_A_LA_Z,
-      OP_TC_CASE_LA, OP_TC_CASE_L2A, OP_TC_CASE_L3A, /* treat this as last tc op (see below) */
-
-      OP_RECUR_IF_A_A_opLA_LAq, OP_RECUR_IF_A_A_opL2A_L2Aq, OP_RECUR_IF_A_A_opL3A_L3Aq,
-      OP_RECUR_IF_A_A_opA_LAq, OP_RECUR_IF_A_A_opA_L2Aq, OP_RECUR_IF_A_A_opA_L3Aq,
-      OP_RECUR_IF_A_A_opLA_LA_LAq, OP_RECUR_IF_A_A_AND_A_L2A_L2A, OP_RECUR_IF_A_A_opA_LA_LAq,
-      OP_RECUR_IF_A_A_IF_A_A_opLA_LAq, OP_RECUR_IF_A_A_IF_A_A_opL2A_L2Aq, OP_RECUR_IF_A_A_IF_A_A_opL3A_L3Aq,
-      OP_RECUR_IF_A_A_IF_A_L2A_opA_L2Aq, OP_RECUR_COND_A_A_A_A_opA_L2Aq,
-      OP_RECUR_COND_A_A_A_L2A_LopA_L2Aq, OP_RECUR_AND_A_OR_A_L2A_L2A,
-
-      NUM_OPS};
-
-#define is_tc_op(Op) ((Op >= OP_TC_AND_A_OR_A_LA) && (Op <= OP_TC_CASE_L3A))
-
-typedef enum {combine_p, combine_pp, combine_cp, combine_sp, combine_pc, combine_ps} combine_op_t;
 
 /* op_names[] moved to s7_op_names.c */
 
-#define is_safe_c_op(op)            ((op >= OP_SAFE_C_NC) && (op < OP_THUNK))
-#define is_safe_closure_op(op)      ((op >= OP_SAFE_CLOSURE_S) && (op < OP_ANY_CLOSURE_3P))
-#define is_safe_closure_star_op(op) ((op >= OP_SAFE_CLOSURE_STAR_A) && (op < OP_C_SS))
-#define is_unknown_op(op)           ((op >= OP_UNKNOWN) && (op <= OP_UNKNOWN_NP))
-#define is_h_safe_c_nc(P)           (optimize_op(P) == HOP_SAFE_C_NC)
-#define is_safe_c_s(P)              ((optimize_op(P) == OP_SAFE_C_S) || (optimize_op(P) == HOP_SAFE_C_S))
-#define is_h_safe_c_s(P)            (optimize_op(P) == HOP_SAFE_C_S)
-#define first_unhoppable_op OP_APPLY_SS
 
 static bool is_h_optimized(s7_pointer p)
 {
@@ -4419,18 +1411,6 @@ static bool is_h_optimized(s7_pointer p)
 }
 
 /* if this changes, remember to change lint.scm */
-typedef enum {sl_no_field=0, sl_accept_all_keyword_arguments, sl_autoloading, sl_catches, sl_cpu_time, sl_c_types,
-	      sl_debug, sl_default_hash_table_length, sl_default_random_state, sl_default_rationalize_error, sl_equivalent_float_epsilon,
-	      sl_expansions, sl_filenames, sl_file_names, sl_float_format_precision, sl_free_heap_size, sl_gc_freed, sl_gc_info,
-	      sl_gc_protected_objects, sl_gc_resize_heap_by_4_fraction, sl_gc_resize_heap_fraction, sl_gc_stats, sl_gc_temps_size,
-	      sl_gc_total_freed, sl_hash_table_float_epsilon, sl_hash_table_missing_key_value, sl_heap_size, sl_history, sl_history_enabled,
-	      sl_history_size, sl_initial_string_port_length, sl_iterator_at_end_value, sl_major_version, sl_max_heap_size, sl_max_list_length,
-	      sl_max_stack_size, sl_max_string_length, sl_max_string_port_length, sl_max_vector_dimensions, sl_max_vector_length,
-	      sl_memory_usage, sl_minor_version, sl_most_negative_fixnum, sl_most_positive_fixnum, sl_muffle_warnings,
-	      sl_number_separator, sl_openlets, sl_output_file_port_length, sl_print_length, sl_profile, sl_profile_info,
-	      sl_profile_prefix, sl_rootlet_size, sl_safety, sl_scheme_version, sl_stack, sl_stacktrace_defaults, sl_stack_size, sl_stack_top,
-	      sl_symbol_quote, sl_symbol_printer, sl_undefined_constant_warnings, sl_undefined_identifier_warnings, sl_version,
-	      sl_num_fields} starlet_t;
 
 static const char *starlet_names[sl_num_fields] =
   {"no-field", "accept-all-keyword-arguments", "autoloading?", "catches", "cpu-time", "c-types",
@@ -4451,12 +1431,6 @@ s7_pointer cons_unchecked(s7_scheme *sc, s7_pointer a, s7_pointer b);
 s7_pointer unbound_variable(s7_scheme *sc, s7_pointer sym);
 
 
-#define bold_text    "\033[1m"
-#define unbold_text  "\033[22m"
-#define red_text     "\033[31m"
-#define green_text   "\033[32m"
-#define blue_text    "\033[34m"
-#define uncolor_text "\033[0m" /* yellow=33 */
 
 
 /* -------------------------------- internal debugging apparatus -------------------------------- */
@@ -68589,3 +65563,4 @@ block_t *s7i_number_to_string_with_radix(s7_scheme *sc, s7_pointer obj, int32_t 
 
 s7_pointer s7i_open_format_port(s7_scheme *sc) { return open_format_port(sc); }
 /* ========================================== */
+
