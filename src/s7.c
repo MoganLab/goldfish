@@ -170,6 +170,8 @@
 #include "s7_starlet.h"
 #include "s7_defs.h"
 #include "s7_vector_core.h"
+#include "s7_list_core.h"
+#include "s7_sort.h"
 #include "s7_load.h"
 #include "s7_symbol.h"
 #include "s7_reader.h"
@@ -12425,7 +12427,7 @@ bool lt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
   return(true);
 }
 
-static s7_pointer g_less(s7_scheme *sc, s7_pointer args)
+s7_pointer g_less(s7_scheme *sc, s7_pointer args)
 {
   #define H_less "(< x1 ...) returns #t if its arguments are in increasing order"
   #define Q_less s7_make_circular_signature(sc, 1, 2, sc->is_boolean_symbol, sc->is_real_symbol)
@@ -12753,7 +12755,7 @@ bool gt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
   return(true);
 }
 
-static s7_pointer g_greater(s7_scheme *sc, s7_pointer args)
+s7_pointer g_greater(s7_scheme *sc, s7_pointer args)
 {
   #define H_greater "(> x1 ...) returns #t if its arguments are in decreasing order"
   #define Q_greater s7_make_circular_signature(sc, 1, 2, sc->is_boolean_symbol, sc->is_real_symbol)
@@ -12828,7 +12830,7 @@ static bool gt_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
 
 static s7_pointer gt_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) {return(make_boolean(sc, gt_b_pi(sc, x, y)));}
 
-static s7_pointer g_greater_2(s7_scheme *sc, s7_pointer args)
+s7_pointer g_greater_2(s7_scheme *sc, s7_pointer args)
 {
   /* ridiculous repetition, but overheads are killing this poor thing */
   const s7_pointer x = car(args), y = cadr(args);
@@ -16904,86 +16906,17 @@ static s7_pointer g_with_output_to_file(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- lists -------------------------------- */
-s7_pointer s7_cons(s7_scheme *sc, s7_pointer a, s7_pointer b)
-{
-  s7_pointer p;
-  new_cell(sc, p, T_PAIR | T_SAFE_PROCEDURE);
-  set_car(p, a);
-  set_cdr(p, b);
-  return(p);
-}
+/* s7_cons moved to src/s7_list_core.c */
 
-s7_pointer cons_unchecked(s7_scheme *sc, s7_pointer a, s7_pointer b)
-{
-  /* apparently slightly faster as a function? */
-  s7_pointer p;
-  new_cell_unchecked(sc, p, T_PAIR | T_SAFE_PROCEDURE);
-  set_car(p, a);
-  set_cdr(p, b);
-  return(p);
-}
+/* cons_unchecked moved to src/s7_list_core.c */
 
-s7_pointer semipermanent_cons(s7_scheme *sc, s7_pointer a, s7_pointer b, s7_uint type)
-{
-  s7_pointer p = alloc_pointer(sc);
-  set_full_type(p, type | T_UNHEAP);
-  set_car(p, a);
-  set_cdr_unchecked(p, b);
-  return(p);
-}
+/* semipermanent_cons moved to src/s7_list_core.c */
 
-s7_pointer semipermanent_list(s7_scheme *sc, s7_int len)
-{
-  s7_pointer p = sc->nil;
-  for (s7_int j = 0; j < len; j++)
-    p = semipermanent_cons(sc, sc->unused, p, T_PAIR | T_IMMUTABLE);
-  return(p);
-}
+/* semipermanent_list moved to src/s7_list_core.c */
 
-s7_pointer s7_make_signature(s7_scheme *sc, s7_int len, ...)
-{
-  va_list ap;
-  s7_int i;
-  s7_pointer result = sc->nil;
+/* s7_make_signature moved to src/s7_list_core.c */
 
-  for (i = 0; i < len; i++)
-    result = semipermanent_cons(sc, sc->unused, result, T_PAIR | T_IMMUTABLE);
-  va_start(ap, len);
-  i = 0; /* or 1? */
-  for (s7_pointer p = result; is_pair(p); p = cdr(p), i++)
-    {
-      set_car(p, va_arg(ap, s7_pointer));
-      if ((!is_normal_symbol(car(p))) && (!is_boolean(car(p))) && (!is_pair(car(p))))
-	s7_warn(sc, 512, "s7_make_signature got an invalid entry %s at position %" ld64, display(car(p)), i);
-    }
-  va_end(ap);
-  return(result);
-}
-
-s7_pointer s7_make_circular_signature(s7_scheme *sc, s7_int cycle_point, s7_int len, ...)
-{
-  va_list ap;
-  s7_int i;
-  s7_pointer result = sc->nil, back = NULL, end = NULL;
-
-  for (i = 0; i < len; i++)
-    result = semipermanent_cons(sc, sc->nil, result, T_PAIR | T_IMMUTABLE);
-  va_start(ap, len);
-  i = 0;
-  for (s7_pointer p = result; is_pair(p); p = cdr(p), i++)
-    {
-      set_car(p, va_arg(ap, s7_pointer));
-      if ((!is_normal_symbol(car(p))) && (!is_boolean(car(p))) && (!is_pair(car(p))))
-	s7_warn(sc, 512, "s7_make_circular_signature got an invalid entry %s at position %" ld64, display(car(p)), i);
-      if (i == cycle_point) back = p;
-      if (i == (len - 1)) end = p;
-    }
-  va_end(ap);
-  if (end) set_cdr_unchecked(end, back);
-  if (i < len)
-    s7_warn(sc, 256, "s7_make_circular_signature got too few entries: %s\n", display(result));
-  return(result);
-}
+/* s7_make_circular_signature moved to src/s7_list_core.c */
 
 
 bool s7_is_pair(s7_pointer p) {return(is_pair(p));}
@@ -17029,12 +16962,7 @@ s7_pointer s7_set_cdr(s7_pointer p, s7_pointer q) {set_cdr(p, q); return(q);}
 
 
 /* -------------------------------------------------------------------------------- */
-void s7_list_to_array(s7_scheme *sc, s7_pointer list, s7_pointer *array, int32_t len)
-{
-  int32_t i = 0;
-  for (s7_pointer p = list; is_pair(p); p = cdr(p), i++) array[i] = car(p);
-  for (; i < len; i++) array[i] = sc->undefined;
-}
+/* s7_list_to_array moved to src/s7_list_core.c */
 
 /* ---------------- tree-leaves, tree-memq, tree-set-memq, tree-count ---------------- */
 /* migrated to s7_liii_tree.c */
@@ -17054,79 +16982,19 @@ static bool is_list_b(s7_pointer p) {return((is_pair(p)) || (type(p) == T_NIL));
 #define Q_is_list sc->pl_bt
 /* g_is_list is now defined in s7_liii_list.c */
 
-s7_int proper_list_length(s7_pointer a)
-{
-  s7_int i = 0;
-  for (s7_pointer b = a; is_pair(b); i++, b = cdr(b)) {};
-  return(i);
-}
+/* proper_list_length moved to src/s7_list_core.c */
 
-static s7_int proper_list_length_with_end(s7_pointer a, s7_pointer *c)
-{
-  s7_int i = 0;
-  s7_pointer b;
-  for (b = a; is_pair(b); i++, b = cdr(b)) {};
-  *c = b;
-  return(i);
-}
+/* proper_list_length_with_end moved to src/s7_list_core.c */
 
-s7_int s7_list_length(s7_scheme *sc, s7_pointer a) /* returns -len if list is dotted, 0 if it's (directly) circular */
-{
-  s7_pointer slow = a, fast = a;
-  for (s7_int i = 0; ; i += 2)
-    {
-      if (!is_pair(fast)) return((is_null(fast)) ? i : -i);
-      fast = cdr(fast);
-      if (!is_pair(fast)) return((is_null(fast)) ? (i + 1) : (-i - 1)); /* if unrolled further, it's a lot slower? */
-      fast = cdr(fast);
-      slow = cdr(slow);
-      if (fast == slow)	return(0);
-    }
-  return(0);
-}
+/* s7_list_length moved to src/s7_list_core.c */
 
 
 /* -------------------------------- proper-list? -------------------------------- */
-s7_pointer copy_proper_list(s7_scheme *sc, s7_pointer lst)
-{
-  s7_pointer tp;
-  if (!is_pair(lst)) return(sc->nil);
-  begin_temp(sc->x, lst);
-  tp = list_1(sc, car(lst));
-  begin_temp(sc->temp6, tp);
-  for (s7_pointer p = cdr(lst), np = tp; is_pair(p); p = cdr(p), np = cdr(np))
-    {
-      set_cdr(np, list_1_unchecked(sc, car(p)));
-      p = cdr(p);
-      if (is_pair(p)) {np = cdr(np); set_cdr(np, list_1_unchecked(sc, car(p)));} else break;
-      p = cdr(p);
-      if (is_pair(p)) {np = cdr(np); set_cdr(np, list_1(sc, car(p)));} else break;
-    }
-  end_temp(sc->temp6);
-  end_temp(sc->x);
-  return(tp);
-}
+/* copy_proper_list moved to src/s7_list_core.c */
 
-s7_pointer s7i_copy_proper_list(s7_scheme *sc, s7_pointer lst)
-{
-  return(copy_proper_list(sc, lst));
-}
+/* s7i_copy_proper_list moved to src/s7_list_core.c */
 
-bool s7_is_proper_list(s7_scheme *sc, s7_pointer lst)
-{
-  /* #t if () or undotted/non-circular pair */
-  s7_pointer slow = lst, fast = lst;
-  while (true)
-    {
-      if (!is_pair(fast))
-	return(is_null(fast)); /* else it's an improper list */
-      LOOP_4(fast = cdr(fast); if (!is_pair(fast)) return(is_null(fast)));
-      fast = cdr(fast);
-      slow = cdr(slow);
-      if (fast == slow) return(false);
-    }
-  return(true);
-}
+/* s7_is_proper_list moved to src/s7_list_core.c */
 
 #define H_is_proper_list "(proper-list? x) returns #t is x is a list that is neither circular nor dotted."
 #define Q_is_proper_list sc->pl_bt
@@ -17141,13 +17009,7 @@ bool is_proper_list_4(s7_scheme *unused_sc, s7_pointer p) {return(proper_list_le
 
 
 /* -------------------------------- make-list -------------------------------- */
-static s7_pointer make_big_list(s7_scheme *sc, s7_int len, s7_pointer init)
-{
-  check_free_heap_size(sc, len + 1); /* using cons_unchecked below, +1 in case we are on the trigger at the end */
-  begin_temp(sc->x, sc->nil);
-  for (s7_int i = 0; i < len; i++) sc->x = cons_unchecked(sc, init, sc->x);
-  return_with_end_temp(sc->x);
-}
+/* make_big_list moved to src/s7_list_core.c */
 
  s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init)
 {
@@ -17178,113 +17040,33 @@ s7_pointer s7_make_list(s7_scheme *sc, s7_int len, s7_pointer init) {return(make
 
 
 /* -------------------------------- list-ref -------------------------------- */
-s7_pointer s7_list_ref(s7_scheme *sc, s7_pointer lst, s7_int num)
-{
-  s7_pointer p = lst;
-  for (s7_int i = 0; (i < num) && (is_pair(p)); i++, p = cdr(p)) {}
-  if (is_pair(p)) return(car(p));
-  return(sc->nil);
-}
+/* s7_list_ref moved to src/s7_list_core.c */
 
-static s7_pointer list_ref_1(s7_scheme *sc, s7_pointer lst, s7_pointer ind)
-{
-  s7_int index;
-  s7_pointer p = lst;
+/* list_ref_1 moved to src/s7_list_core.c */
 
-  if (!s7_is_integer(ind))
-    return(method_or_bust_pp(sc, ind, sc->list_ref_symbol, lst, ind, sc->type_names[T_INTEGER], 2));
-  index = s7_integer_clamped_if_gmp(sc, ind);
-  if ((index < 0) || (index > sc->max_list_length)) /* max-list-length check for circular list-ref? */
-    out_of_range_error_nr(sc, sc->list_ref_symbol, int_two, ind, (index < 0) ? it_is_negative_string : it_is_too_large_string);
-  for (s7_int i = 0; (i < index) && is_pair(p); i++, p = cdr(p)) {}
-  if (is_pair(p)) return(car(p));
-  if (is_null(p))
-    out_of_range_error_nr(sc, sc->list_ref_symbol, int_two, ind, it_is_too_large_string);
-  wrong_type_error_nr(sc, sc->list_ref_symbol, 1, lst, a_proper_list_string);
-  return(NULL);
-}
+s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indices);
 
-static s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indices);
-
-s7_pointer s7i_ref_index_checked(s7_scheme *sc, s7_pointer caller, s7_pointer in_obj, s7_pointer args)
-{
-  if (!is_applicable(in_obj)) /* let implicit_index shuffle syntax and closures */
-    error_nr(sc, sc->syntax_error_symbol,
-	     set_elist_4(sc, wrap_string(sc, "~$ becomes ~$, but ~S can't take arguments", 42),
-			 set_ulist_1(sc, caller, args), cons(sc, in_obj, cddr(args)), in_obj));
-  /* perhaps first $s -> "(~S ~{~$~^ ~})..." and we can pass the symbol rather than the global value as "caller" */
-  return(implicit_index(sc, in_obj, cddr(args)));
-}
+/* s7i_ref_index_checked moved to src/s7_list_core.c */
 
 #define H_list_ref "(list-ref lst i ...) returns the i-th element (0-based) of the list"
 #define Q_list_ref s7_make_circular_signature(sc, 2, 3, sc->T, sc->is_pair_symbol, sc->is_integer_symbol)
 /* g_list_ref is now defined in s7_liii_list.c */
 
-static bool op_implicit_pair_ref_a(s7_scheme *sc)
-{
-  s7_pointer lst = lookup_checked(sc, car(sc->code));
-  if (!is_pair(lst)) {sc->last_function = lst; return(false);}
-  sc->value = list_ref_1(sc, lst, fx_call(sc, cdr(sc->code)));
-  return(true);
-}
+/* op_implicit_pair_ref_a moved to src/s7_list_core.c */
 
-static s7_pointer fx_implicit_pair_ref_a(s7_scheme *sc, s7_pointer arg)
-{
-  s7_pointer lst = lookup_checked(sc, car(arg));
-  if (!is_pair(lst))
-    return(s7_apply_function(sc, lst, list_1(sc, fx_call(sc, cdr(arg)))));
-  return(list_ref_1(sc, lst, fx_call(sc, cdr(arg))));
-}
+/* fx_implicit_pair_ref_a moved to src/s7_list_core.c */
 
-static s7_pointer implicit_pair_index_checked(s7_scheme *sc, s7_pointer obj, s7_pointer in_obj, s7_pointer indices)
-{
-  if (!is_applicable(in_obj))
-    {
-      sc->temp9 = indices; /* ulist_1 below is not GC protected */
-      error_nr(sc, sc->syntax_error_symbol,
-	       set_elist_4(sc, wrap_string(sc, "~$ becomes (apply ~$ ...), but ~$ can't take arguments", 54),
-			   set_ulist_1(sc, obj, sc->temp9), in_obj, in_obj));
-    }
-  return(implicit_index(sc, in_obj, cdr(indices)));
-}
+/* implicit_pair_index_checked moved to src/s7_list_core.c */
 
-static bool op_implicit_pair_ref_aa(s7_scheme *sc)
-{
-  s7_pointer index;
-  s7_pointer lst = lookup_checked(sc, car(sc->code));
-  if (!is_pair(lst)) {sc->last_function = lst; return(false);}
-  sc->args = fx_call(sc, cddr(sc->code));
-  index = fx_call(sc, cdr(sc->code));
-  sc->value = implicit_pair_index_checked(sc, lst, list_ref_1(sc, lst, index), set_plist_2(sc, index, sc->args));
-  return(true);
-}
+/* op_implicit_pair_ref_aa moved to src/s7_list_core.c */
 
-static s7_pointer list_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  if (args == 2)
-    {
-      s7_pointer index = caddr(expr);
-      if (is_t_integer(index))
-	{
-	  if (integer(index) == 0) return(sc->list_ref_at_0);
-	  if (integer(index) == 1) return(sc->list_ref_at_1);
-	  if (integer(index) == 2) return(sc->list_ref_at_2);
-	}}
-  return(func);
-}
+/* list_ref_chooser moved to src/s7_list_core.c */
 
 /* list_ref_p_pi_unchecked, list_ref_p_pi, list_ref_p_pp migrated to s7_liii_list.c */
 
 
 /* -------------------------------- list-set! -------------------------------- */
-s7_pointer s7_list_set(s7_scheme *sc, s7_pointer lst, s7_int num, s7_pointer val)
-{
-  s7_pointer p = lst;
-  for (s7_int i = 0; (i < num) && (is_pair(p)); i++, p = cdr(p)) {}
-  if (is_pair(p))
-    set_car(p, T_Ext(val));
-  return(val);
-}
+/* s7_list_set moved to src/s7_list_core.c */
 
 /* g_list_set and g_list_set_i are now defined in s7_liii_list.c */
 
@@ -17293,15 +17075,7 @@ s7_pointer s7_list_set(s7_scheme *sc, s7_pointer lst, s7_int num, s7_pointer val
 
 /* list_set_index_check_nr, list_set_p_pip_unchecked, list_set_p_pip migrated to s7_liii_list.c */
 
-static s7_pointer list_set_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  if ((args == 3) &&
-      (s7_is_integer(caddr(expr))) &&
-      (s7_integer_clamped_if_gmp(sc, caddr(expr)) >= 0) &&
-      (s7_integer_clamped_if_gmp(sc, caddr(expr)) < sc->max_list_length))
-    return(sc->list_set_i);
-  return(func);
-}
+/* list_set_chooser moved to src/s7_list_core.c */
 
 
 /* -------------------------------- list-tail -------------------------------- */
@@ -17334,13 +17108,7 @@ static s7_pointer list_set_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
 #define Q_set_car s7_make_signature(sc, 3, sc->T, sc->is_pair_symbol, sc->T)
 /* g_set_car is now defined in s7_liii_list.c */
 
-s7_pointer inline_set_car(s7_scheme *sc, s7_pointer lst, s7_pointer value)
-{
-  if (!is_mutable_pair(lst))
-    return(mutable_method_or_bust(sc, lst, sc->set_car_symbol, set_plist_2(sc, lst, value), sc->type_names[T_PAIR], 1));
-  set_car(lst, value);
-  return(value);
-}
+/* inline_set_car moved to src/s7_list_core.c */
 
 /* set_car_p_pp migrated to s7_liii_list.c */
 
@@ -17356,13 +17124,7 @@ s7_pointer inline_set_car(s7_scheme *sc, s7_pointer lst, s7_pointer value)
 #define Q_set_cdr s7_make_signature(sc, 3, sc->T, sc->is_pair_symbol, sc->T)
 /* g_set_cdr is now defined in s7_liii_list.c */
 
-s7_pointer inline_set_cdr(s7_scheme *sc, s7_pointer lst, s7_pointer value)
-{
-  if (!is_mutable_pair(lst))
-    return(mutable_method_or_bust(sc, lst, sc->set_cdr_symbol, set_plist_2(sc, lst, value), sc->type_names[T_PAIR], 1));
-  set_cdr(lst, value);
-  return(value);
-}
+/* inline_set_cdr moved to src/s7_list_core.c */
 
 /* set_cdr_p_pp migrated to s7_liii_list.c */
 
@@ -17557,23 +17319,7 @@ s7_pointer inline_set_cdr(s7_scheme *sc, s7_pointer lst, s7_pointer value)
 
 
 /* -------------------------------- assoc assv assq -------------------------------- */
-s7_pointer s7_assq(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
-{
-  s7_pointer slow = lst;
-  while (true)
-    {
-      /* we can blithely take the car of anything, since we're not treating it as an object,
-       *   then if we get a bogus match, the following check that caar made sense ought to catch it.
-       * if car(#<unspecified>) = #<unspecified> (initialization time), then cdr(nil)->unspec
-       *   and subsequent caar(unspec)->unspec so we could forgo half the is_pair checks below.
-       *   This breaks if "x" is a dotted list -- the last cdr is not nil, so we lose.
-       */
-      LOOP_8(if ((obj == car_unchecked(car(lst))) && (is_pair(car(lst)))) return(car(lst)); lst = cdr(lst); if (!is_pair(lst)) return(sc->F));
-      slow = cdr(slow);
-      if (lst == slow) return(sc->F);
-    }
-  return(sc->F); /* not reached */
-}
+/* s7_assq moved to src/s7_list_core.c */
 
 /* assq_p_pp migrated to s7_liii_list.c */
 
@@ -17582,10 +17328,7 @@ s7_pointer s7_assq(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
 #define Q_assq s7_make_signature(sc, 3, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T, sc->is_list_symbol)
 
 /* bridge for g_assq migration */
-s7_pointer s7i_assq_p_pp(s7_scheme *sc, s7_pointer a, s7_pointer b)
-{
-  return(assq_p_pp(sc, a, b));
-}
+/* s7i_assq_p_pp moved to src/s7_list_core.c */
 
 /* assv_p_pp migrated to s7_liii_list.c */
 
@@ -17594,88 +17337,13 @@ s7_pointer s7i_assq_p_pp(s7_scheme *sc, s7_pointer a, s7_pointer b)
 #define Q_assv Q_assq
 
 /* bridge for g_assv migration */
-s7_pointer s7i_assv_p_pp(s7_scheme *sc, s7_pointer a, s7_pointer b)
-{
-  return(assv_p_pp(sc, a, b));
-}
+/* s7i_assv_p_pp moved to src/s7_list_core.c */
 
-s7_pointer s7_assoc(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
-{
-  s7_pointer slow;
-  if (!is_pair(lst))
-    return(sc->F);
-  slow = lst;
-  while (true)
-    {
-      if ((is_pair(car(lst))) && (s7_is_equal(sc, obj, caar(lst)))) return(car(lst));
-      lst = cdr(lst);
-      if (!is_pair(lst)) return(sc->F);
+/* s7_assoc moved to src/s7_list_core.c */
 
-      if ((is_pair(car(lst))) && (s7_is_equal(sc, obj, caar(lst)))) return(car(lst));
-      lst = cdr(lst);
-      if (!is_pair(lst)) return(sc->F);
+/* assoc_1 moved to src/s7_list_core.c */
 
-      slow = cdr(slow);
-      if (lst == slow) return(sc->F);
-    }
-  return(sc->F);
-}
-
-s7_pointer assoc_1(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
-{
-  s7_pointer slow = lst;
-  if (is_string(obj))
-    {
-      while (true)
-	{
-	  if (is_pair(car(lst)))
-	    {
-	      s7_pointer val = caar(lst);
-	      if ((val == obj) ||
-		  ((is_string(val)) &&
-		   (scheme_strings_are_equal(obj, val))))
-		return(car(lst));
-	    }
-	  lst = cdr(lst);
-	  if (!is_pair(lst)) return(sc->F);
-
-	  if (is_pair(car(lst)))
-	    {
-	      s7_pointer val = caar(lst);
-	      if ((val == obj) ||
-		  ((is_string(val)) &&
-		   (scheme_strings_are_equal(obj, val))))
-		return(car(lst));
-	    }
-	  lst = cdr(lst);
-	  if (!is_pair(lst)) return(sc->F);
-	  slow = cdr(slow);
-	  if (lst == slow) return(sc->F);
-	}
-      return(sc->F);
-    }
-  while (true)
-    {
-      if ((is_pair(car(lst))) && (s7_is_equal(sc, obj, caar(lst)))) return(car(lst));
-      lst = cdr(lst);
-      if (!is_pair(lst)) return(sc->F);
-
-      if ((is_pair(car(lst))) && (s7_is_equal(sc, obj, caar(lst)))) return(car(lst));
-      lst = cdr(lst);
-      if (!is_pair(lst)) return(sc->F);
-      slow = cdr(slow);
-      if (lst == slow) return(sc->F);
-    }
-  return(sc->F); /* not reached */
-}
-
-static bool closure_has_two_normal_args(s7_scheme *sc, s7_pointer eq_func) /* sc for is_null */
-{
-  return((is_closure(eq_func)) &&
-	 (is_pair(closure_pars(eq_func))) &&
-	 (is_pair(cdr(closure_pars(eq_func)))) && /* not dotted arg list */
-	 (is_null(cddr(closure_pars(eq_func)))));  /* arity == 2 */
-}
+/* closure_has_two_normal_args moved to src/s7_list_core.c */
 
 /* g_is_eq and g_is_eqv migrated to s7_scheme_predicate.c */
 
@@ -17748,170 +17416,21 @@ s7_float_function s7_float_optimize(s7_scheme *sc, s7_pointer expr);
 bool s7i_do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_pointer var_list, s7_pointer step_vars, bool *has_set);
 
 
-static s7_pointer g_assoc(s7_scheme *sc, s7_pointer args)
-{
-  #define H_assoc "(assoc obj alist func) returns the key-value pair associated (via equal?) with the key obj in the association list alist.\
+#define H_assoc "(assoc obj alist func) returns the key-value pair associated (via equal?) with the key obj in the association list alist.\
 If 'func' is a function of 2 arguments, it is used for the comparison instead of 'equal?"
-  #define Q_assoc s7_make_signature(sc, 4, \
+#define Q_assoc s7_make_signature(sc, 4, \
                     s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_boolean_symbol), \
                     sc->T, sc->is_list_symbol, sc->is_procedure_symbol)
-
-  s7_pointer lst = cadr(args);
-  if (!is_null(lst))
-    {
-      if (!is_pair(lst))
-	return(method_or_bust(sc, lst, sc->assoc_symbol, args, an_association_list_string, 2));
-      if (!is_pair(car(lst)))
-	wrong_type_error_nr(sc, sc->assoc_symbol, 2, lst, an_association_list_string); /* we're assuming caar below so it better exist */
-    }
-  if (is_pair(cddr(args)))
-    {
-      const s7_pointer eq_func = caddr(args);
-      /* here we know lst is a pair, but need to protect against circular lists */
-      /* I wonder if the assoc equality function should get the cons, not just caar? */
-
-      if (is_safe_c_function(eq_func))
-	{
-	  const s7_function func = c_function_call(eq_func);
-	  if (func == g_is_eq) return(is_null(lst) ? sc->F : s7_assq(sc, car(args), lst));
-	  if (func == g_is_eqv) return(assv_p_pp(sc, car(args), lst));
-	  if (!s7_is_aritable(sc, eq_func, 2))
-	    wrong_type_error_nr(sc, sc->assoc_symbol, 3, eq_func, an_eq_func_string);
-	  set_car(sc->t2_1, car(args));
-	  for (s7_pointer slow = lst; is_pair(lst); lst = cdr(lst), slow = cdr(slow))
-	    {
-	      if (!is_pair(car(lst))) wrong_type_error_nr(sc, sc->assoc_symbol, 2, cadr(args), an_association_list_string); /* not p */
-	      set_car(sc->t2_2, caar(lst));
-	      if (is_true(sc, func(sc, sc->t2_1))) return(car(lst));
-	      lst = cdr(lst);
-	      if ((!is_pair(lst)) || (lst == slow)) return(sc->F);
-	      if (!is_pair(car(lst))) wrong_type_error_nr(sc, sc->assoc_symbol, 2, cadr(args), an_association_list_string);
-	      set_car(sc->t2_2, caar(lst));
-	      if (is_true(sc, func(sc, sc->t2_1))) return(car(lst));
-	    }
-	  return(sc->F);
-	}
-      if (closure_has_two_normal_args(sc, eq_func))
-	{
-	  const s7_pointer body = closure_body(eq_func);
-	  if (is_null(lst)) return(sc->F);
-	  if (is_null(cdr(body)))
-	    {
-	      s7_pfunc func;
-	      set_curlet(sc, make_let_with_two_slots(sc, sc->curlet, car(closure_pars(eq_func)), car(args), cadr(closure_pars(eq_func)), sc->F));
-	      func = s7_bool_optimize(sc, body);
-	      if (func)
-		{
-		  s7_pointer slowp = lst;
-		  opt_info *o = sc->opts[0];
-		  s7_pointer slot = next_slot(let_slots(sc->curlet));
-		  while (true)
-		    {
-		      if (!is_pair(car(lst))) wrong_type_error_nr(sc, sc->assoc_symbol, 2, cadr(args), an_association_list_string);
-		      slot_set_value(slot, caar(lst));
-		      if (q_call(o).fb(o)) return(car(lst));
-		      lst = cdr(lst);
-		      if (!is_pair(lst)) return(sc->F);
-		      if (!is_pair(car(lst))) wrong_type_error_nr(sc, sc->assoc_symbol, 2, cadr(args), an_association_list_string);
-		      slot_set_value(slot, caar(lst));
-		      if (q_call(o).fb(o)) return(car(lst));
-		      lst = cdr(lst);
-		      if (!is_pair(lst)) return(sc->F);
-		      slowp = cdr(slowp);
-		      if (lst == slowp) return(sc->F);
-		    }
-		  return(sc->F);
-		}}}
-
-      /* member_if is similar.  Do not call eval here with op_eval_done to return!  An error will longjmp past the
-       *   assoc point, leaving the op_eval_done on the stack, causing s7 to quit.
-       */
-      if (type(eq_func) < T_CONTINUATION)
-	return(method_or_bust_ppp(sc, eq_func, sc->assoc_symbol, car(args), lst, eq_func, a_procedure_string, 3));
-      if (!s7_is_aritable(sc, eq_func, 2))
-	wrong_type_error_nr(sc, sc->assoc_symbol, 3, eq_func, an_eq_func_string);
-      if (is_null(lst)) return(sc->F);
-      if ((is_any_macro(eq_func)) && (!is_c_macro(eq_func)))
-	clear_all_optimizations(sc, closure_body(eq_func));
-      {
-	s7_pointer func_args = list_1(sc, copy_proper_list(sc, args));
-	set_opt1_fast(func_args, lst);
-	set_opt2_slow(func_args, lst);
-	push_stack(sc, OP_ASSOC_IF, list_1_unchecked(sc, func_args), eq_func);
-      }
-      if (needs_copied_args(eq_func))
-	push_stack(sc, OP_APPLY, list_2_unchecked(sc, car(args), caar(lst)), eq_func);
-      else
-	{
-	  set_car(sc->t2_1, car(args));
-	  set_car(sc->t2_2, caar(lst));
-	  push_stack(sc, OP_APPLY, sc->t2_1, eq_func);
-	}
-      return(sc->unspecified);
-    }
-  if (is_null(lst)) return(sc->F);
-  {
-    s7_pointer obj = car(args);
-    if (is_simple(obj))
-      return(s7_assq(sc, obj, lst));
-    return(assoc_1(sc, obj, lst));
-  }
-}
+#define H_member "(member obj list func) looks for obj in list and returns the list from that point if it is found, otherwise #f. \
+member uses equal?  If 'func' is a function of 2 arguments, it is used for the comparison instead of 'equal?"
+#define Q_member s7_make_signature(sc, 4, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T, sc->is_list_symbol, sc->is_procedure_symbol)
+/* g_assoc moved to src/s7_list_core.c */
 
 /* assoc_p_pp migrated to s7_liii_list.c */
 
-static bool op_assoc_if(s7_scheme *sc)
-{
-  const s7_pointer orig_args = car(sc->args);
-  /* code=func, args=(list (list args)) with f/opt1_fast=list, value=result of comparison
-   *   (assoc 3 '((1 . a) (2 . b) (3 . c) (4 . d)) =)
-   */
-  if (sc->value != sc->F)            /* previous comparison was not #f -- return (car list) */
-    {
-      sc->value = car(opt1_fast(orig_args));
-      return(true);
-    }
-  if (!is_pair(cdr(opt1_fast(orig_args))))             /* (assoc 3 '((1 . 2) . 3) =) or nil */
-    {
-      sc->value = sc->F;
-      return(true);
-    }
-  set_opt1_fast(orig_args, cdr(opt1_fast(orig_args)));  /* cdr down arg list */
+/* op_assoc_if moved to src/s7_list_core.c */
 
-  if (sc->cur_op == OP_ASSOC_IF1)
-    {
-      /* circular list check */
-      if (opt1_fast(orig_args) == opt2_slow(orig_args))
-	{
-	  sc->value = sc->F;
-	  return(true);
-	}
-      set_opt2_slow(orig_args, cdr(opt2_slow(orig_args))); /* cdr down the slow list */
-      push_stack_direct(sc, OP_ASSOC_IF);
-    }
-  else push_stack_direct(sc, OP_ASSOC_IF1);
-
-  if (!is_pair(car(opt1_fast(orig_args))))     /* (assoc 1 '((2 . 2) 3) =) -- we access caaadr below */
-    error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "assoc: second argument is not an alist: ~S", 42), orig_args));
-  /* not sure about this -- we could simply skip the entry both here and in g_assoc
-   *   (assoc 1 '((2 . 2) 3)) -> #f
-   *   (assoc 1 '((2 . 2) 3) =) -> error currently
-   */
-  if (needs_copied_args(sc->code))
-    sc->args = list_2(sc, caar(orig_args), caar(opt1_fast(orig_args)));
-  else sc->args = set_plist_2(sc, caar(orig_args), caar(opt1_fast(orig_args)));
-  return(false);
-}
-
-static s7_pointer assoc_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  if ((args == 3) && (is_normal_symbol(cadddr(expr))))
-    {
-      if (cadddr(expr) == sc->is_eq_symbol) return(global_value(sc->assq_symbol));
-      if (cadddr(expr) == sc->is_eqv_symbol) return(global_value(sc->assv_symbol));
-    }
-  return(func);
-}
+/* assoc_chooser moved to src/s7_list_core.c */
 
 
 /* ---------------- member, memv, memq ---------------- */
@@ -17936,49 +17455,11 @@ s7_pointer s7i_memq_4_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer lst) {retur
 
 /* g_memq_any migrated to s7_liii_list.c */
 
-static s7_pointer memq_chooser(s7_scheme *sc, s7_pointer func, int32_t unused_args, s7_pointer expr)
-{
-  s7_pointer lst = caddr(expr);
-  if ((is_proper_quote(sc, lst)) &&
-      (is_pair(cadr(lst))))
-    {
-      s7_int len = s7_list_length(sc, cadr(lst));
-      if (len > 0)
-	{
-	  if (len == 2) /* this used to set opt3_any to cadr, but that doesn't survive call/cc's copy_stack */
-	    return(sc->memq_2);
-	  if ((len % 4) == 0)
-	    return(sc->memq_4);
-	  return(((len % 3) == 0) ? sc->memq_3 : sc->memq_any);
-	}}
-  return(func);
-}
+/* memq_chooser moved to src/s7_list_core.c */
 
-bool numbers_are_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  /* if (type(x) != type(y)) return(false); */   /* (eqv? 1 1.0) -> #f! but assume that we've checked types already */
-  /* switch is apparently as expensive as 3-4 if's! so this only loses if every call involves complex numbers? */
-  if (is_t_integer(x)) return(integer(x) == integer(y));
-  if (is_t_real(x)) return((real(x) == real(y)) && (!signbit(real(x)) == !signbit(real(y))));  /* NaNs are not equal to anything including themselves */
-  if (is_t_ratio(x)) return((numerator(x) == numerator(y)) && (denominator(x) == denominator(y)));
-  if (is_t_exact_complex(x)) return((is_t_exact_complex(y)) && (xc_parts_equal(x, y)));
-  if (!is_t_complex(x)) return(false);
-  return((real_part(x) == real_part(y)) && (!signbit(real_part(x)) == !signbit(real_part(y))) &&
-         (imag_part(x) == imag_part(y)) && (!signbit(imag_part(x)) == !signbit(imag_part(y))));
-}
+/* numbers_are_eqv moved to src/s7_list_core.c */
 
-static s7_pointer memv_number(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
-{
-  s7_pointer slow = lst;
-  uint8_t obj_type = type(obj);
-  while (true)
-    {
-      LOOP_4(if ((type(car(lst)) == obj_type) && (numbers_are_eqv(sc, obj, car(lst)))) return(lst); lst = cdr(lst); if (!is_pair(lst)) return(sc->F));
-      slow = cdr(slow);
-      if (lst == slow) return(sc->F);
-    }
-  return(sc->F);
-}
+/* memv_number moved to src/s7_list_core.c */
 
 /* memv_p_pp migrated to s7_liii_list.c */
 
@@ -17987,253 +17468,33 @@ static s7_pointer memv_number(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
 #define Q_memv sc->pl_tl
 
 /* bridge for g_memv migration */
-s7_pointer s7i_memv_p_pp(s7_scheme *sc, s7_pointer a, s7_pointer b)
-{
-  return(memv_p_pp(sc, a, b));
-}
+/* s7i_memv_p_pp moved to src/s7_list_core.c */
 
 
-s7_pointer s7_member(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
-{
-  for (s7_pointer p = lst; is_pair(p); p = cdr(p))
-    if (s7_is_equal(sc, obj, car(p)))
-      return(p);
-  return(sc->F);
-}
+/* s7_member moved to src/s7_list_core.c */
 
-static s7_pointer member(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
-{
-  s7_pointer slow = lst;
-  if (is_string(obj))
-    while (true)
-      {
-	if ((obj == car(lst)) ||
-	    ((is_string(car(lst))) &&
-	     (scheme_strings_are_equal(obj, car(lst)))))
-	  return(lst);
-	lst = cdr(lst);
-	if (!is_pair(lst)) return(sc->F);
-
-	if ((obj == car(lst)) ||
-	    ((is_string(car(lst))) &&
-	     (scheme_strings_are_equal(obj, car(lst)))))
-	  return(lst);
-	lst = cdr(lst);
-	if (!is_pair(lst)) return(sc->F);
-	slow = cdr(slow);
-	if (lst == slow) return(sc->F);
-      }
-  else
-    while (true)
-      {
-	LOOP_4(if (s7_is_equal(sc, obj, car(lst))) return(lst); lst = cdr(lst); if (!is_pair(lst)) return(sc->F));
-	slow = cdr(slow);
-	if (lst == slow) return(sc->F);
-      }
-  return(sc->F);
-}
+/* member moved to src/s7_list_core.c */
 
 
 /* -------- s7i_ bridges for list p_p migration to s7_liii_list.c -------- */
-s7_pointer s7i_cons_safe(s7_scheme *sc, s7_pointer p1, s7_pointer p2)
-{
-  s7_pointer p;
-  new_cell(sc, p, T_PAIR | T_SAFE_PROCEDURE);
-  set_car(p, p1);
-  set_cdr(p, p2);
-  return(p);
-}
+/* s7i_cons_safe moved to src/s7_list_core.c */
 s7_pointer s7i_inline_set_car(s7_scheme *sc, s7_pointer lst, s7_pointer value) {return(inline_set_car(sc, lst, value));}
 s7_pointer s7i_inline_set_cdr(s7_scheme *sc, s7_pointer lst, s7_pointer value) {return(inline_set_cdr(sc, lst, value));}
 bool s7i_is_simple(s7_pointer p) {return(is_simple(p));}
 bool s7i_scheme_version_is_s7(s7_scheme *sc) {return(sc->scheme_version == sc->s7_symbol);}
-s7_pointer s7i_methods_or_bust_pp(s7_scheme *sc, s7_pointer obj, const char *method_name1, const char *method_name2,
-                                  s7_pointer x1, s7_pointer x2, s7_pointer typ, s7_int num)
-{
-  return(methods_or_bust_pp(sc, obj, s7_make_symbol(sc, method_name1), s7_make_symbol(sc, method_name2), x1, x2, typ, (int32_t)num));
-}
+/* s7i_methods_or_bust_pp moved to src/s7_list_core.c */
 s7_pointer s7i_assoc_1(s7_scheme *sc, s7_pointer obj, s7_pointer lst) {return(assoc_1(sc, obj, lst));}
 s7_pointer s7i_memv_number(s7_scheme *sc, s7_pointer obj, s7_pointer lst) {return(memv_number(sc, obj, lst));}
 s7_pointer s7i_member(s7_scheme *sc, s7_pointer obj, s7_pointer lst) {return(member(sc, obj, lst));}
 /* s7i_tree_len, s7i_tree_is_cyclic_checked migrated to s7_liii_tree.c */
 
-static s7_pointer g_member(s7_scheme *sc, s7_pointer args)
-{
-  #define H_member "(member obj list func) looks for obj in list and returns the list from that point if it is found, otherwise #f. \
-member uses equal?  If 'func' is a function of 2 arguments, it is used for the comparison instead of 'equal?"
-  #define Q_member s7_make_signature(sc, 4, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T, sc->is_list_symbol, sc->is_procedure_symbol)
-
-  /* this could be extended to accept sequences:
-   *    (member #\a "123123abnfc" char=?) -> "abnfc"
-   *    (member "abc" "123abc321" string=?) -> "abc321" but there's the string length complication
-   *    (member 1 #(0 1 2) =) -> #(1 2) etc but what would it do for a hash-table?
-   * the third arg can be weird: (member #f (list #t) cons) -> (#t) -- cons returns '(#f . #t) which is true, so we get '(#t)
-   * should this be an error: (member '(1 2 3) () '(1 . 2)) -- the third arg is bogus, but the second is nil
-   *
-   * here as in assoc, sort, and make-hash-table we accept macros, but I can't think of a good reason to do so.
-   */
-  s7_pointer lst = cadr(args);
-  if ((!is_pair(lst)) && (!is_null(lst)))
-    return(method_or_bust(sc, lst, sc->member_symbol, args, a_list_string, 2));
-
-  if (is_pair(cddr(args)))
-    {
-      const s7_pointer eq_func = caddr(args);
-      s7_pointer y;
-      if (is_safe_c_function(eq_func))
-	{
-	  s7_function func = c_function_call(eq_func);
-	  if (func == g_is_eq) return(is_null(lst) ? sc->F : s7_memq(sc, car(args), lst));
-	  if (func == g_is_eqv) return(g_memv(sc, args));
-	  if (func == g_less)
-	    func = g_less_2;
-	  else
-	    if (func == g_greater)
-	      func = g_greater_2;
-	  else
-	    if (!s7_is_aritable(sc, eq_func, 2))
-	      wrong_type_error_nr(sc, sc->member_symbol, 3, eq_func, an_eq_func_string);
-	  set_car(sc->t2_1, car(args));
-	  for (s7_pointer slow = lst; is_pair(lst); lst = cdr(lst), slow = cdr(slow))
-	    {
-	      set_car(sc->t2_2, car(lst));
-	      if (is_true(sc, func(sc, sc->t2_1))) return(lst);
-	      if (!is_pair(cdr(lst))) return(sc->F);
-	      lst = cdr(lst);
-	      if (lst == slow) return(sc->F);
-	      set_car(sc->t2_2, car(lst));
-	      if (is_true(sc, func(sc, sc->t2_1))) return(lst);
-	    }
-	  return(sc->F);
-	}
-      if (closure_has_two_normal_args(sc, eq_func))
-	{
-	  const s7_pointer body = closure_body(eq_func);
-	  if (is_null(lst)) return(sc->F);
-	  if ((!no_bool_opt(body)) &&
-	      (is_null(cdr(body))))
-	    {
-	      s7_pfunc func;
-	      set_curlet(sc, make_let_with_two_slots(sc, sc->curlet, car(closure_pars(eq_func)), car(args), cadr(closure_pars(eq_func)), sc->F));
-	      func = s7_bool_optimize(sc, body);
-	      if (func)
-		{
-		  opt_info *o = sc->opts[0];
-		  s7_pointer slot = next_slot(let_slots(sc->curlet));
-		  if (q_call(o).fb == p_to_b)
-		    {
-		      s7_pointer (*fp)(opt_info *o) = q_temp(o).fp;
-		      for (s7_pointer slow = lst; is_pair(lst); lst = cdr(lst), slow = cdr(slow))
-			{
-			  slot_set_value(slot, car(lst));
-			  if (fp(o) != sc->F) return(lst);
-			  if (!is_pair(cdr(lst))) return(sc->F);
-			  lst = cdr(lst);
-			  if (lst == slow) return(sc->F);
-			  slot_set_value(slot, car(lst));
-			  if (fp(o) != sc->F) return(lst);
-			}}
-		  else
-		    for (s7_pointer slow = lst; is_pair(lst); lst = cdr(lst), slow = cdr(slow))
-		      {
-			slot_set_value(slot, car(lst));
-			if (q_call(o).fb(o)) return(lst);
-			if (!is_pair(cdr(lst))) return(sc->F);
-			lst = cdr(lst);
-			if (lst == slow) return(sc->F);
-			slot_set_value(slot, car(lst));
-			if (q_call(o).fb(o)) return(lst);
-		      }
-		  return(sc->F);
-		}
-	      set_no_bool_opt(body);
-	    }}
-      if (type(eq_func) < T_CONTINUATION)
-	return(method_or_bust(sc, eq_func, sc->member_symbol, args, a_procedure_string, 3));
-      if (!s7_is_aritable(sc, eq_func, 2))
-	wrong_type_error_nr(sc, sc->member_symbol, 3, eq_func, an_eq_func_string);
-      if (is_null(lst)) return(sc->F);
-      if ((is_any_macro(eq_func)) && (!is_c_macro(eq_func)))
-	clear_all_optimizations(sc, closure_body(eq_func));
-      y = list_1(sc, sc->temp9 = copy_proper_list(sc, args)); /* this could probably be handled with a counter cell (cdr here is unused) */
-      sc->temp9 = y;
-      set_opt1_fast(y, lst);
-      set_opt2_slow(y, lst);
-      begin_temp(sc->x, y);
-      push_stack(sc, OP_MEMBER_IF, list_1(sc, y), eq_func);
-      end_temp(sc->x);
-      sc->temp9 = sc->unused;
-      if (needs_copied_args(eq_func))
-	push_stack(sc, OP_APPLY, list_2_unchecked(sc, car(args), car(lst)), eq_func);
-      else
-	{
-	  set_car(sc->t2_1, car(args));
-	  set_car(sc->t2_2, car(lst));
-	  push_stack(sc, OP_APPLY, sc->t2_1, eq_func);
-	}
-      return(sc->unspecified);
-    }
-  if (is_null(lst)) return(sc->F);
-  {
-    s7_pointer obj = car(args);
-    if (is_simple(obj))
-      return(s7_memq(sc, obj, lst));
-    /* the only things that aren't simply == here are c_object, string, number, vector, hash-table, pair, and c_pointer, but all the other cases are unlikely */
-    if (is_number(obj))
-      return(memv_number(sc, obj, lst));
-    return(member(sc, obj, lst));
-  }
-}
+/* g_member moved to src/s7_list_core.c */
 
 /* member_p_pp migrated to s7_liii_list.c */
 
-static s7_pointer member_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  if ((args == 3) && (is_normal_symbol(cadddr(expr))))
-    {
-      if (cadddr(expr) == sc->is_eq_symbol) return(memq_chooser(sc, global_value(sc->memq_symbol), 2, expr));
-      if (cadddr(expr) == sc->is_eqv_symbol) return(global_value(sc->memv_symbol));
-    }
-  return(func);
-}
+/* member_chooser moved to src/s7_list_core.c */
 
-static bool op_member_if(s7_scheme *sc)
-{
-  const s7_pointer orig_args = car(sc->args);
-  /* code=func, args = (list (list original args)) with opt1_fast->position in cadr (the list),
-   *   the extra indirection (list (list...)) is needed because call/cc copies arg lists
-   * value = result of comparison
-   */
-  if (sc->value != sc->F)                      /* previous comparison was not #f -- return list */
-    {
-      sc->value = opt1_fast(orig_args);
-      return(true);
-    }
-  if (!is_pair(cdr(opt1_fast(orig_args))))      /* no more args -- return #f */
-    {
-      sc->value = sc->F;
-      return(true);
-    }
-  set_opt1_fast(orig_args, cdr(opt1_fast(orig_args))); /* cdr down arg list */
-
-  if (sc->cur_op == OP_MEMBER_IF1)
-    {
-      /* circular list check */
-      if (opt1_fast(orig_args) == opt2_slow(orig_args))
-	{
-	  sc->value = sc->F;
-	  return(true);
-	}
-      set_opt2_slow(orig_args, cdr(opt2_slow(orig_args))); /* cdr down the slow list (check for circular list) */
-      push_stack_direct(sc, OP_MEMBER_IF);
-    }
-  else push_stack_direct(sc, OP_MEMBER_IF1);
-
-  if (needs_copied_args(sc->code))
-    sc->args = list_2(sc, caar(orig_args), car(opt1_fast(orig_args)));
-  else sc->args = set_plist_2(sc, caar(orig_args), car(opt1_fast(orig_args)));
-  return(false);
-}
+/* op_member_if moved to src/s7_list_core.c */
 
 
 /* -------------------------------- list -------------------------------- */
@@ -18242,14 +17503,7 @@ static bool op_member_if(s7_scheme *sc)
 /* g_list is now defined in s7_liii_list.c */
 
 
-static s7_pointer list_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
-{
-  if (args == 0) return(sc->list_0);
-  if (args == 1) return(sc->list_1);
-  if (args == 2) return(sc->list_2);
-  if (args == 3) return(sc->list_3);
-  return((args == 4) ? sc->list_4 : func);
-}
+/* list_chooser moved to src/s7_list_core.c */
 
 /* list_p_p, list_p_pp, list_p_ppp migrated to s7_liii_list.c */
 /* if the GC sees a free cell here, protect it in the caller, not here, but sometimes the GC is called here! */
@@ -18257,212 +17511,21 @@ static s7_pointer list_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_
 const char *ordinal[11] = {"zeroth", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"};
 const s7_int ordinal_length[11] = {6, 5, 6, 5, 6, 5, 5, 7, 6, 5, 5};
 
-static void check_list_validity(s7_scheme *sc, const char *caller, s7_pointer lst)
-{
-  s7_pointer p = lst;
-  for (int32_t i = 1; is_pair(p); p = cdr(p), i++)
-    if (!s7_is_valid(sc, car(p)))
-      {
-	if (i < 11)
-	  s7_warn(sc, 256, "the %s argument to %s: %p, is not an s7 object\n", ordinal[i], caller, car(p));
-	else s7_warn(sc, 256, "%s: argument number %d is not an s7 object: %p\n", caller, i, car(p));
-      }
-}
+/* check_list_validity moved to src/s7_list_core.c */
 
-s7_pointer s7_list(s7_scheme *sc, s7_int num_values, ...)
-{
-  va_list ap;
-  s7_pointer p;
-  if (num_values == 0) return(sc->nil);
-  begin_temp(sc->v, p = make_list(sc, num_values, sc->unused));
-  va_start(ap, num_values);
-  for (s7_int i = 0; i < num_values; i++, p = cdr(p))
-    set_car(p, va_arg(ap, s7_pointer));
-  va_end(ap);
-  if (sc->safety > no_safety)
-    check_list_validity(sc, __func__, sc->v);
-  return_with_end_temp(sc->v);
-}
+/* s7_list moved to src/s7_list_core.c */
 
-s7_pointer s7_list_nl(s7_scheme *sc, s7_int num_values, ...) /* arglist should be NULL terminated */
-{
-  s7_int i = 0;
-  va_list ap;
-  s7_pointer p;
+/* s7_list_nl moved to src/s7_list_core.c */
 
-  if (num_values == 0) return(sc->nil);
-  begin_temp(sc->v, make_list(sc, num_values, sc->unused));
-  va_start(ap, num_values);
-  for (s7_pointer q = sc->v; i < num_values; i++, q = cdr(q))
-    {
-      p = va_arg(ap, s7_pointer);
-      if (!p)
-	{
-	  va_end(ap);
-	  wrong_number_of_arguments_error_nr(sc, "not enough arguments for s7_list_nl: ~S", 39, sc->v); /* ideally we'd sublist this and append extra below */
-	}
-      set_car(q, p);
-    }
-  p = va_arg(ap, s7_pointer);
-  va_end(ap);
-  if (p) wrong_number_of_arguments_error_nr(sc, "too many arguments for s7_list_nl: ~S", 37, sc->v);
+/* safe_list_1 moved to src/s7_list_core.c */
 
-  if (sc->safety > no_safety)
-    check_list_validity(sc, __func__, sc->v);
-  return_with_end_temp(sc->v);
-}
+/* safe_list_2 moved to src/s7_list_core.c */
 
-static s7_pointer safe_list_1(s7_scheme *sc)
-{
-  if (!safe_list_is_in_use(sc->safe_lists[1]))
-    {
-      sc->current_safe_list = 1;
-      set_safe_list_in_use(sc->safe_lists[1]);
-#if S7_DEBUGGING
-      sc->safe_list_uses[1]++;
-#endif
-      return(sc->safe_lists[1]);
-    }
-  return(cons(sc, sc->nil, sc->nil));
-}
+/* make_safe_list moved to src/s7_list_core.c */
 
-static s7_pointer safe_list_2(s7_scheme *sc)
-{
-  if (!safe_list_is_in_use(sc->safe_lists[2]))
-    {
-      sc->current_safe_list = 2;
-      set_safe_list_in_use(sc->safe_lists[2]);
-#if S7_DEBUGGING
-      sc->safe_list_uses[2]++;
-#endif
-      return(sc->safe_lists[2]);
-    }
-  return(cons_unchecked(sc, sc->nil, list_1(sc, sc->nil)));
-}
+/* safe_list_if_possible moved to src/s7_list_core.c */
 
-static s7_pointer make_safe_list(s7_scheme *sc, s7_int num_args)
-{
-  if (num_args < NUM_SAFE_LISTS)
-    {
-      if (!is_pair(sc->safe_lists[num_args]))
-	sc->safe_lists[num_args] = semipermanent_list(sc, num_args);
-      if (!safe_list_is_in_use(sc->safe_lists[num_args]))
-	{
-	  sc->current_safe_list = num_args;
-	  set_safe_list_in_use(sc->safe_lists[num_args]);
-#if S7_DEBUGGING
-	  sc->safe_list_uses[num_args]++;
-#endif
-	  return(sc->safe_lists[num_args]);
-	}}
-  return(make_big_list(sc, num_args, sc->nil));
-}
-
-s7_pointer safe_list_if_possible(s7_scheme *sc, s7_int num_args)
-{
-  if (num_args < NUM_SAFE_PRELISTS)
-    {
-      if (safe_list_is_in_use(sc->safe_lists[num_args]))
-	return(make_list(sc, num_args, sc->nil));
-
-      sc->current_safe_list = num_args;
-      set_safe_list_in_use(sc->safe_lists[num_args]);
-#if S7_DEBUGGING
-      sc->safe_list_uses[num_args]++;
-#endif
-      return(sc->safe_lists[num_args]);
-    }
-  return(make_safe_list(sc, num_args));
-}
-
-s7_pointer g_list_append(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer tp = sc->nil, np = NULL, pp;
-
-  /* we know here that car(args) is a list and cdr(args) is not nil; this function does not check sc->max_list_length; called only in g_append */
-  gc_protect_via_stack(sc, args);
-  for (s7_pointer arglist = args; is_pair(arglist); arglist = cdr(arglist)) /* not dotted */
-    {
-      const s7_pointer p = car(arglist);
-      s7_pointer func;
-      if ((has_active_methods(sc, p)) &&
-	  ((func = find_method_with_let(sc, p, sc->append_symbol)) != sc->undefined))
-	{
-	  unstack_gc_protect(sc);
-	  return(s7_apply_function(sc, func, (is_null(tp)) ? arglist : set_ulist_1(sc, tp, arglist)));
-	}
-      if (is_null(cdr(arglist)))
-	{
-	  if (is_null(tp))
-	    {
-	      /* Guile: (append '() 1): 1, r7rs claims an improper list is the result, yet its own examples contradict that */
-	      unstack_gc_protect(sc);
-	      return(p);
-	    }
-	  if (is_list(p))
-	    set_cdr(np, p);
-	  else
-	    {
-	      s7_int len = sequence_length(sc, p);
-	      if (len > 0)
-		set_cdr(np, s7_copy_1(sc, sc->append_symbol, set_plist_2(sc, p, make_list(sc, len, sc->unused))));
-	      else
-		if (len < 0)
-		  set_cdr(np, p);
-	    }
-	  sc->temp8 = sc->unused;
-	  unstack_gc_protect(sc);
-	  return(tp);
-	}
-      if (!is_sequence(p))
-	{
-	  unstack_gc_protect(sc);
-	  wrong_type_error_nr(sc, sc->append_symbol, position_of(arglist, args), p, a_sequence_string);
-	}
-      if (!sequence_is_empty(sc, p))
-	{
-	  if (is_pair(p))
-	    {
-	      if (!s7_is_proper_list(sc, p))
-		{
-		  sc->temp8 = sc->unused;
-		  unstack_gc_protect(sc);
-		  wrong_type_error_nr(sc, sc->append_symbol, position_of(arglist, args), p, a_proper_list_string);
-		}
-	      if (is_null(tp))
-		{
-		  tp = list_1(sc, car(p));
-		  np = tp;
-		  sc->temp8 = tp; /* GC protect? */
-		  pp = cdr(p);
-		}
-	      else pp = p;
-	      for (; is_pair(pp); pp = cdr(pp), np = cdr(np))
-		set_cdr(np, list_1(sc, car(pp)));
-	    }
-	  else
-	    {
-	      const s7_int len = sequence_length(sc, p);
-	      if (len > 0)
-		{
-		  if (is_null(tp))
-		    {
-		      tp = s7_copy_1(sc, sc->append_symbol, set_plist_2(sc, p, make_list(sc, len, sc->unused)));
-		      np = tp;
-		      sc->temp8 = tp;
-		    }
-		  else set_cdr(np, s7_copy_1(sc, sc->append_symbol, set_plist_2(sc, p, make_list(sc, len, sc->unused))));
-		  for (; is_pair(cdr(np)); np = cdr(np));
-		}
-	      else
-		if (len < 0)
-		  {
-		    unstack_gc_protect(sc);
-		    wrong_type_error_nr(sc, sc->append_symbol, position_of(arglist, args), p, a_sequence_string);
-		  }}}}
-  unstack_gc_protect(sc);
-  return(tp);
-}
+/* g_list_append moved to src/s7_list_core.c */
 
 /* append_in_place migrated to s7_liii_list.c */
 
@@ -19953,800 +19016,7 @@ static bool arglist_has_rest(s7_scheme *sc, s7_pointer args)
 }
 
 
-/* -------------------------------- sort! -------------------------------- */
-static int32_t dbl_less(const void *x1, const void *x2)
-{
-  if ((*((const s7_double *)x1)) < (*((const s7_double *)x2))) return(-1);
-  return(((*((const s7_double *)x1)) > (*((const s7_double *)x2))) ? 1 : 0);
-}
-
-static int32_t int_less(const void *x1, const void *x2)
-{
-  if ((*((const s7_int *)x1)) < (*((const s7_int *)x2))) return(-1);
-  return(((*((const s7_int *)x1)) > (*((const s7_int *)x2))) ? 1 : 0);
-}
-
-static int32_t dbl_greater(const void *x1, const void *x2) {return(-dbl_less(x1, x2));}
-static int32_t int_greater(const void *x1, const void *x2) {return(-int_less(x1, x2));}
-
-static int32_t byte_less(const void *x1, const void *x2)
-{
-  if ((*((const uint8_t *)x1)) < (*((const uint8_t *)x2))) return(-1);
-  return(((*((const uint8_t *)x1)) > (*((const uint8_t *)x2))) ? 1 : 0);
-}
-
-static int32_t byte_greater(const void *x1, const void *x2) {return(-byte_less(x1, x2));}
-
-static int32_t dbl_less_2(const void *x1, const void *x2)
-{
-  s7_double x = real(*((const s7_pointer *)x1));
-  s7_double y = real(*((const s7_pointer *)x2));
-  if (x < y) return(-1);
-  return((x > y) ? 1 : 0);
-}
-
-static int32_t int_less_2(const void *x1, const void *x2)
-{
-  s7_int i1 = integer(*((const s7_pointer *)x1));
-  s7_int i2 = integer(*((const s7_pointer *)x2));
-  if (i1 < i2) return(-1);
-  return((i1 > i2) ? 1 : 0);
-}
-
-static int32_t dbl_greater_2(const void *x1, const void *x2) {return(-dbl_less_2(x1, x2));}
-static int32_t int_greater_2(const void *x1, const void *x2) {return(-int_less_2(x1, x2));}
-
-static int32_t str_less_2(const void *s1, const void *s2)
-{
-  s7_pointer str1 = (*((const s7_pointer *)s1));
-  s7_pointer str2 = (*((const s7_pointer *)s2));
-  return(scheme_strcmp(str1, str2));
-}
-
-static int32_t str_greater_2(const void *s1, const void *s2) {return(-str_less_2(s1, s2));}
-
-static int32_t chr_less_2(const void *p1, const void *p2)
-{
-  uint8_t c1 = character(*((const s7_pointer *)p1));
-  uint8_t c2 = character(*((const s7_pointer *)p2));
-  if (c1 < c2) return(-1);
-  return((c1 > c2) ? 1 : 0);
-}
-
-static int32_t chr_greater_2(const void *c1, const void *c2) {return(-chr_less_2(c1, c2));}
-
-#if MS_WINDOWS || defined(__APPLE__) || defined(__FreeBSD__)
-struct sort_r_data {void *arg; int32_t (*compar)(const void *a1, const void *a2, void *aarg);};
-
-static int32_t sort_r_arg_swap(void *s, const void *aa, const void *bb)
-{
-  struct sort_r_data *ss = (struct sort_r_data*)s;
-  return (ss->compar)(aa, bb, ss->arg);
-}
-#endif
-
-/* qsort_r in Linux requires _GNU_SOURCE and is different from q_sort_r in FreeBSD, neither matches qsort_s in Windows
- *   this code tested only in Linux and the mac -- my virtualbox freebsd died, netbsd and openbsd run using fallback code.
- *
- *   qsort_r allocates an internal array (msort.c line 221) if the original array is > 1024 elements (or whatever),
- *   then calls the sort comparison function in a loop, after which it frees its temporary array.  This is an unavoidable
- *   memory leak if the comparison function calls s7_error (or its equivalent) which longjmps to the nearest catch
- *   (or, sigh, segfaults if none exists).  I can't see any way to hack around this memory leak -- don't raise
- *   an error in the sort function!
- */
-static void local_qsort_r(void *base, size_t nmemb, size_t size, int32_t (*compar)(const void *, const void *, void *), void *arg)
-{
-#if (defined(__linux__)) && (defined(__GLIBC__)) /* __GLIBC__ because musl does not have qsort_r and has no way to detect it */
-  qsort_r(base, nmemb, size, compar, arg);
-#else
-#if defined(__APPLE__) || defined(__FreeBSD__) /* not in OpenBSD or NetBSD as far as I can tell */
-  struct sort_r_data tmp = {arg, compar};
-  qsort_r(base, nmemb, size, &tmp, &sort_r_arg_swap);
-#else
-#if MS_WINDOWS
-  struct sort_r_data tmp = {arg, compar};
-  qsort_s(base, nmemb, size, sort_r_arg_swap, &tmp);
-#else
-    /* from the Net somewhere, by "Pete", about 25 times slower than libc's qsort_r in this context */
-  if (nmemb > 1)
-    {
-      uint8_t *array = (uint8_t *)base;
-      const uint8_t *after = (uint8_t *)(nmemb * size + array);
-      size_t h, t;
-      nmemb /= 4;
-      h = nmemb + 1;
-      for (t = 1; nmemb != 0; nmemb /= 4)
-	t *= 2;
-      do {
-	size_t bytes = h * size;
-	uint8_t *i = (uint8_t *)(array + bytes);
-	uint8_t *k;
-	do {
-	  uint8_t *j = (uint8_t *)(i - bytes);
-	  if (compar(j, i, arg) > 0)
-	    {
-	      k = i;
-	      do {
-		uint8_t *p1 = j, *p2 = k;
-		const uint8_t *end = (uint8_t *)(p2 + size);
-		do {
-		  uint8_t swap = *p1;
-		  *p1++ = *p2;
-		  *p2++ = swap;
-		} while (p2 != end);
-		if (bytes + array > j)
-		  break;
-		k = j;
-		j -= bytes;
-	      } while (compar(j, k, arg) > 0);
-	    }
-	  i += size;
-	} while (i != after);
-	t /= 2;
-	h = t * t - t * 3 / 2 + 1;
-      } while (t != 0);
-    }
-#endif
-#endif
-#endif
-}
-
-static int32_t vector_sort(const void *v1, const void *v2, void *arg)
-{
-  s7_scheme *sc = (s7_scheme *)arg;
-  return(((*(sc->sort_f))(sc, (*(const s7_pointer *)v1), (*(const s7_pointer *)v2))) ? -1 : 1);
-}
-
-static int32_t vector_sort_lt(const void *v1, const void *v2, void *arg) /* for qsort_r */
-{
-  s7_pointer i1 = (*(const s7_pointer *)v1);
-  s7_pointer i2 = (*(const s7_pointer *)v2);
-  if ((is_t_integer(i1)) && (is_t_integer(i2)))
-    return((integer(i1) < integer(i2)) ? -1 : 1);
-  return((lt_b_7pp((s7_scheme *)arg, i1, i2)) ? -1 : 1);
-}
-
-static int32_t vector_car_sort(const void *v1, const void *v2, void *arg)
-{
-  s7_scheme *sc = (s7_scheme *)arg;
-  s7_pointer a = (*(const s7_pointer *)v1);
-  s7_pointer b = (*(const s7_pointer *)v2);
-  a = (is_pair(a)) ? car(a) : g_car(sc, set_plist_1(sc, a));
-  b = (is_pair(b)) ? car(b) : g_car(sc, set_plist_1(sc, b));
-  return(((*(sc->sort_f))(sc, a, b)) ? -1 : 1);
-}
-
-static int32_t vector_cdr_sort(const void *v1, const void *v2, void *arg)
-{
-  s7_scheme *sc = (s7_scheme *)arg;
-  s7_pointer a = (*(const s7_pointer *)v1);
-  s7_pointer b = (*(const s7_pointer *)v2);
-  a = (is_pair(a)) ? cdr(a) : g_cdr(sc, set_plist_1(sc, a));
-  b = (is_pair(b)) ? cdr(b) : g_cdr(sc, set_plist_1(sc, b));
-  return(((*(sc->sort_f))(sc, a, b)) ? -1 : 1);
-}
-
-static int32_t opt_bool_sort(const void *v1, const void *v2, void *arg)
-{
-  s7_scheme *sc = (s7_scheme *)arg;
-  slot_set_value(sc->sort_v1, (*(const s7_pointer *)v1)); /* first slot in curlet */
-  slot_set_value(sc->sort_v2, (*(const s7_pointer *)v2)); /* second slot in curlet */
-  return((sc->sort_fb(sc->sort_o)) ? -1 : 1);
-}
-
-static int32_t opt_bool_sort_0(const void *v1, const void *v2, void *arg)
-{
-  s7_scheme *sc = (s7_scheme *)arg;
-  slot_set_value(sc->sort_v1, (*(const s7_pointer *)v1)); /* first slot in curlet */
-  slot_set_value(sc->sort_v2, (*(const s7_pointer *)v2)); /* second slot in curlet */
-  return((sc->sort_fb(sc->sort_o)) ? -1 : 1);
-}
-
-static int32_t opt_bool_sort_p(const void *v1, const void *v2, void *arg)
-{
-  s7_scheme *sc = (s7_scheme *)arg;
-  slot_set_value(sc->sort_v1, (*(const s7_pointer *)v1));
-  slot_set_value(sc->sort_v2, (*(const s7_pointer *)v2));
-  return((q_temp(sc->opts[0]).fp(sc->opts[0]) == sc->F) ? 1 : -1);
-}
-
-#define sort_o1 1
-#define q_sort(o, i) o->v[sort_o1 + i]
-static inline int32_t begin_bool_sort_bp(s7_scheme *sc, const void *v1, const void *v2, bool int_expr)
-{
-  s7_int i;
-  opt_info *top = sc->opts[0], *o;
-  slot_set_value(sc->sort_v1, (*(const s7_pointer *)v1));
-  slot_set_value(sc->sort_v2, (*(const s7_pointer *)v2));
-  for (i = 0; i < sc->sort_body_len - 1; i++)
-    {
-      o = q_sort(top, i).o1;
-      q_call(o).fp(o);
-    }
-  o = q_sort(top, i).o1;
-  if (int_expr)
-    return((q_call(o).fb(o)) ? -1 : 1);
-  return((q_call(o).fp(o) != sc->F) ? -1 : 1);
-}
-
-static int32_t opt_begin_bool_sort_b(const void *v1, const void *v2, void *arg) {return(begin_bool_sort_bp((s7_scheme *)arg, v1, v2, true));}
-static int32_t opt_begin_bool_sort_p(const void *v1, const void *v2, void *arg) {return(begin_bool_sort_bp((s7_scheme *)arg, v1, v2, false));}
-
-static int32_t opt_begin_bool_sort_b2(const void *v1, const void *v2, void *arg)
-{
-  s7_scheme *sc = (s7_scheme *)arg;
-  opt_info *top = sc->opts[0], *o;
-  slot_set_value(sc->sort_v1, (*(const s7_pointer *)v1));
-  slot_set_value(sc->sort_v2, (*(const s7_pointer *)v2));
-  o = q_sort(top, 0).o1;
-  q_call(o).fp(o);
-  o = q_sort(top, 1).o1;
-  return((q_call(o).fb(o)) ? -1 : 1);
-}
-
-static int32_t closure_sort(const void *v1, const void *v2, void *arg)
-{
-  s7_scheme *sc = (s7_scheme *)arg;
-  slot_set_value(sc->sort_v1, (*(const s7_pointer *)v1));
-  slot_set_value(sc->sort_v2, (*(const s7_pointer *)v2));
-  push_stack(sc, OP_EVAL_DONE, sc->sort_body, sc->code);
-  sc->code = sc->sort_body; /* this should be ok because we checked in advance that it is a safe closure (no sort! for example) */
-  eval(sc, sc->sort_op);
-  return((sc->value != sc->F) ? -1 : 1);
-}
-
-static int32_t closure_sort_begin(const void *v1, const void *v2, void *arg)
-{
-  s7_scheme *sc = (s7_scheme *)arg;
-  slot_set_value(sc->sort_v1, (*(const s7_pointer *)v1));
-  slot_set_value(sc->sort_v2, (*(const s7_pointer *)v2));
-  push_stack(sc, OP_EVAL_DONE, sc->sort_body, sc->code);
-  push_stack_no_args(sc, OP_BEGIN_NO_HOOK, T_Pair(sc->sort_begin));
-  sc->code = sc->sort_body;
-  eval(sc, sc->sort_op);
-  return((sc->value != sc->F) ? -1 : 1);
-}
-
-#define OPT_PRINT 0           /* print info about the opt_* optimizations */
-s7_b_7pp_t s7_b_7pp_function(s7_pointer f);
-
-static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
-{
-  #define H_sort "(sort! sequence less?) sorts a sequence using the function 'less?' to compare elements."
-  #define Q_sort s7_make_signature(sc, 3, sc->is_sequence_symbol, sc->is_sequence_symbol, sc->is_procedure_symbol)
-
-  const s7_pointer data = car(args);
-  s7_pointer lessp = cadr(args);
-  int32_t (*sort_func)(const void *v1, const void *v2, void *arg);
-
-  /* both the intermediate vector (if any) and the current args pointer need GC protection,
-   *   but it is a real bother to unprotect args at every return statement, so I'll use temp3
-   */
-  sc->temp3 = args; /* this is needed but maybe insufficient... if sort is semisafe, we should protect the args, not the list: use OP_GC_PROTECT? */
-  if (is_null(data))
-    {
-      /* (apply sort! () #f) should be an error I think */
-      if (type(lessp) < T_CONTINUATION)
-	return(method_or_bust(sc, lessp, sc->sort_symbol, args, a_procedure_string, 2));
-      if (!s7_is_aritable(sc, lessp, 2))
-	wrong_type_error_nr(sc, sc->sort_symbol, 2, lessp, an_eq_func_string);
-      return(sc->nil);
-    }
-
-  if (!is_sequence(data)) /* precede immutable because #f (for example) is immutable: "can't sort #f because it is immutable" is a joke */
-    wrong_type_error_nr(sc, sc->sort_symbol, 1, data, a_sequence_string);
-  if (is_immutable(data))
-    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->sort_symbol, data));
-  if (is_let(data))
-    if_method_exists_return_value(sc, data, sc->sort_symbol, args);
-
-  if (type(lessp) <= T_GOTO)
-    return(method_or_bust(sc, lessp, sc->sort_symbol, args, a_procedure_string, 2));
-  if (!s7_is_aritable(sc, lessp, 2))
-    wrong_type_error_nr(sc, sc->sort_symbol, 2, lessp, an_eq_func_string);
-  if ((is_any_macro(lessp)) && (!is_c_macro(lessp)))
-    clear_all_optimizations(sc, closure_body(lessp));
-  sort_func = NULL;
-  sc->sort_f = NULL;
-
-  if (is_safe_c_function(lessp))    /* (sort! a <) */
-    {
-      s7_pointer sig = c_function_signature(lessp);
-      if ((sig) &&
-	  (is_pair(sig)) &&
-	  (car(sig) != sc->is_boolean_symbol))
-	wrong_type_error_nr(sc, sc->sort_symbol, 2, lessp,
-			    wrap_string(sc, "sort! function should return a boolean", 38));
-      sc->sort_f = s7_b_7pp_function(lessp);
-      if (sc->sort_f) sort_func = (sc->sort_f == lt_b_7pp) ? vector_sort_lt : vector_sort;
-    }
-  else
-    {
-      if (is_closure(lessp))
-	{
-	  const s7_pointer expr = car(closure_body(lessp));
-	  const s7_pointer pars = closure_pars(lessp);
-
-	  if ((is_pair(pars)) &&       /* closure args not a symbol, etc */
-	      (!arglist_has_rest(sc, pars)))
-	    {
-	      if ((is_null(cdr(closure_body(lessp)))) &&
-		  (is_optimized(expr)) &&
-		  (is_safe_c_op(optimize_op(expr))) &&
-		  /* since (sort seq (lambda (a b) ...)) can't return a "safe closure" (the hop bit is off in
-		   *   optimize in this case, for some arcane reason), the optimized expression won't be hop_safe,
-		   *   but that is irrelevant at this point -- if c_function_is_ok, we're good to go.
-		   */
-		  ((op_has_hop(expr)) ||
-		   ((is_defined_global(car(expr))) &&            /* (sort! x (lambda (car y) (car x)...))! */
-		    (c_function_is_ok(sc, expr)))))
-		{
-		  const int32_t orig_data = optimize_op(expr);
-		  set_optimize_op(expr, optimize_op(expr) | 1);
-		  if ((optimize_op(expr) == HOP_SAFE_C_SS) &&
-		      (car(pars) == cadr(expr)) &&
-		      (cadr(pars) == caddr(expr)))
-		    {
-		      s7_pointer lp = lookup(sc, car(expr));
-		      sc->sort_f = s7_b_7pp_function(lp);
-		      if (sc->sort_f)
-			{
-			  sort_func = (sc->sort_f == lt_b_7pp) ? vector_sort_lt : vector_sort;
-			  lessp = lp;
-			}}
-		  else
-		    if (optimize_op(expr) == HOP_SAFE_C_opSq_opSq)
-		      {
-			const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
-			if (((car(arg1) == sc->car_symbol) || (car(arg1) == sc->cdr_symbol)) &&
-			    (car(arg1) == car(arg2)) &&
-			    (car(pars) == cadr(arg1)) &&
-			    (cadr(pars) == cadr(arg2)))  /* expr: (< (car a) (car b)) etc */
-			  {
-			    s7_pointer lp = lookup(sc, car(expr));
-			    sc->sort_f = s7_b_7pp_function(lp);
-			    if (sc->sort_f)
-			      {
-				sort_func = ((car(arg1) == sc->car_symbol) ? vector_car_sort : vector_cdr_sort);
-				lessp = lp;
-			      }}}
-		  set_optimize_op(expr, orig_data);
-		}
-
-	      if (!sort_func)
-		{
-		  s7_pointer init_val;
-		  const s7_pointer old_let = sc->curlet;
-		  const s7_pointer lessp_body = closure_body(lessp);
-		  if (is_float_vector(data))
-		    init_val = real_zero;
-		  else init_val = ((is_int_vector(data)) || (is_byte_vector(data))) ? int_zero : sc->F;
-		  set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(lessp), car(pars), init_val, cadr(pars), init_val));
-		  sc->sort_body = expr;
-		  sc->sort_v1 = let_slots(sc->curlet);
-		  sc->sort_v2 = next_slot(let_slots(sc->curlet));
-		  if (is_null(cdr(lessp_body)))
-		    {
-		      if (!no_bool_opt(lessp_body))
-			{
-			  s7_pfunc sf1 = s7_bool_optimize(sc, lessp_body);
-			  if (sf1)
-			    {
-			      if (q_call(sc->opts[0]).fb == p_to_b)
-				sort_func = opt_bool_sort_p;
-			      else
-				{
-				  sc->sort_o = sc->opts[0];
-				  sc->sort_fb = q_call(sc->sort_o).fb;
-				  sort_func = (sc->pc == 1) ? opt_bool_sort_0 : opt_bool_sort;
-				}}
-			  else set_no_bool_opt(lessp_body);
-			}}
-		  else
-		    {
-		      sc->sort_body_len = s7_list_length(sc, lessp_body);
-		      if (sc->sort_body_len < (num_vunions - sort_o1))
-			{
-			  s7_pointer p;
-			  int32_t ctr;
-			  opt_info *top;
-			  sc->pc = 0;
-			  top = alloc_opt_info(sc);
-			  for (ctr = 0, p = lessp_body; is_pair(cdr(p)); ctr++, p = cdr(p))
-			    {
-			      q_sort(top, ctr).o1 = sc->opts[sc->pc];
-			      if (!cell_optimize(sc, p))
-				break;
-			    }
-			  if (is_null(cdr(p)))
-			    {
-			      int32_t start = sc->pc;
-			      q_sort(top, ctr).o1 = sc->opts[start];
-			      if (bool_optimize_nw(sc, p))
-				sort_func = (sc->sort_body_len == 2) ? opt_begin_bool_sort_b2 : opt_begin_bool_sort_b;
-			      else
-				{
-				  sc->pc = start;
-				  if (cell_optimize(sc, p))
-				    sort_func = opt_begin_bool_sort_p;
-				}}}}
-		  if (!sort_func)
-		    set_curlet(sc, old_let);
-		}
-	      if ((!sort_func) &&
-		  (is_safe_closure(lessp))) /* no embedded sort! or call/cc, etc */
-		{
-		  set_curlet(sc, make_let_with_two_slots(sc, closure_let(lessp), car(pars), sc->F, cadr(pars), sc->F));
-		  sc->sort_body = car(closure_body(lessp));
-		  sc->sort_begin = cdr(closure_body(lessp));
-		  sort_func = (is_null(sc->sort_begin)) ? closure_sort : closure_sort_begin;
-		  sc->sort_op = (is_syntactic_pair(sc->sort_body)) ? (opcode_t)optimize_op(sc->sort_body) : (opcode_t)OP_EVAL;
-		  sc->sort_v1 = let_slots(sc->curlet);
-		  sc->sort_v2 = next_slot(let_slots(sc->curlet));
-		}}}}
-
-  {
-    s7_int len = 0;
-    switch (type(data))
-      {
-      case T_PAIR:
-	len = s7_list_length(sc, data);            /* 0 here == infinite */
-	if (len <= 0)
-	  error_nr(sc, sc->wrong_type_arg_symbol,
-		   set_elist_2(sc, wrap_string(sc, "sort! first argument should be a proper list: ~S", 48), data));
-	if (len < 2)
-	  return(data);
-	if (sort_func)
-	  {
-	    s7_int i = 0;
-	    s7_pointer vec = g_vector(sc, data);
-	    s7_pointer *elements = s7_vector_elements(vec);
-	    gc_protect_2_via_stack(sc, vec, data);
-	    local_qsort_r((void *)elements, len, sizeof(s7_pointer), sort_func, (void *)sc);
-	    for (s7_pointer p = data; i < len; i++, p = cdr(p))
-	      {
-		if (is_immutable_pair(p))
-		  immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->sort_symbol, data));
-		set_car(p, elements[i]);
-	      }
-	    unstack_gc_protect(sc); /* not pop_stack! */
-	    return(data);
-	  }
-	push_stack(sc, OP_SORT_PAIR_END, cons(sc, data, lessp), sc->code); /* save and gc protect the original list and func */
-	set_car(args, g_vector(sc, data));
-	break;
-
-      case T_BYTE_VECTOR: case T_STRING:
-	{
-	  uint8_t *chrs;
-	  if (is_string(data))
-	    {
-	      len = string_length(data);
-	      chrs = (uint8_t *)string_value(data);
-	    }
-	  else
-	    {
-	      len = byte_vector_length(data);
-	      chrs = byte_vector_bytes(data);
-	    }
-	  if (len < 2) return(data);
-	  if (is_c_function(lessp))
-	    {
-	      if (((is_string(data)) && (sc->sort_f == char_lt_b_7pp)) ||
-		  ((is_byte_vector(data)) && (sc->sort_f == lt_b_7pp)))
-		{
-		  qsort((void *)chrs, len, sizeof(uint8_t), byte_less);
-		  return(data);
-		}
-	      if (((is_string(data)) && (sc->sort_f == char_gt_b_7pp)) ||
-		  ((is_byte_vector(data)) && (sc->sort_f == gt_b_7pp)))
-		{
-		  qsort((void *)chrs, len, sizeof(uint8_t), byte_greater);
-		  return(data);
-		}}
-	  {
-	    s7_pointer vec = make_simple_vector(sc, len);
-	    s7_pointer *elements = s7_vector_elements(vec);
-	    gc_protect_2_via_stack(sc, vec, data);
-	    if (is_byte_vector(data))
-	      for (s7_int i = 0; i < len; i++) elements[i] = small_int(chrs[i]);
-	    else for (s7_int i = 0; i < len; i++) elements[i] = chars[chrs[i]];
-	    if (sort_func)
-	      {
-		local_qsort_r((void *)elements, len, sizeof(s7_pointer), sort_func, (void *)sc);
-		if (is_byte_vector(data))
-		  for (s7_int i = 0; i < len; i++)	chrs[i] = (char)integer(elements[i]);
-		else for (s7_int i = 0; i < len; i++) chrs[i] = character(elements[i]);
-		unstack_gc_protect(sc); /* not pop_stack! */
-		return(data);
-	      }
-	    unstack_gc_protect(sc); /* not pop_stack! */
-	    push_stack(sc, OP_SORT_STRING_END, cons_unchecked(sc, data, lessp), sc->code);
-	    set_car(args, vec);
-	  }}
-	break;
-
-      case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_COMPLEX_VECTOR:
-	{
-	  len = vector_length(data);
-	  if (len < 2)
-	    return(data);
-	  if ((is_c_function(lessp)) && (!is_complex_vector(data))) /* < and > make no sense in the complex case */
-	    {
-	      if (sc->sort_f == lt_b_7pp)
-		{
-		  if (is_float_vector(data))
-		    qsort((void *)float_vector_floats(data), len, sizeof(s7_double), dbl_less);
-		  else qsort((void *)int_vector_ints(data), len, sizeof(s7_int), int_less);
-		  return(data);
-		}
-	      if (sc->sort_f == gt_b_7pp)
-		{
-		  if (is_float_vector(data))
-		    qsort((void *)float_vector_floats(data), len, sizeof(s7_double), dbl_greater);
-		  else qsort((void *)int_vector_ints(data), len, sizeof(s7_int), int_greater);
-		  return(data);
-		}}
-	  /* currently we have to make the ordinary vector here because the sorter uses vector_element to access sort args (see SORT_DATA in eval).
-	   *   This is probably better than passing down getter/setter (fewer allocations).
-	   *   get/set macro in eval is SORT_DATA(k) then s7_vector_to_list if pair at start (sort_*_end)
-	   */
-	  {
-	    s7_pointer vec = make_vector_1(sc, len, FILLED, T_VECTOR);
-	    /* we need this vector prefilled because make_real|integer below can cause a GC at any time during that loop,
-	     *   and the GC mark process expects the vector to have an s7_pointer at every element.
-	     */
-	    s7_pointer *elements = s7_vector_elements(vec);
-	    gc_protect_2_via_stack(sc, vec, data);
-	    add_vector(sc, vec);
-	    check_free_heap_size(sc, len);
-	    if (is_float_vector(data))
-	      for (s7_int i = 0; i < len; i++) elements[i] = make_real_unchecked(sc, float_vector(data, i));
-	    else
-	      if (is_int_vector(data))
-		for (s7_int i = 0; i < len; i++) elements[i] = make_integer_unchecked(sc, int_vector(data, i));
-	      else for (s7_int i = 0; i < len; i++) elements[i] = c_complex_to_s7(sc, complex_vector(data, i));
-	    if (sort_func)
-	      {
-		local_qsort_r((void *)elements, len, sizeof(s7_pointer), sort_func, (void *)sc);
-		if (is_float_vector(data))
-		  for (s7_int i = 0; i < len; i++)	float_vector(data, i) = real(elements[i]);
-		else
-		  if (is_int_vector(data))
-		    for (s7_int i = 0; i < len; i++) int_vector(data, i) = integer(elements[i]);
-		  else for (s7_int i = 0; i < len; i++) complex_vector(data, i) = s7_to_c_complex(elements[i]);
-		unstack_gc_protect(sc);
-		return(data);
-	      }
-	    set_car(args, vec);
-	    begin_temp(sc->y, cons(sc, data, lessp));
-	    unstack_gc_protect(sc);
-	    push_stack(sc, OP_SORT_VECTOR_END, sc->y, sc->code); /* save and gc protect the original homogeneous vector and func */
-	    end_temp(sc->y);
-	  }}
-	break;
-
-      case T_VECTOR:
-	len = vector_length(data);
-	if (len < 2)
-	  return(data);
-	if (sort_func)
-	  {
-	    s7_pointer *els = s7_vector_elements(data);
-	    int32_t typ = type(els[0]);
-	    if ((typ == T_INTEGER) || (typ == T_REAL) || (typ == T_STRING) || (typ == T_CHARACTER))
-	      for (s7_int i = 1; i < len; i++)
-		if (type(els[i]) != typ)
-		  {
-		    typ = T_FREE;
-		    break;
-		  }
-	    if ((sc->sort_f == lt_b_7pp) || (sc->sort_f == gt_b_7pp))
-	      {
-		if (typ == T_INTEGER)
-		  {
-		    qsort((void *)els, len, sizeof(s7_pointer), ((sc->sort_f == lt_b_7pp) ? int_less_2 : int_greater_2));
-		    return(data);
-		  }
-		if (typ == T_REAL)
-		  {
-		    qsort((void *)els, len, sizeof(s7_pointer), ((sc->sort_f == lt_b_7pp) ? dbl_less_2 : dbl_greater_2));
-		    return(data);
-		  }}
-	    if ((typ == T_STRING) &&
-		((sc->sort_f == string_lt_b_7pp) || (sc->sort_f == string_gt_b_7pp)))
-	      {
-		qsort((void *)els, len, sizeof(s7_pointer), ((sc->sort_f == string_lt_b_7pp) ? str_less_2 : str_greater_2));
-		return(data);
-	      }
-	    if ((typ == T_CHARACTER) &&
-		((sc->sort_f == char_lt_b_7pp) || (sc->sort_f == char_gt_b_7pp)))
-	      {
-		qsort((void *)els, len, sizeof(s7_pointer), ((sc->sort_f == char_lt_b_7pp) ? chr_less_2 : chr_greater_2));
-		return(data);
-	      }
-	    local_qsort_r((void *)s7_vector_elements(data), len, sizeof(s7_pointer), sort_func, (void *)sc);
-	    return(data);
-	  }
-	break;
-
-      default:
-	return(method_or_bust(sc, data, sc->sort_symbol, args, wrap_string(sc, "a sortable sequence", 19), 1));
-      }
-    {
-      s7_int n = len - 1;
-      s7_int k = (n / 2) + 1;
-      s7_pointer lx = make_simple_vector(sc, (sc->safety <= no_safety) ? 4 : 6);
-      t_vector_fill(lx, sc->nil); /* make_mutable_integer below can trigger GC, so all elements of lx must be legit */
-      begin_temp(sc->y, lx);
-      vector_element(lx, 0) = make_mutable_integer(sc, n);
-      vector_element(lx, 1) = make_mutable_integer(sc, k);
-      vector_element(lx, 2) = make_mutable_integer(sc, 0);
-      vector_element(lx, 3) = make_mutable_integer(sc, 0);
-      if (sc->safety > no_safety)
-	{
-	  vector_element(lx, 4) = make_mutable_integer(sc, 0);
-	  vector_element(lx, 5) = make_integer_unchecked(sc, n * n);
-	}
-      push_stack(sc, OP_SORT, args, lx);
-      end_temp(sc->y);
-    }}
-  return(sc->F);
-  /* if the comparison function waffles, sort! can hang: (sort! '(1 2 3) (lambda (a b) (= a b)))
-   * set 'safety to 1 to add a check for this loop, but the "safe" procedures are direct, so unchecked.
-   */
-}
-
-/* these are for the eval sort -- sort a vector, then if necessary put that data into the original sequence */
-static s7_pointer vector_into_list(s7_scheme *sc, s7_pointer vect, s7_pointer lst)
-{
-  const s7_pointer *elements = vector_elements(vect);
-  const s7_int len = vector_length(vect);
-  s7_int i = 0;
-  for (s7_pointer p = lst; i < len; i++, p = cdr(p))
-    {
-      if (is_immutable_pair(p))
-	immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->sort_symbol, lst));
-      set_car(p, elements[i]);
-    }
-  return(lst);
-}
-
-static s7_pointer vector_into_fi_vector(s7_pointer source, s7_pointer dest)
-{
-  const s7_pointer *elements = vector_elements(source);
-  const s7_int len = vector_length(source);
-  if (is_float_vector(dest))
-    {
-      s7_double *flts = float_vector_floats(dest);
-      for (s7_int i = 0; i < len; i++)	flts[i] = real(elements[i]);
-    }
-  else
-    {
-      s7_int *ints = int_vector_ints(dest);
-      for (s7_int i = 0; i < len; i++)	ints[i] = integer(elements[i]);
-    }
-  return(dest);
-}
-
-static s7_pointer vector_into_string(s7_pointer vect, s7_pointer dest)
-{
-  const s7_pointer *elements = vector_elements(vect);
-  const s7_int len = vector_length(vect);
-  if (is_byte_vector(dest))
-    {
-      uint8_t *str = (uint8_t *)byte_vector_bytes(dest);
-      for (s7_int i = 0; i < len; i++)	str[i] = (uint8_t)integer(elements[i]);
-    }
-  else
-    {
-      uint8_t *str = (uint8_t *)string_value(dest);
-      for (s7_int i = 0; i < len; i++)	str[i] = character(elements[i]);
-    }
-  return(dest);
-}
-
-#define sort_n(Sc) integer(vector_element(Sc->code, 0))
-#define sort_k(Sc) integer(vector_element(Sc->code, 1))
-#define sort_j(Sc) integer(vector_element(Sc->code, 2))
-#define sort_k1(Sc) integer(vector_element(Sc->code, 3))
-#define sort_calls(Sc) integer(vector_element(Sc->code, 4))
-#define sort_stop(Sc) integer(vector_element(Sc->code, 5))
-#define sort_data(Sc, K) vector_element(car(Sc->args), K)
-#define sort_lessp(Sc) cadr(Sc->args)
-
-static s7_pointer op_heapsort(s7_scheme *sc)
-{
-  s7_int n = sort_n(sc), j, k = sort_k1(sc);
-  if ((n == k) || (k > ((s7_int)(n / 2)))) /* k == n == 0 is the first case */
-    return(sc->code);
-  if (sc->safety > no_safety)
-    {
-      sort_calls(sc)++;
-      if (sort_calls(sc) > sort_stop(sc))
-	error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "sort! is caught in an infinite loop, comparison: ~S", 51), sort_lessp(sc)));
-    }
-  j = 2 * k;
-  sort_j(sc) = j;
-  if (j < n)
-    {
-      const s7_pointer lx = sort_lessp(sc); /* cadr of sc->args */
-      push_stack_direct(sc, OP_SORT1);
-      if (needs_copied_args(lx))
-	sc->args = list_2(sc, sort_data(sc, j), sort_data(sc, j + 1));
-      else sc->args = with_list_t2(sc, sort_data(sc, j), sort_data(sc, j + 1));
-      sc->code = lx;
-      sc->value = sc->T; /* for eval */
-    }
-  else sc->value = sc->F;
-  return(NULL);
-}
-
-static void op_sort1(s7_scheme *sc)
-{
-  s7_int j = sort_j(sc), k = sort_k1(sc);
-  s7_pointer lx = sort_lessp(sc);
-  if (is_true(sc, sc->value))
-    {
-      j = j + 1;
-      sort_j(sc) = j;
-    }
-  push_stack_direct(sc, OP_SORT2);
-  if (needs_copied_args(lx))
-    sc->args = list_2(sc, sort_data(sc, k), sort_data(sc, j));
-  else sc->args = with_list_t2(sc, sort_data(sc, k), sort_data(sc, j));
-  sc->code = lx;
-}
-
-static bool op_sort2(s7_scheme *sc)
-{
-  s7_int j = sort_j(sc), k = sort_k1(sc);
-  if (j == k) return(true);
-  if (is_true(sc, sc->value))
-    {
-      s7_pointer lx = sort_data(sc, j);
-      sort_data(sc, j) = sort_data(sc, k);
-      sort_data(sc, k) = lx;
-    }
-  else return(true);
-  sort_k1(sc) = sort_j(sc);
-  return(false);
-}
-
-static bool op_sort(s7_scheme *sc)
-{
-  /* coming in sc->args is sort args (data less?), sc->code = #(n k 0 ...)
-   * here we call the inner loop until k <= 0 [the local k! -- this is tricky because scheme passes args by value]
-   */
-  s7_int k = sort_k(sc);
-  if (k > 0)
-    {
-      sort_k(sc) = k - 1;
-      sort_k1(sc) = k - 1;
-      push_stack_direct(sc, OP_SORT);
-      return(false);
-    }
-  return(true);
-}
-
-static bool op_sort3(s7_scheme *sc)
-{
-  s7_int n = sort_n(sc);
-  s7_pointer lx;
-  if (n <= 0)
-    {
-      sc->value = car(sc->args);
-      return(true);
-    }
-  lx = sort_data(sc, 0);
-  sort_data(sc, 0) = sort_data(sc, n);
-  sort_data(sc, n) = lx;
-  sort_n(sc) = n - 1;
-  sort_k1(sc) = 0;
-  push_stack_direct(sc, OP_SORT3);
-  return(false);
-}
-
+/* s7_sort implementation moved to src/s7_sort.c */
 
 /* -------- hash tables -------- */
 
@@ -25808,7 +24078,7 @@ static s7_pointer implicit_index_checked(s7_scheme *sc, s7_pointer obj, s7_point
   return(implicit_index(sc, in_obj, cdr(indices)));
 }
 
-static s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indices)
+s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indices)
 {
   /* (let ((lst '("12" "34"))) (lst 0 1)) -> #\2
    * (let ((lst (list #(1 2) #(3 4)))) (lst 0 1)) -> 2
@@ -60005,6 +58275,22 @@ void s7i_sym_add_semipermanent_object(s7_scheme *sc, s7_pointer obj) { add_semip
 void *s7i_sym_permalloc(s7_scheme *sc, s7_int bytes) { return permalloc(sc, bytes); }
 void s7i_sym_add_saved_pointer(s7_scheme *sc, void *p) { add_saved_pointer(sc, p); }
 void s7i_resize_port_data(s7_scheme *sc, s7_pointer port, s7_int len) { resize_port_data(sc, port, len); }
+bool s7i_sort_p_to_b(opt_info *o) { return p_to_b(o); }
+bool s7i_sort_gt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y) { return gt_b_7pp(sc, x, y); }
+
+int32_t s7i_sort_scheme_strcmp(s7_pointer a, s7_pointer b) { return scheme_strcmp(a, b); }
+void s7i_sort_clear_all_optimizations(s7_scheme *sc, s7_pointer p) { clear_all_optimizations(sc, p); }
+bool s7i_sort_arglist_has_rest(s7_scheme *sc, s7_pointer args) { return arglist_has_rest(sc, args); }
+bool s7i_sort_c_function_is_ok(s7_scheme *sc, s7_pointer x) { return c_function_is_ok(sc, x); }
+s7_pointer s7i_sort_make_let_two(s7_scheme *sc, s7_pointer ol, s7_pointer s1, s7_pointer v1, s7_pointer s2, s7_pointer v2) { return make_let_with_two_slots(sc, ol, s1, v1, s2, v2); }
+s7_pointer s7i_sort_inline_make_let_two(s7_scheme *sc, s7_pointer ol, s7_pointer s1, s7_pointer v1, s7_pointer s2, s7_pointer v2) { return inline_make_let_with_two_slots(sc, ol, s1, v1, s2, v2); }
+
+
+void s7i_sort_push_no_args(s7_scheme *sc, int32_t op, s7_pointer code) { push_stack_no_args(sc, (opcode_t)op, code); }
+void s7i_sort_gc_protect2(s7_scheme *sc, s7_pointer x, s7_pointer y) { gc_protect_2_via_stack(sc, x, y); }
+void s7i_sort_add_vector(s7_scheme *sc, s7_pointer p) { add_vector(sc, p); }
+
+void s7i_sort_vector_fill(s7_pointer vec, s7_pointer obj) { t_vector_fill(vec, obj); }
 block_t *s7i_mallocate(s7_scheme *sc, s7_int size) { return mallocate(sc, size); }
 void s7i_liberate(s7_scheme *sc, block_t *b) { liberate(sc, b); }
 
@@ -60042,7 +58328,6 @@ void s7i_set_original_cur_sc(s7_scheme *sc) { original_cur_sc = sc; }
 
 
 void s7i_vec_update_mark_function(bool is_tv, int32_t typ) { if (is_tv) mark_function[T_VECTOR] = mark_vector_possibly_shared; else mark_function[typ] = mark_int_or_float_vector_possibly_shared; }
-
 const char *s7i_vc_make_type_name(s7_scheme *sc, const char *name, int32_t art) { return make_type_name(sc, name, (article_t)art); }
 void s7i_vc_local_memset(void *s, uint8_t val, size_t n) { local_memset(s, val, n); }
 bool s7i_vc_is_byte(s7_pointer x) { return is_byte(x); }
@@ -60055,3 +58340,19 @@ s7_pointer s7i_vc_implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indic
 s7_pointer s7i_vc_implicit_pair_index_checked(s7_scheme *sc, s7_pointer obj, s7_pointer in_obj, s7_pointer indices) { return implicit_pair_index_checked(sc, obj, in_obj, indices); }
 s7_pointer s7i_vc_copy_proper_list(s7_scheme *sc, s7_pointer lst) { return copy_proper_list(sc, lst); }
 void s7i_vc_wrong_num_args(s7_scheme *sc, const char *msg, s7_int len, s7_pointer args) { wrong_number_of_arguments_error_nr(sc, msg, len, args); }
+/* s7i_lc_ bridges for static s7.c helpers called from s7_list_core.c */
+s7_cell *s7i_lc_alloc_pointer(s7_scheme *sc) { return alloc_pointer(sc); }
+void s7i_lc_check_free_heap_size(s7_scheme *sc, s7_int sz) { check_free_heap_size(sc, sz); }
+s7_pointer s7i_lc_method_or_bust_ppp(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer typ, int32_t num) { return method_or_bust_ppp(sc, obj, method, x1, x2, x3, typ, num); }
+s7_pointer s7i_lc_mutable_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ, int32_t num) { return mutable_method_or_bust(sc, obj, method, args, typ, num); }
+s7_pointer s7i_lc_methods_or_bust_pp(s7_scheme *sc, s7_pointer obj, s7_pointer m1, s7_pointer m2, s7_pointer x1, s7_pointer x2, s7_pointer typ, s7_int num) { return methods_or_bust_pp(sc, obj, m1, m2, x1, x2, typ, num); }
+bool s7i_lc_scheme_strings_are_equal(s7_pointer x, s7_pointer y) { return scheme_strings_are_equal(x, y); }
+s7_pointer s7i_lc_make_let_two_slots(s7_scheme *sc, s7_pointer ol, s7_pointer s1, s7_pointer v1, s7_pointer s2, s7_pointer v2) { return make_let_with_two_slots(sc, ol, s1, v1, s2, v2); }
+void s7i_lc_clear_all_optimizations(s7_scheme *sc, s7_pointer p) { clear_all_optimizations(sc, p); }
+bool s7i_lc_xc_parts_equal(s7_pointer x, s7_pointer y) { return xc_parts_equal(x, y); }
+s7_pointer s7i_lc_find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer sym) { return find_method_with_let(sc, let, sym); }
+s7_int s7i_lc_sequence_length(s7_scheme *sc, s7_pointer obj) { return sequence_length(sc, obj); }
+bool s7i_lc_sequence_is_empty(s7_scheme *sc, s7_pointer obj) { return sequence_is_empty(sc, obj); }
+s7_pointer s7i_lc_wrong_num_args(s7_scheme *sc, const char *msg, s7_int len, s7_pointer args) { wrong_number_of_arguments_error_nr(sc, msg, len, args); return sc->F; }
+s7_pointer s7i_lc_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args) { return s7_copy_1(sc, caller, args); }
+const char *s7i_lc_ordinal(int i) { return ordinal[i]; }
