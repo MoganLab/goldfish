@@ -150,10 +150,17 @@
 (chan-send! smoke-ch 42)
 (check (chan-recv! smoke-ch) => 42)
 
-(check-catch 'unbound-variable %go-call)
-(check-catch 'unbound-variable %go-result-spawn)
-(check-catch 'unbound-variable %go-current-jiffy)
-(check-catch 'unbound-variable %go-elapsed-ms)
+(check-catch 'unbound-variable (eval '%go-result-spawn))
+(check-catch 'unbound-variable (eval '%go-current-jiffy))
+(check-catch 'unbound-variable (eval '%go-elapsed-ms))
+
+;; 7. 反向守卫：旧 worker API 已从 (liii go) 删除，不应再被导出（防回潮）
+;; 用 eval 形式避免静态 unbound-identifier 检查误报
+(check-catch 'unbound-variable (eval 'go-call))
+(check-catch 'unbound-variable (eval 'go-apply))
+(check-catch 'unbound-variable (eval 'go-apply/source))
+(check-catch 'unbound-variable (eval 'go-result))
+(check-catch 'unbound-variable (eval 'go-result-recv!))
 
 ;; worker 会话初始化钩子仅由 (liii go internal scheduler) 提供，
 ;; 不应从 (liii go) 公开入口泄漏

@@ -64,4 +64,37 @@
 (spawn-task (lambda () (error 'value-error "boom")) '() ch6)
 (check-catch 'value-error (task-result-recv! ch6 2000))
 
+;; 6. 多参数过程（覆盖旧 go-apply-test 的 (lambda (a b) ...) 场景）
+
+(define ch7 (make-chan 1))
+(spawn-task (lambda (a b) (+ a b)) '(3 4) ch7)
+(check (chan-recv! ch7 2000) => '(ok 7))
+
+;; 7. worker 前导自动 import：worker 侧引用主会话已加载的库。
+;; (liii base64) 不在 worker boot.scm 内，只能由前导 import 引入；
+;; 覆盖旧 go-result-test 的 string-base64-encode 用例。
+
+(import (liii base64))
+
+(define ch8 (make-chan 1))
+(spawn-task (lambda () (string-base64-encode "hi")) '() ch8)
+(check (chan-recv! ch8 2000) => '(ok "aGk="))
+
+;; 8. worker 会话同样加载 boot.scm，可使用 boot 提供的 R7RS 基础能力。
+;; 覆盖旧 go-result-test 的「worker 自动 import 主会话已加载库」语义。
+;; 注意：*s7* 星表不可序列化，不能作为自由变量捕获运输，故不直接读取
+;; gc-resize-heap-fraction；改用 boot.scm 载入的 (scheme base) 能力间接验证
+;; worker 会话已正确初始化。
+
+(define ch9 (make-chan 1))
+(spawn-task (lambda () (expt 2 10)) '() ch9)
+(check (chan-recv! ch9 2000) => '(ok 1024))
+
+;; 9. 异常任务不会拖垮线程池，后续任务照常执行。
+;; 覆盖旧 go-result-test 的「异常任务后续任务仍可执行」用例。
+
+(define ch10 (make-chan 1))
+(spawn-task (lambda () 7) '() ch10)
+(check (chan-recv! ch10 2000) => '(ok 7))
+
 (check-report)

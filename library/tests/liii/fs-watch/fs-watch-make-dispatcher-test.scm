@@ -32,29 +32,30 @@
   (fs-watch-dispatch! cbs 'tok (make-fs-event 'modified "/p/h" #f))
 ) ;let*
 
-;; worker 会话内重建并调用（go-result 全链路）
-(let* ((rch
-         (go-result
-           (let* ((src-list '((modified
-                                . "(lambda (ctx ev) (list 'rebuilt ctx (fs-event-path ev)))"))
-                  ) ;src-list
-                  (cbs (fs-watch-make-dispatcher src-list))
-                 ) ;
-             (if (procedure? (cdr (assoc 'modified cbs)))
-               (list 'ok
-                ((cdr (assoc 'modified cbs))
-                 'tok
-                 (%fs-event-from-alist '((type . modified) (path . "/w/h")))
-                ) ;
-               ) ;list
-               (list 'bad cbs)
-             ) ;if
-           ) ;let*
-         ) ;go-result
-       ) ;rch
-       (r (go-result-recv! rch 10000))
-      ) ;
-  (check r => '(ok (rebuilt tok "/w/h")))
+;; worker 会话内重建并调用（spawn-task 全链路）
+(let* ((rch (make-chan 1)))
+  (spawn-task
+    (lambda ()
+      (let* ((src-list '((modified
+                           . "(lambda (ctx ev) (list 'rebuilt ctx (fs-event-path ev)))"))
+             ) ;src-list
+             (cbs (fs-watch-make-dispatcher src-list))
+            ) ;
+        (if (procedure? (cdr (assoc 'modified cbs)))
+          (list 'ok
+           ((cdr (assoc 'modified cbs))
+            'tok
+            (%fs-event-from-alist '((type . modified) (path . "/w/h")))
+           ) ;
+          ) ;list
+          (list 'bad cbs)
+        ) ;if
+      ) ;let*
+    ) ;lambda
+    '()
+    rch
+  ) ;spawn-task
+  (check (task-result-recv! rch 10000) => '(ok (rebuilt tok "/w/h")))
 ) ;let*
 
 (check-report)

@@ -1,9 +1,9 @@
-;; go-apply/source
+;; spawn-task/source
 ;; 复现 issue #1226 的回归测试：JSON true/false/null 符号跨 s7 会话混用。
 ;;
 ;; 语法
 ;; ----
-;; (go-apply/source src env args ch)
+;; (spawn-task/source src env args ch)
 ;;
 ;; 参数
 ;; ----
@@ -76,7 +76,7 @@
 (let loop
   ((i 0))
   (when (< i *n*)
-    (go-apply/source *worker-task* (rootlet) (list bar-ch) res-ch)
+    (spawn-task/source *worker-task* (rootlet) (list bar-ch) res-ch)
     (loop (+ i 1))
   ) ;when
 ) ;let
@@ -133,7 +133,7 @@
 (define *mem-r0* (rss))
 
 (define mem-ch (make-chan 1))
-(go-apply/source *mem-task* (rootlet) (list bar-ch) mem-ch)
+(spawn-task/source *mem-task* (rootlet) (list bar-ch) mem-ch)
 (chan-send! bar-ch 'go 5000)
 (check (cadr (chan-recv! mem-ch 120000)) => 'done)
 (gc)
