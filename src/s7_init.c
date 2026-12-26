@@ -58,6 +58,7 @@ void initialize_recur_stack(s7_scheme *sc);
 Vectorized void t_vector_fill(s7_pointer vec, s7_pointer obj);
 vdims_t *make_wrap_only(s7_scheme *sc);
 s7_cell *s7i_alloc_pointer_for_init(s7_scheme *sc);
+s7_pointer s7i_new_symbol_libc(s7_scheme *sc);
 void add_semipermanent_let_or_slot(s7_scheme *sc, s7_pointer obj);
 void init_wrappers(s7_scheme *sc);
 void init_standard_ports(s7_scheme *sc);
@@ -893,7 +894,7 @@ void s7_repl(s7_scheme *sc)
   if (val)
     {
       s7_pointer libs = global_slot(sc->libraries_symbol);
-      s7_define(sc, sc->rootlet, new_symbol(sc, "*libc*", 6, hash, hash % SYMBOL_TABLE_SIZE), let);
+      s7_define(sc, sc->rootlet, s7i_new_symbol_libc(sc), let);
       slot_set_value(libs, cons(sc, cons(sc, s7_make_semipermanent_string(sc, "libc.scm"), let), slot_value(libs)));
     }
   s7_set_curlet(sc, old_let);       /* restore incoming (curlet) */

@@ -63530,6 +63530,7 @@ s7_pointer s7i_open_format_port(s7_scheme *sc) { return open_format_port(sc); }
 /* ========================================== */
 
 s7_cell *s7i_alloc_pointer_for_init(s7_scheme *sc) { return alloc_pointer(sc); }
+s7_pointer s7i_new_symbol_libc(s7_scheme *sc) { s7_uint hash = raw_string_hash((const uint8_t *)"*libc*", 6); return new_symbol(sc, "*libc*", 6, hash, hash % SYMBOL_TABLE_SIZE); }
 #if S7_DEBUGGING || ((DISABLE_FILE_OUTPUT || POINTER_32) && (!WITH_GCC))
 s7_scheme *s7i_get_cur_sc(void) { return cur_sc; }
 void s7i_set_cur_sc(s7_scheme *sc) { cur_sc = sc; }
