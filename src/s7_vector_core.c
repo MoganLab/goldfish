@@ -585,7 +585,7 @@ s7_pointer s7i_make_simple_complex_vector(s7_scheme *sc, s7_int len)
 
 s7_complex s7i_to_c_complex(s7_pointer z)
 {
-  return(s7i_to_c_complex(z));
+  return(s7_to_c_complex(z));
 }
 
 s7_pointer s7i_vector_fill_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
