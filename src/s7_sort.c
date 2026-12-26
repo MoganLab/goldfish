@@ -48,6 +48,11 @@ extern s7_pointer an_eq_func_string, a_sequence_string;
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+s7_pointer make_vector_1(s7_scheme *sc, s7_int len, bool filled, uint8_t typ);
+s7_pointer c_complex_to_s7(s7_scheme *sc, s7_complex z);
+void s7i_sort_vector_fill(s7_pointer vec, s7_pointer obj);
+void s7i_check_free_heap_size(s7_scheme *sc, s7_int size);
+s7_complex s7i_to_c_complex(s7_pointer z);
 
 /* -------------------------------- sort! -------------------------------- */
 static int32_t dbl_less(const void *x1, const void *x2)
@@ -595,7 +600,7 @@ s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 	    s7_pointer *elements = s7_vector_elements(vec);
 	    s7i_sort_gc_protect2(sc, vec, data);
 	    s7i_sort_add_vector(sc, vec);
-	    check_free_heap_size(sc, len);
+	    s7i_check_free_heap_size(sc, len);
 	    if (is_float_vector(data))
 	      for (s7_int i = 0; i < len; i++) elements[i] = make_real_unchecked(sc, float_vector(data, i));
 	    else
@@ -610,7 +615,7 @@ s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 		else
 		  if (is_int_vector(data))
 		    for (s7_int i = 0; i < len; i++) int_vector(data, i) = integer(elements[i]);
-		  else for (s7_int i = 0; i < len; i++) complex_vector(data, i) = s7_to_c_complex(elements[i]);
+		  else for (s7_int i = 0; i < len; i++) complex_vector(data, i) = s7i_to_c_complex(elements[i]);
 		unstack_gc_protect(sc);
 		return(data);
 	      }
@@ -673,7 +678,7 @@ s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
       s7_int n = len - 1;
       s7_int k = (n / 2) + 1;
       s7_pointer lx = make_simple_vector(sc, (sc->safety <= no_safety) ? 4 : 6);
-      t_vector_fill(lx, sc->nil); /* make_mutable_integer below can trigger GC, so all elements of lx must be legit */
+      s7i_sort_vector_fill(lx, sc->nil); /* make_mutable_integer below can trigger GC, so all elements of lx must be legit */
       begin_temp(sc->y, lx);
       vector_element(lx, 0) = make_mutable_integer(sc, n);
       vector_element(lx, 1) = make_mutable_integer(sc, k);

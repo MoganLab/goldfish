@@ -61006,6 +61006,7 @@ void s7i_sort_push_no_args(s7_scheme *sc, int32_t op, s7_pointer code) { push_st
 void s7i_sort_gc_protect2(s7_scheme *sc, s7_pointer x, s7_pointer y) { gc_protect_2_via_stack(sc, x, y); }
 void s7i_sort_add_vector(s7_scheme *sc, s7_pointer p) { add_vector(sc, p); }
 
+void s7i_sort_vector_fill(s7_pointer vec, s7_pointer obj) { t_vector_fill(vec, obj); }
 block_t *s7i_mallocate(s7_scheme *sc, s7_int size) { return mallocate(sc, size); }
 void s7i_liberate(s7_scheme *sc, block_t *b) { liberate(sc, b); }
 
