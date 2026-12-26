@@ -43,7 +43,7 @@ static inline bool s7_hash_is_inf(s7_double x) { return ((x == x) && is_NaN(x - 
 double s7i_hash_creal(s7_complex z);
 s7_pointer numbers_are_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y);
 s7_int proper_list_length(s7_pointer a);
-s7_pointer s7i_hash_g_num_eq(s7_scheme *sc, s7_pointer args);
+s7_pointer g_num_eq(s7_scheme *sc, s7_pointer args);
 bool s7i_hash_xc_parts_equal_b(s7_pointer x, s7_pointer y);
 bool s7i_hash_is_nan_b(s7_scheme *sc, s7_pointer x);
 void s7i_hash_add_hash_table(s7_scheme *sc, s7_pointer p);
@@ -1078,7 +1078,7 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 		  hash_table_mapper(table) = char_eq_hash_map;
 		  return(table);
 		}
-	      if (c_function_call(proc) == s7i_hash_g_num_eq)
+	      if (c_function_call(proc) == g_num_eq)
 		{
 		  if ((is_typed_hash_table(table)) &&
 		      (hash_table_key_typer(table) == global_value(sc->is_integer_symbol)))

@@ -58228,7 +58228,6 @@ s7_pointer s7i_err_object_to_string_truncated(s7_scheme *sc, s7_pointer obj) { r
 bool s7i_hash_xc_parts_equal_b(s7_pointer x, s7_pointer y) { return xc_parts_equal(x, y); }
 bool s7i_hash_is_nan_b(s7_scheme *sc, s7_pointer x) { return is_nan_b_7p(sc, x); }
 void s7i_hash_add_hash_table(s7_scheme *sc, s7_pointer p) { add_hash_table(sc, p); }
-s7_pointer s7i_hash_g_num_eq(s7_scheme *sc, s7_pointer args) { return g_num_eq(sc, args); }
 
 double s7i_hash_creal(s7_complex z) { return creal(z); }
 s7_uint s7i_sym_raw_string_hash(const uint8_t *key, s7_int len) { return raw_string_hash(key, len); }
