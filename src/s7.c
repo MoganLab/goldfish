@@ -50555,7 +50555,6 @@ s7_pointer s7i_fx_s_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { ret
 s7_pointer s7i_fx_g_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return g_lookup(sc, sym, expr); }
 s7_pointer s7i_fx_lookup_global(s7_scheme *sc, s7_pointer sym) { return lookup_global(sc, sym); }
 s7_pointer s7i_fx_wrap_integer(s7_scheme *sc, s7_int n) { return wrap_integer(sc, n); }
-uint32_t s7i_fx_s7_next_random(s7_scheme *sc) { return s7_next_random(sc); }
 s7_int s7i_fx_let_length(s7_scheme *sc, s7_pointer let) { return let_length(sc, let); }
 s7_pointer s7i_fx_remainder_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) { return remainder_p_pi(sc, x, y); }
 s7_pointer s7i_fx_leq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) { return leq_p_pp(sc, x, y); }
@@ -50620,3 +50619,5 @@ s7_pointer s7i_fxb2_let_ref(s7_scheme *sc, s7_pointer let, s7_pointer sym) { ret
 s7_pointer s7i_fxb2_safe_list_if_possible(s7_scheme *sc, s7_int num_args) { return safe_list_if_possible(sc, num_args); }
 s7_pointer s7i_fxb2_make_list(s7_scheme *sc, s7_int len, s7_pointer init) { return make_list(sc, len, init); }
 
+
+double s7i_fx_s7_next_random(s7_pointer r) { return s7_next_random(r); }
