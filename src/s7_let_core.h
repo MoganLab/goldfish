@@ -15,7 +15,7 @@ extern "C" {
 #endif
 
 s7_pointer make_semipermanent_let(s7_scheme *sc, s7_pointer vars);
-extern inline s7_pointer checked_slot_set_value(s7_scheme *sc, s7_pointer slot, s7_pointer value);
+s7_pointer checked_slot_set_value(s7_scheme *sc, s7_pointer slot, s7_pointer value);
 s7_pointer let_fill(s7_scheme *sc, s7_pointer args);
 s7_int let_length(s7_scheme *sc, s7_pointer let);
 void slot_set_setter(s7_pointer slot, s7_pointer val);

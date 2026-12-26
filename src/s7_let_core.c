@@ -61,7 +61,7 @@ s7_pointer make_semipermanent_let(s7_scheme *sc, s7_pointer vars)
   return(let);
 }
 
-extern inline s7_pointer checked_slot_set_value(s7_scheme *sc, s7_pointer slot, s7_pointer value)
+extern s7_pointer checked_slot_set_value(s7_scheme *sc, s7_pointer slot, s7_pointer value)
 {
   if (slot_has_setter(slot))
     slot_set_value(slot, call_setter(sc, slot, value));
