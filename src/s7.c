@@ -63050,7 +63050,7 @@ in the file, or by the function."
 }
 
 #if !MS_WINDOWS
-static pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
 /* s7i_is_bignum_object moved to src/s7_init.c */

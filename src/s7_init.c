@@ -27,6 +27,9 @@
 #include "s7_liii_hash_table.h"
 #include "s7_liii_tree.h"
 #include "s7_init.h"
+#if !MS_WINDOWS
+extern pthread_mutex_t init_lock;
+#endif
 #include "s7_starlet.h"
 s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_int len, s7_uint hash, uint32_t location);
 s7_pointer set_clist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2);
