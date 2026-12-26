@@ -12,6 +12,10 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #ifndef S7_DEFS_H
 #define S7_DEFS_H
 
