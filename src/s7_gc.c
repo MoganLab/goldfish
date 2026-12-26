@@ -486,7 +486,7 @@ void mark_typed_vector_1(s7_pointer vect, s7_int top) /* for typed vectors with 
   mark_vector_1(vect, top);
 }
 
-inline void mark_slot(s7_pointer slot)
+static inline void mark_slot(s7_pointer slot)
 {
   set_mark(T_Slt(slot));
   gc_mark(slot_value(slot));
