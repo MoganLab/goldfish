@@ -183,6 +183,7 @@ target ("goldfish") do
     add_files ("src/scheme_char.cpp")
     add_files ("src/s7.c", {languages = "c11"})
     add_files ("src/s7_let_core.c", {languages = "c11"})
+    add_files ("src/s7_hash.c", {languages = "c11"})
     add_files ("src/s7_gc.c", {languages = "c11"})
     add_files ("src/s7_list_core.c", {languages = "c11"})
     add_files ("src/s7_sort.c", {languages = "c11"})
