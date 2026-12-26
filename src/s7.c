@@ -170,6 +170,7 @@
 #include "s7_starlet.h"
 #include "s7_defs.h"
 #include "s7_load.h"
+#include "s7_symbol.h"
 #include "s7_reader.h"
 #include "s7_error.h"
 #include "s7_init.h"
@@ -3823,7 +3824,6 @@ void mark_continuation(s7_pointer cc);
 void mark_dynamic_wind(s7_pointer dw);
 
 static void free_hash_table(s7_scheme *sc, s7_pointer table);
-static void remove_gensym_from_symbol_table(s7_scheme *sc, s7_pointer sym);
 static void cull_weak_hash_table(s7_scheme *sc, s7_pointer table);
 
 static void sweep(s7_scheme *sc)
@@ -5556,99 +5556,11 @@ static inline s7_uint raw_string_hash(const uint8_t *key, s7_int len) /* used in
     }
 }
 
-static uint8_t *alloc_symbol(s7_scheme *sc)
-{
-  #define SYMBOL_SIZE (3 * sizeof(s7_cell) + sizeof(block_t))
-  #define ALLOC_SYMBOL_SIZE (64 * SYMBOL_SIZE)
-  uint8_t *result;
-  if (sc->alloc_symbol_k == ALLOC_SYMBOL_SIZE)
-    {
-      sc->alloc_symbol_cells = (uint8_t *)Malloc(ALLOC_SYMBOL_SIZE);
-      add_saved_pointer(sc, sc->alloc_symbol_cells);
-      sc->alloc_symbol_k = 0;
-    }
-  result = &(sc->alloc_symbol_cells[sc->alloc_symbol_k]);
-  sc->alloc_symbol_k += SYMBOL_SIZE;
-  return(result);
-}
+/* alloc_symbol moved to src/s7_symbol.c */
 
-s7_pointer make_semipermanent_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
-{
-  s7_pointer slot = alloc_pointer(sc);
-  set_full_type(slot, T_SLOT | T_UNHEAP);
-  slot_set_symbol_and_value(slot, symbol, value);
-  return(slot);
-}
+/* make_semipermanent_slot moved to src/s7_symbol.c */
 
-static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_int len, s7_uint hash, uint32_t location) /* inline useless here 20-Oct-22 */
-{
-  /* name might not be null-terminated, these are semipermanent symbols even in s7_gensym; g_gensym handles everything separately */
-  uint8_t *base = alloc_symbol(sc);
-  const s7_pointer new_sym = (s7_pointer)base;
-  const s7_pointer str = (s7_pointer)(base + sizeof(s7_cell));
-  const s7_pointer p = (s7_pointer)(base + 2 * sizeof(s7_cell));
-  uint8_t *val = (uint8_t *)permalloc(sc, len + 1);
-  memcpy((void *)val, (const void *)name, len);
-  val[len] = '\0';
-
-  full_type(str) = T_STRING | T_IMMUTABLE | T_UNHEAP;       /* avoid debugging confusion involving set_type (also below) */
-  string_length(str) = len;
-  string_value(str) = (char *)val;
-  string_hash(str) = hash;
-
-  full_type(new_sym) = T_SYMBOL | T_UNHEAP;
-  symbol_set_name_cell(new_sym, str);
-  set_global_slot(new_sym, sc->undefined);  /* undefined_slot? */
-  symbol_info(new_sym) = (block_t *)(base + 3 * sizeof(s7_cell));
-  set_initial_value(new_sym, sc->undefined);
-  symbol_set_local_slot_unchecked_and_unincremented(new_sym, 0LL, sc->undefined);
-  set_big_symbol_tag(new_sym, 0);
-  set_small_symbol_tag(new_sym, 0);
-  symbol_clear_shadows(new_sym);
-  symbol_clear_ctr(new_sym); /* alloc_symbol uses malloc */
-  symbol_clear_type(new_sym);
-
-  if ((len > 1) &&                                    /* not 0, otherwise : is a keyword */
-      ((name[0] == ':') || (name[len - 1] == ':')))   /* see s7test under keyword? for troubles if both colons are present */
-    {
-      s7_pointer slot, ksym;
-      set_type_bit(new_sym, T_IMMUTABLE | T_KEYWORD);
-      set_optimize_op(str, OP_CONSTANT);
-      ksym = make_symbol(sc, (name[0] == ':') ? (const char *)(name + 1) : name, len - 1);
-      keyword_set_symbol(new_sym, ksym);
-      set_has_keyword(ksym);
-      /* the keyword symbol needs to be semipermanent (not a gensym) else we have to laboriously gc-protect it */
-      if ((is_gensym(ksym)) &&
-	  (in_heap(ksym)))
-	remove_gensym_from_heap(sc, ksym);
-      slot = make_semipermanent_slot(sc, new_sym, new_sym);
-      set_global_slot(new_sym, slot);
-      set_local_slot(new_sym, slot);
-      set_immutable_slot(slot);
-      /* we need to include this keyword in the symbol-table */
-    }
-  full_type(p) = T_PAIR | T_IMMUTABLE | T_UNHEAP;  /* add x to the symbol table */
-  set_car(p, new_sym);
-  set_cdr_unchecked(p, vector_element(sc->symbol_table, location));
-  vector_element(sc->symbol_table, location) = p;
-  pair_set_raw_hash(p, hash);
-  pair_set_raw_len(p, (s7_uint)len); /* symbol name length, so it ought to fit! */
-  pair_set_raw_name(p, string_value(str));
-
-#if 0
-  { /* high 6 bytes are probably unused, and index */
-    uint32_t high_bits = block_size(symbol_info(new_sym)) >> 32;
-    int32_t index = block_index(symbol_info(new_sym));
-    if (high_bits != 0) fprintf(stderr, "%x ", high_bits);
-    /* for use of index, need this above:
-     * block_set_index(symbol_info(new_sym), location); symbol_location(new_sym), if gensym clear before free, or use only if not gensym
-     *    or use sz bits instead -- only useful in remove_gensym_from_symbol_table.
-     * if (index != location) fprintf(stderr, "index: %d ", index);
-     */
-  }
-#endif
-  return(new_sym);
-}
+/* new_symbol moved to src/s7_symbol.c */
 
 static Inline s7_pointer inline_make_symbol(s7_scheme *sc, const char *name, s7_int len) /* inline out: ca 40=2% in tload */
 { /* name here might not be null-terminated or aligned */
@@ -5675,116 +5587,25 @@ s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len) {return(inli
 
 s7_pointer s7_make_symbol(s7_scheme *sc, const char *name) {return(inline_make_symbol(sc, name, safe_strlen(name)));}
 
-static s7_pointer symbol_table_find_by_name(s7_scheme *sc, const char *name, s7_uint hash, uint32_t location, s7_int len)
-{
-  for (s7_pointer syms = vector_element(sc->symbol_table, location); is_pair(syms); syms = cdr(syms))
-    if ((hash == pair_raw_hash(syms)) &&
-	(strings_are_equal_with_length(name, pair_raw_name(syms), len)))
-      return(car(syms));
-  return(sc->nil);
-}
+/* symbol_table_find_by_name moved to src/s7_symbol.c */
 
-s7_pointer s7_symbol_table_find_name(s7_scheme *sc, const char *name)
-{
-  s7_int len = safe_strlen(name);
-  s7_uint hash = raw_string_hash((const uint8_t *)name, len);
-  s7_pointer result = symbol_table_find_by_name(sc, name, hash, hash % SYMBOL_TABLE_SIZE, len);
-  return((is_null(result)) ? NULL : result);
-}
+/* s7_symbol_table_find_name moved to src/s7_symbol.c */
 
 
 /* -------------------------------- symbol-table -------------------------------- */
 extern inline s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
 
-static s7_pointer g_symbol_table(s7_scheme *sc, s7_pointer unused_args)
-{
-  #define H_symbol_table "(symbol-table) returns a vector containing the current contents (symbols) of s7's symbol-table"
-  #define Q_symbol_table s7_make_signature(sc, 1, sc->is_vector_symbol)
+/* g_symbol_table moved to src/s7_symbol.c */
 
-  int32_t syms = 0;
-  s7_pointer *entries = vector_elements(sc->symbol_table);
+/* s7_for_each_symbol_name moved to src/s7_symbol.c */
 
-  /* this can't be optimized by returning the actual symbol-table (a vector of lists), because
-   *    gensyms can cause the table's lists and symbols to change at any time.  This wreaks havoc
-   *    on traversals like for-each.  So, symbol-table returns a snap-shot of the table contents
-   *    at the time it is called.
-   * can be called in gdb: p display(s7_eval_c_string(sc, "(for-each (lambda (x) (when (gensym? x) (format *stderr* \"~A \" x))) (symbol-table))"))
-   */
-  for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++)
-    for (s7_pointer symlist = entries[i]; is_pair(symlist); symlist = cdr(symlist))
-      syms++;
-  if (syms > sc->max_vector_length)
-    error_nr(sc, sc->out_of_range_symbol,
-	     set_elist_3(sc, wrap_string(sc, "symbol-table size, ~D, is greater than (*s7* 'max-vector-length), ~D", 68),
-			 wrap_integer(sc, syms), wrap_integer(sc, sc->max_vector_length)));
-  {
-    const s7_pointer vec = make_simple_vector(sc, syms);
-    s7_pointer *els = vector_elements(vec);
-    set_is_symbol_table(vec);
-    for (int32_t i = 0, j = 0; i < SYMBOL_TABLE_SIZE; i++)
-      for (s7_pointer symlist = entries[i]; is_pair(symlist); symlist = cdr(symlist))
-	els[j++] = car(symlist);
-    return(vec);
-  }
-}
-
-bool s7_for_each_symbol_name(s7_scheme *sc, bool (*symbol_func)(const char *symbol_name, void *data), void *data)
-{
-  /* this includes the special constants #<unspecified> and so on for simplicity -- are there any others? */
-  for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++)
-    for (s7_pointer syms = vector_element(sc->symbol_table, i); is_pair(syms); syms = cdr(syms))
-      if (symbol_func(symbol_name(car(syms)), data))
-	return(true);
-  return((symbol_func("#t", data))             || (symbol_func("#f", data))             ||
-	 (symbol_func("#<unspecified>", data)) || (symbol_func("#<undefined>", data))   ||
-	 (symbol_func("#<eof>", data))         ||
-	 (symbol_func("#true", data))          || (symbol_func("#false", data)));
-}
-
-bool s7_for_each_symbol(s7_scheme *sc, bool (*symbol_func)(const char *symbol_name, void *data), void *data)
-{
-  for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++)
-    for (s7_pointer syms = vector_element(sc->symbol_table, i); is_pair(syms); syms = cdr(syms))
-      if (symbol_func(symbol_name(car(syms)), data))
-	return(true);
-  return(false);
-}
+/* s7_for_each_symbol moved to src/s7_symbol.c */
 
 
 /* -------------------------------- gensym -------------------------------- */
-static void remove_gensym_from_symbol_table(s7_scheme *sc, s7_pointer sym)
-{
-  /* sym is a free cell at this point (we're called after the GC), but the name_cell is still intact */
-  const uint32_t location = string_hash(symbol_name_cell(sym)) % SYMBOL_TABLE_SIZE;
-  s7_pointer symbols = vector_element(sc->symbol_table, location);
-  if (car(symbols) == sym)
-    vector_element(sc->symbol_table, location) = cdr(symbols);
-  else
-    for (s7_pointer syms = cdr(symbols); is_pair(syms); symbols = syms, syms = cdr(syms))
-      if (car(syms) == sym)
-	{
-	  set_cdr_unchecked(symbols, cdr(syms)); /* delete z */
-	  return;
-	}
-}
+/* remove_gensym_from_symbol_table moved to src/s7_symbol.c */
 
-s7_pointer s7_gensym(s7_scheme *sc, const char *prefix)
-{
-  const s7_int len = safe_strlen(prefix) + 32;
-  block_t *b = mallocate(sc, len);
-  char *name = (char *)block_data(b);
-  /* there's no point in heroic efforts here to avoid name collisions -- the user can screw up no matter what we do */
-  name[0] = '\0';
-  {
-    s7_int slen = catstrs(name, len, "{", (prefix) ? prefix : "", "}-", pos_int_to_str_direct(sc, sc->gensym_counter++), (char *)NULL);
-    s7_uint hash = raw_string_hash((const uint8_t *)name, slen);
-    int32_t location = hash % SYMBOL_TABLE_SIZE;
-    s7_pointer x = new_symbol(sc, name, slen, hash, location);  /* unheaped, safe against GC */
-    set_type_bit(x, T_GENSYM);
-    liberate(sc, b);
-    return(x);
-  }
-}
+/* s7_gensym moved to src/s7_symbol.c */
 
 bool is_gensym_b_p(s7_pointer g) {return((is_symbol(g)) && (is_gensym(g)));}
 
@@ -5792,96 +5613,7 @@ bool is_gensym_b_p(s7_pointer g) {return((is_symbol(g)) && (is_gensym(g)));}
   #define H_is_gensym "(gensym? sym) returns #t if sym is a gensym"
   #define Q_is_gensym sc->pl_bt
 
-static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
-{
-  #define H_gensym "(gensym (prefix \"gensym\")) returns a new, unused symbol"
-  #define Q_gensym s7_make_signature(sc, 2, sc->is_gensym_symbol, sc->is_string_symbol)
-
-  const char *prefix;
-  s7_int plen;
-
-  /* get symbol name */
-  if (is_pair(args))
-    {
-      s7_pointer gname = car(args);
-      if (!is_string(gname))
-	return(sole_arg_method_or_bust(sc, gname, sc->gensym_symbol, args, sc->type_names[T_STRING]));
-      prefix = string_value(gname);
-      plen = string_length(gname); /* was safe_strlen(prefix): were we stopping at #\null deliberately? */
-    }
-  else
-    {
-      prefix = "gensym";
-      plen = 6;
-    }
-
-  {
-    s7_int len = plen + 32; /* why 32 -- we need room for the gensym_counter integer, but (length "9223372036854775807") = 19, see gensym name collision loop below */
-    /* it might be better (less predictable) to use a random number instead of gensym_counter, but that looks messy */
-    block_t *b = mallocate(sc, len + sizeof(block_t) + 2 * sizeof(s7_cell));
-    char *base = (char *)block_data(b);
-    s7_pointer str = (s7_cell *)base;
-    s7_pointer stc = (s7_cell *)(base + sizeof(s7_cell));
-    block_t *ib = (block_t *)(base + 2 * sizeof(s7_cell));
-    char *name = (char *)(base + sizeof(block_t) + 2 * sizeof(s7_cell));
-    name[0] = '{';
-    memcpy((void *)(name + 1), prefix, plen); /* memcpy is ok with plen==0, I think */
-    name[plen + 1] = '}';
-    name[plen + 2] = '-'; /* {gensym}-nnn */
-
-    {
-      s7_pointer new_gensym;
-      s7_uint hash;
-      uint32_t location;
-      s7_int nlen;
-      while (true)
-	{
-	  const char *p = pos_int_to_str(sc, sc->gensym_counter++, &len, '\0');
-	  memcpy((void *)(name + plen + 3), (void *)p, len);
-	  nlen = len + plen + 2;
-	  name[nlen] = '\0';
-	  hash = raw_string_hash((const uint8_t *)name, nlen);
-	  location = hash % SYMBOL_TABLE_SIZE;
-	  if (is_null(symbol_table_find_by_name(sc, name, hash, location, nlen))) break;
-	  if (sc->safety > no_safety)
-	    s7_warn(sc, nlen + 25, "%s collides with gensym?\n", name);
-	}
-
-      /* make-string for symbol name */
-      if (S7_DEBUGGING) full_type(str) = 0; /* here and below, this is needed to avoid set_type check errors (mallocate above) */
-      set_full_type(str, T_STRING | T_IMMUTABLE); /* was T_UNHEAP? 17-Mar-25 */
-      string_length(str) = nlen;
-      string_value(str) = name;
-      string_hash(str) = hash;
-
-      /* allocate the symbol in the heap so GC'd when inaccessible */
-      new_cell(sc, new_gensym, T_SYMBOL | T_GENSYM);
-      symbol_set_name_cell(new_gensym, str);
-      symbol_info(new_gensym) = ib;
-      set_global_slot(new_gensym, sc->undefined);   /* undefined_slot? */
-      set_initial_value(new_gensym, sc->undefined);
-      symbol_set_local_slot_unchecked(new_gensym, 0LL, sc->undefined);
-      symbol_clear_ctr(new_gensym);
-      set_big_symbol_tag(new_gensym, 0);
-      set_small_symbol_tag(new_gensym, 0);
-      symbol_clear_shadows(new_gensym);
-      symbol_clear_type(new_gensym);
-      gensym_block(new_gensym) = b;
-
-      /* place new symbol in symbol-table */
-      if (S7_DEBUGGING) full_type(stc) = 0;
-      set_full_type(stc, T_PAIR | T_IMMUTABLE); /* was T_UNHEAP? 17-Mar-25 */
-      set_car(stc, new_gensym);
-      set_cdr_unchecked(stc, vector_element(sc->symbol_table, location));
-      vector_element(sc->symbol_table, location) = stc;
-      pair_set_raw_hash(stc, hash);
-      pair_set_raw_len(stc, (s7_uint)string_length(str));
-      pair_set_raw_name(stc, string_value(str));
-
-      add_gensym(sc, new_gensym);
-      return(new_gensym);
-    }}
-}
+/* g_gensym moved to src/s7_symbol.c */
 
 
 /* -------------------------------- syntax? -------------------------------- */
@@ -5920,17 +5652,9 @@ s7_pointer s7i_nil_string(void) {return(nil_string);}
 s7_pointer s7i_set_plist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2) {return(set_plist_2(sc, x1, x2));}
 s7_pointer s7i_set_ulist_1(s7_scheme *sc, s7_pointer x1, s7_pointer x2) {return(set_ulist_1(sc, x1, x2));}
 
-void s7i_string_append_length_error(s7_scheme *sc, s7_pointer caller, s7_int len)
-{
-  error_nr(sc, sc->out_of_range_symbol,
-           set_elist_4(sc, wrap_string(sc, "~S new string length, ~D, is larger than (*s7* 'max-string-length): ~D", 70),
-                       caller, wrap_integer(sc, len), wrap_integer(sc, sc->max_string_length)));
-}
+/* s7i_string_append_length_error moved to src/s7_symbol.c */
 
-bool s7i_is_string_append_or_symbol_caller(s7_scheme *sc, s7_pointer caller)
-{
-  return((caller == sc->string_append_symbol) || (caller == sc->symbol_symbol));
-}
+/* s7i_is_string_append_or_symbol_caller moved to src/s7_symbol.c */
 
 void s7i_set_string_value(s7_pointer str, const char *val) {string_value(str) = (char *)val;}
 char *s7i_string_value_ptr(s7_pointer str) {return(string_value(str));}
@@ -5978,130 +5702,28 @@ static inline s7_pointer g_string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_
 /* -------------------------------- symbol -------------------------------- */
 s7_pointer s7i_string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer caller);
 
-static s7_pointer mark_as_symbol_from_symbol(s7_pointer sym)
-{
-  set_is_symbol_from_symbol(sym);
-  return(sym);
-}
+/* mark_as_symbol_from_symbol moved to src/s7_symbol.c */
 
-static s7_pointer g_symbol(s7_scheme *sc, s7_pointer args)
-{
-  #define H_symbol "(symbol str ...) returns its string arguments concatenated and converted to a symbol"
-  #define Q_symbol s7_make_circular_signature(sc, 1, 2, sc->is_symbol_symbol, sc->is_string_symbol)
+/* g_symbol moved to src/s7_symbol.c */
 
-  /* (let ((x 0)) (set! (symbol "x") 12)) ;symbol (a c-function) does not have a setter: (set! (symbol "x") 12)
-   *   (let (((symbol "x") 3)) x) ; bad variable ((symbol "x")
-   *   (let ((x 2)) (+ (symbol "x") 1)) ;+ first argument, x, is a symbol but should be a number
-   *   maybe document this: (symbol...) just returns the symbol
-   *   (let ((x 3)) (+ (symbol->value (symbol "x")) 1)) -> 4, (let ((x 0)) (apply set! (symbol "x") (list 32)) x) -> 32
-   */
-  s7_int len = 0;
-  s7_pointer p;
-
-  for (p = args; is_pair(p); p = cdr(p))
-    if (is_string(car(p)))
-      len += string_length(car(p));
-    else break;
-  if (is_pair(p))
-    {
-      if (is_null(cdr(args)))
-	return(mark_as_symbol_from_symbol(g_string_to_symbol_1(sc, car(args), sc->symbol_symbol)));
-      return(mark_as_symbol_from_symbol(g_string_to_symbol_1(sc, s7i_string_append_1(sc, args, sc->symbol_symbol), sc->symbol_symbol)));
-    }
-  if (len == 0)
-    sole_arg_wrong_type_error_nr(sc, sc->symbol_symbol, car(args), wrap_string(sc, "a non-null string", 17));
-
-  { /* can't use catstrs_direct here because it stops at embedded null */
-    block_t *b = mallocate(sc, len + 1);
-    char *name = (char *)block_data(b);
-    s7_pointer sym;
-    p = args;
-    for (s7_int cur_len = 0; is_pair(p); p = cdr(p))
-      {
-	s7_pointer str = car(p);
-	if (string_length(str) > 0)
-	  {
-	    memcpy((void *)(name + cur_len), (void *)string_value(str), string_length(str));
-	    cur_len += string_length(str);
-	  }}
-    name[len] = '\0';
-    sym = mark_as_symbol_from_symbol(inline_make_symbol(sc, name, len));
-    liberate(sc, b);
-    return(sym);
-  }
-}
-
-static s7_pointer symbol_p_pp(s7_scheme *sc, s7_pointer str1, s7_pointer str2)
-{
-  char buf[256];
-  s7_int len;
-  if ((!is_string(str1)) || (!is_string(str2))) return(g_symbol(sc, set_plist_2(sc, str1, str2)));
-  len = string_length(str1) + string_length(str2);
-  if ((len == 0) || (len >= 256)) return(g_symbol(sc, set_plist_2(sc, str1, str2)));
-  memcpy((void *)buf, (void *)string_value(str1), string_length(str1));
-  memcpy((void *)(buf + string_length(str1)), (void *)string_value(str2), string_length(str2));
-  return(mark_as_symbol_from_symbol(inline_make_symbol(sc, buf, len)));
-}
+/* symbol_p_pp moved to src/s7_symbol.c */
 
 /* -------- symbol-initial-value -------- */
 /* g_symbol_initial_value migrated to s7_scheme_symbol.c */
 #define H_symbol_initial_value "(symbol-initial-value sym) returns the initial binding of the symbol sym"
 #define Q_symbol_initial_value s7_make_signature(sc, 2, sc->T, sc->is_symbol_symbol)
 
-static s7_pointer g_symbol_set_initial_value(s7_scheme *sc, s7_pointer args)
-{
-  const s7_pointer symbol = car(args), value = cadr(args);
-  if (!is_symbol(symbol))
-    wrong_type_error_nr(sc, wrap_string(sc, "set! symbol-initial-value", 25), 1, symbol, sc->type_names[T_SYMBOL]);
-  if (initial_value_is_defined(sc, symbol))
-    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set! (symbol-initial-value '~S); it is immutable", 54), symbol));
-  set_initial_value(symbol, value);
-  if (in_heap(value)) add_semipermanent_object(sc, value);
-  /* should this tie into unlet? */
-  return(value);
-}
+/* g_symbol_set_initial_value moved to src/s7_symbol.c */
 
 s7_pointer s7_symbol_initial_value(s7_pointer symbol) {return(initial_value(symbol));}
 
-bool is_eq_initial_value(s7_pointer symbol, s7_pointer other)
-{
-  const s7_pointer init = initial_value(symbol);
-  if (init == other) return(true);
-  if (is_c_function(init)) return((is_c_function(other)) && (c_function_data(init) == c_function_data(other)));
-  if (is_syntax(init)) return((is_syntax(other)) && (syntax_symbol(init) == syntax_symbol(other)));
-  if (is_unspecified(init)) return(is_unspecified(other));
-  if (is_c_macro(init)) return((is_c_macro(other)) && (c_macro_data(init) == c_macro_data(other)));
-  return(false);
-}
+/* is_eq_initial_value moved to src/s7_symbol.c */
 
-bool is_eq_initial_c_function_data(s7_pointer symbol, s7_pointer s_func)
-{
-  return((is_c_function(s_func)) && (c_function_data(s_func) == c_function_data(initial_value(symbol))));
-}
+/* is_eq_initial_c_function_data moved to src/s7_symbol.c */
 
-static void copy_initial_value(s7_scheme *sc, s7_pointer sym)
-{
-  s7_pointer curval = initial_value(sym);
-  if (!is_symbol(curval)) /* otherwise we end up with a copied symbol */
-    {
-      s7_pointer newval = alloc_pointer(sc);
-      memcpy((void *)newval, (void *)curval, sizeof(s7_cell));
-      set_is_initial_value(newval);
-      set_initial_value(sym, newval);
-      /* fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, string_value(s7_object_to_string(sc, sym, false)), string_value(s7_object_to_string(sc, newval, false))); */
-    }
-}
+/* copy_initial_value moved to src/s7_symbol.c */
 
-s7_pointer s7_symbol_set_initial_value(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
-{
-  if (initial_value(symbol) == sc->undefined)
-    {
-      set_initial_value(symbol, value);
-      /* copy_initial_value(sc, symbol); */
-      if (in_heap(value)) add_semipermanent_object(sc, value);
-    }
-  return(initial_value(symbol));
-}
+/* s7_symbol_set_initial_value moved to src/s7_symbol.c */
 
 
 /* -------- small symbol set -------- */
@@ -61315,6 +60937,19 @@ s7_pointer s7i_ld_open_and_protect_input_string(s7_scheme *sc, s7_pointer str) {
 s7_pointer s7i_err_eval(s7_scheme *sc, int32_t first_op) { return eval(sc, (opcode_t)first_op); }
 void s7i_err_show_stack(s7_scheme *sc) { s7_show_stack(sc); }
 s7_pointer s7i_err_object_to_string_truncated(s7_scheme *sc, s7_pointer obj) { return object_to_string_truncated(sc, obj); }
+s7_uint s7i_sym_raw_string_hash(const uint8_t *key, s7_int len) { return raw_string_hash(key, len); }
+
+/* bridges for s7_symbol.c (keep underlying helpers static/inline) */
+s7_cell *s7i_sym_alloc_pointer(s7_scheme *sc) { return alloc_pointer(sc); }
+void s7i_sym_remove_gensym_from_heap(s7_scheme *sc, s7_pointer x) { remove_gensym_from_heap(sc, x); }
+s7_pointer s7i_sym_sole_arg_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ) { return sole_arg_method_or_bust(sc, obj, method, args, typ); }
+void s7i_sym_add_gensym(s7_scheme *sc, s7_pointer p) { add_gensym(sc, p); }
+s7_pointer s7i_sym_g_string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_pointer caller) { return g_string_to_symbol_1(sc, str, caller); }
+s7_pointer s7i_sym_inline_make_symbol(s7_scheme *sc, const char *name, s7_int len) { return inline_make_symbol(sc, name, len); }
+void s7i_sym_add_semipermanent_object(s7_scheme *sc, s7_pointer obj) { add_semipermanent_object(sc, obj); }
+
+void *s7i_sym_permalloc(s7_scheme *sc, s7_int bytes) { return permalloc(sc, bytes); }
+void s7i_sym_add_saved_pointer(s7_scheme *sc, void *p) { add_saved_pointer(sc, p); }
 void s7i_resize_port_data(s7_scheme *sc, s7_pointer port, s7_int len) { resize_port_data(sc, port, len); }
 block_t *s7i_mallocate(s7_scheme *sc, s7_int size) { return mallocate(sc, size); }
 void s7i_liberate(s7_scheme *sc, block_t *b) { liberate(sc, b); }
