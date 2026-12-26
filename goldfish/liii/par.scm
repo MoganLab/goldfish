@@ -20,13 +20,10 @@
     vector-par-filter
   ) ;export
   (begin
-    ;; (liii go) worker 结果信封协议：(ok value) 或 (error sym irritants)
-    (define (%par-result-error? res)
-      (and (pair? res) (eq? (car res) 'error))
-    ) ;define
-
+    ;; (liii go) 任务结果信封：(ok value) 或 (error tag args)。
+    ;; 统一经 task-result-* 访问器读取，不直接拆裸 list。
     (define (%par-rethrow! err)
-      (apply error (cadr err) (caddr err))
+      (apply error (task-result-error-tag err) (task-result-error-args err))
     ) ;define
 
     ;; Join Barrier：从 ch 收满 count 个信封，全部完成后重抛首个异常
@@ -38,7 +35,7 @@
             (%par-rethrow! first-error)
           ) ;when
           (let ((res (chan-recv! ch)))
-            (loop (+ i 1) (or first-error (and (%par-result-error? res) res)))
+            (loop (+ i 1) (or first-error (and (task-result-error? res) res)))
           ) ;let
         ) ;if
       ) ;let
@@ -79,7 +76,7 @@
     ) ;define
 
     ;; 把 f 的整个 funclet 链摊平进一个新 inlet，并附加 extra-bindings
-    ;; （如 worker 源码引用的 res-ch），作为 go-apply/source 的自由变量
+    ;; （如 worker 源码引用的 res-ch），作为 spawn-task/source 的自由变量
     ;; 捕获环境。
     (define (%par-capture-env f . extra-bindings)
       (let ((e (apply inlet extra-bindings)))
@@ -118,13 +115,13 @@
     ) ;define
 
     ;; 把 worker-src 按 chunk 派发到 worker 池：每个 chunk 一个
-    ;; go-apply/source，结果信封进 done-ch。
+    ;; spawn-task/source，结果信封进 done-ch。
     (define (%par-spawn-chunks worker-src env chunks done-ch)
       (let ((p (vector-length chunks)))
         (let loop
           ((k 0))
           (when (< k p)
-            (go-apply/source worker-src env (list (vector-ref chunks k)) done-ch)
+            (spawn-task/source worker-src env (list (vector-ref chunks k)) done-ch)
             (loop (+ k 1))
           ) ;when
         ) ;let
@@ -246,7 +243,7 @@
       ) ;unless
       (unless (null? l)
         (let* ((n (length l)) (done-ch (make-chan n)))
-          (for-each (lambda (elem) (go-apply f (list elem) done-ch)) l)
+          (for-each (lambda (elem) (spawn-task f (list elem) done-ch)) l)
           (%par-join! done-ch n)
         ) ;let*
       ) ;unless
@@ -260,16 +257,16 @@
         (type-error "par-map: second argument must be a list" l)
       ) ;unless
       (let ((chans (map (lambda (_) (make-chan 1)) l)))
-        (for-each (lambda (elem ch) (go-apply f (list elem) ch)) l chans)
+        (for-each (lambda (elem ch) (spawn-task f (list elem) ch)) l chans)
         ;; Join Barrier：按序读取每个专属通道，收满所有结果
         (let loop
           ((chs chans) (results '()) (first-error #f))
           (if (null? chs)
             (if first-error (%par-rethrow! first-error) (reverse results))
             (let ((res (chan-recv! (car chs))))
-              (if (%par-result-error? res)
+              (if (task-result-error? res)
                 (loop (cdr chs) results (or first-error res))
-                (loop (cdr chs) (cons (cadr res) results) first-error)
+                (loop (cdr chs) (cons (task-result-value res) results) first-error)
               ) ;if
             ) ;let
           ) ;if

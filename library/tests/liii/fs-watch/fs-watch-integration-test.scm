@@ -91,18 +91,18 @@
   ) ;let
 ) ;define
 
-;; 4d. args 路径最小复现：cbs-src 经 go-result vars 序列化传入 worker
-(let* ((src '((modified . "(lambda (ctx ev) 'ok)")))
-       (rch
-         (go-result (src)
-           (let ((cbs (fs-watch-make-dispatcher src)))
-             (procedure? (cdr (assoc 'modified cbs)))
-           ) ;let
-         ) ;go-result
-       ) ;rch
-       (r (go-result-recv! rch 10000))
-      ) ;
-  (check r => #t)
+;; 4d. args 路径最小复现：cbs-src 经 spawn-task 捕获 src 序列化传入 worker
+(let* ((src '((modified . "(lambda (ctx ev) 'ok)"))) (rch (make-chan 1)))
+  (spawn-task
+    (lambda (src)
+      (let ((cbs (fs-watch-make-dispatcher src)))
+        (procedure? (cdr (assoc 'modified cbs)))
+      ) ;let
+    ) ;lambda
+    (list src)
+    rch
+  ) ;spawn-task
+  (check (task-result-recv! rch 10000) => #t)
 ) ;let*
 
 ;; ============================================================

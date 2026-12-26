@@ -1,9 +1,9 @@
-;; go-apply/source
+;; spawn-task/source
 ;; 复现 issue #1224 的回归测试：多 s7 会话并发时 gensym 符号被错误回收。
 ;;
 ;; 语法
 ;; ----
-;; (go-apply/source src env args ch)
+;; (spawn-task/source src env args ch)
 ;;
 ;; 参数
 ;; ----
@@ -55,7 +55,7 @@
 
 (define ch-boot (make-chan 1))
 
-(go-apply/source '(lambda () 'booted) (rootlet) '() ch-boot)
+(spawn-task/source '(lambda () 'booted) (rootlet) '() ch-boot)
 
 (define *probe-result*
   (let ((start (g_now-ms)))
