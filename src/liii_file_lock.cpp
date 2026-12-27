@@ -19,9 +19,11 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <new>
 #include <tbox/tbox.h>
 #include <thread>
+#include <unordered_map>
 
 #ifdef TB_CONFIG_OS_WINDOWS
 #include <windows.h>
@@ -50,7 +52,15 @@ struct FileLockHandle {
   bool locked= false;
 };
 
-static s7_int file_lock_type_tag= -1;
+static std::mutex                             g_file_lock_type_mtx;
+static std::unordered_map<s7_scheme*, s7_int> g_file_lock_type_tags;
+
+static s7_int
+file_lock_type_tag (s7_scheme* sc) {
+  std::lock_guard<std::mutex> lock (g_file_lock_type_mtx);
+  auto                        it= g_file_lock_type_tags.find (sc);
+  return (it != g_file_lock_type_tags.end ()) ? it->second : 0;
+}
 
 static s7_pointer
 file_lock_os_error (s7_scheme* sc, const char* message, int error_code) {
@@ -64,8 +74,8 @@ file_lock_os_error (s7_scheme* sc, const char* message, int error_code) {
 }
 
 static bool
-file_lock_handle_p (s7_pointer obj) {
-  return s7_is_c_object (obj) && s7_c_object_type (obj) == file_lock_type_tag;
+file_lock_handle_p (s7_scheme* sc, s7_pointer obj) {
+  return s7_is_c_object (obj) && s7_c_object_type (obj) == file_lock_type_tag (sc);
 }
 
 static FileLockHandle*
@@ -103,7 +113,7 @@ file_lock_handle_free (void* value) {
 
 static s7_pointer
 f_file_lock_p (s7_scheme* sc, s7_pointer args) {
-  return s7_make_boolean (sc, file_lock_handle_p (s7_car (args)));
+  return s7_make_boolean (sc, file_lock_handle_p (sc, s7_car (args)));
 }
 
 static s7_pointer
@@ -182,7 +192,7 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
 #ifdef TB_CONFIG_OS_WINDOWS
     if (LockFileEx (lock->file, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &lock->overlapped)) {
       lock->locked= true;
-      return s7_make_c_object (sc, file_lock_type_tag, lock);
+      return s7_make_c_object (sc, file_lock_type_tag (sc), lock);
     }
     int error_code= static_cast<int> (GetLastError ());
     if (error_code != ERROR_LOCK_VIOLATION) {
@@ -193,7 +203,7 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
 #else
     if (flock (lock->fd, LOCK_EX | LOCK_NB) == 0) {
       lock->locked= true;
-      return s7_make_c_object (sc, file_lock_type_tag, lock);
+      return s7_make_c_object (sc, file_lock_type_tag (sc), lock);
     }
     int error_code= errno;
     if (error_code == EINTR) continue;
@@ -216,7 +226,7 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
 static s7_pointer
 f_file_lock_release (s7_scheme* sc, s7_pointer args) {
   s7_pointer lock_arg= s7_car (args);
-  if (!file_lock_handle_p (lock_arg)) {
+  if (!file_lock_handle_p (sc, lock_arg)) {
     return s7_error (
         sc, s7_make_symbol (sc, "type-error"),
         s7_list (sc, 2, s7_make_string (sc, "file-lock-release!: argument must be a lock handle"), lock_arg));
@@ -260,7 +270,7 @@ f_file_lock_release (s7_scheme* sc, s7_pointer args) {
 static s7_pointer
 f_file_lock_write_metadata (s7_scheme* sc, s7_pointer args) {
   s7_pointer lock_arg= s7_car (args);
-  if (!file_lock_handle_p (lock_arg)) {
+  if (!file_lock_handle_p (sc, lock_arg)) {
     return s7_error (
         sc, s7_make_symbol (sc, "type-error"),
         s7_list (sc, 2, s7_make_string (sc, "g_file_lock_write-metadata: argument must be a lock handle"), lock_arg));
@@ -416,9 +426,11 @@ f_file_lock_hostname (s7_scheme* sc, s7_pointer args) {
 
 void
 glue_liii_file_lock (s7_scheme* sc) {
-  if (file_lock_type_tag < 0) {
-    file_lock_type_tag= s7_make_c_type (sc, "file-lock");
-    s7_c_type_set_free (sc, file_lock_type_tag, file_lock_handle_free);
+  s7_int tag= s7_make_c_type (sc, "file-lock");
+  s7_c_type_set_free (sc, tag, file_lock_handle_free);
+  {
+    std::lock_guard<std::mutex> lock (g_file_lock_type_mtx);
+    g_file_lock_type_tags[sc]= tag;
   }
   glue_define (sc, "g_file_lock?", "(g_file_lock? obj) => boolean", f_file_lock_p, 1, 0);
   glue_define (sc, "g_file_lock_acquire", "(g_file_lock_acquire path [timeout-ms]) => lock-handle or #f",

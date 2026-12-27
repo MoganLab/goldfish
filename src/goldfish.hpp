@@ -666,7 +666,6 @@ glue_for_community_edition (s7_scheme* sc) {
   glue_scheme_process_context (sc);
   glue_liii_sys (sc);
   glue_liii_os (sc);
-  glue_liii_file_lock (sc);
   glue_liii_fs_watch (sc);
   glue_subprocess (sc);
   glue_liii_net (sc);
@@ -699,6 +698,7 @@ glue_for_community_edition (s7_scheme* sc) {
   glue_http (sc);
   glue_http_async (sc);
 #endif
+  glue_liii_file_lock (sc);
 }
 
 static void

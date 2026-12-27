@@ -13,9 +13,21 @@
 ;; ----
 ;; Lock handle on success, or #f when another process holds the lock.
 
-(import (liii check) (liii file-lock) (liii path) (liii tempfile))
+(import (liii check) (liii file-lock) (liii go) (liii path) (liii tempfile))
 
 (check-set-mode! 'report-failed)
+
+(define (file-lock-worker ch path)
+  (let ((lock (file-lock-acquire path)))
+    (if lock
+      (begin
+        (file-lock-release! lock)
+        (chan-send! ch #t)
+      ) ;begin
+      (chan-send! ch #f)
+    ) ;if
+  ) ;let
+) ;define
 
 (with-temp-dir
   (lambda (dir)
@@ -27,6 +39,10 @@
       (let ((next-lock (file-lock-acquire path)))
         (check (not (not next-lock)) => #t)
         (file-lock-release! next-lock)
+      ) ;let
+      (let ((ch (make-chan 1)))
+        (go (file-lock-worker ch path))
+        (check (chan-recv! ch 5000 #f) => #t)
       ) ;let
     ) ;let*
   ) ;lambda
