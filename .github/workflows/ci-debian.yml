@@ -143,10 +143,10 @@ jobs:
         run: bin/gf test r7rs/tests/
       - name: debug minus plus direct run
         if: always()
+        shell: bash
         run: |
-          bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/minus-test.scm > minus.log 2>&1; echo minus_rc=$?; tail -30 minus.log
-          bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/plus-test.scm > plus.log 2>&1; echo plus_rc=$?; tail -30 plus.log
-          exit 1
+          bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/minus-test.scm; echo minus_rc=$?
+          bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/plus-test.scm; echo plus_rc=$?
       - name: run goldfish tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
         run: bin/gf test goldfish/tests/
