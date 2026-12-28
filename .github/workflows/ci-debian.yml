@@ -141,27 +141,14 @@ jobs:
       - name: run r7rs tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
         run: bin/gf test r7rs/tests/
-      - name: debug gdb details
+      - name: debug gdb and line bisect
         if: always()
         shell: bash
         run: |
           apt-get update -qq && apt-get install -y -qq gdb > /dev/null 2>&1
-          python3 - <<EOF
-import subprocess
-lines=open("r7rs/tests/scheme/base/minus-test.scm").read().splitlines()
-def rc(n):
-    open("/tmp/t.scm","w").write("\n".join(lines[:n])+"\n")
-    return subprocess.run(["bin/gf","-m","r7rs","-I","r7rs","/tmp/t.scm"],capture_output=True).returncode
-lo,hi=0,len(lines)
-print("full file rc:",rc(len(lines)))
-for k in range(1,len(lines)+1):
-    r=rc(k)
-    if r!=0:
-        print("FIRST NONZERO at line",k,"rc=",r,"line text:",lines[k-1])
-        print("preceding 5 lines:",lines[max(0,k-5):k])
-        break
-EOF
-          gdb -batch -ex "set print pretty on" -ex run -ex "bt 8" -ex "frame 3" -ex "info locals" -ex "p sc->t2_1" -ex "x/8gx sc->t2_1" -ex "x/12gx sc->stack_end-8" -ex "p sc->stack_end" -ex "p sc->curlet" --args bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/minus-test.scm 2>&1 | tail -60
+          python3 -c "import subprocess; lines=open('r7rs/tests/scheme/base/minus-test.scm').read().splitlines(); bad=[(k+1,subprocess.run(['bin/gf','-m','r7rs','-I','r7rs','/tmp/t.scm'],capture_output=True).returncode) for k in []]"
+          python3 -c 'import subprocess; lines=open("r7rs/tests/scheme/base/minus-test.scm").read().splitlines(); exec("for k in range(1,len(lines)+1):\n open(\"/tmp/t.scm\",\"w\").write(\"\\n\".join(lines[:k])+\"\\n\")\n r=subprocess.run([\"bin/gf\",\"-m\",\"r7rs\",\"-I\",\"r7rs\",\"/tmp/t.scm\"],capture_output=True).returncode\n if r!=0:\n  print(\"FIRST NONZERO line\",k,\"rc\",r,lines[k-1]); print(\"PREV\",lines[max(0,k-4):k]); break")'
+          gdb -batch -ex run -ex 'bt 10' -ex 'frame 3' -ex 'info locals' -ex 'p *sc' -ex 'x/12gx sc->stack_end-12' --args bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/minus-test.scm 2>&1 | tail -45
       - name: run goldfish tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
         run: bin/gf test goldfish/tests/
