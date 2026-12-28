@@ -36,6 +36,8 @@ s7_pointer port_filename_p_p(s7_scheme *sc, s7_pointer port);
 s7_pointer g_port_line_number(s7_scheme *sc, s7_pointer args);
 s7_pointer g_port_filename(s7_scheme *sc, s7_pointer args);
 
+s7_pointer g_get_output_string(s7_scheme *sc, s7_pointer args);
+
 #ifdef __cplusplus
 }
 #endif
