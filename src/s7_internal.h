@@ -213,6 +213,16 @@ s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, u
 #define stack_end_let(Sc)  Sc->stack_end[1]
 #define stack_end_args(Sc) Sc->stack_end[2]
 #define stack_end_op(Sc)   Sc->stack_end[3]
+#if !S7_DEBUGGING
+#define stack_top_args(Sc) Sc->stack_end[-2]
+#define stack_top_code(Sc) Sc->stack_end[-4]
+#define stack_top_let(Sc)  Sc->stack_end[-3]
+#define gc_protected1(Sc)  stack_top_args(Sc)
+#define gc_protected2(Sc)  stack_top_code(Sc)
+#define gc_protected3(Sc)  stack_top_let(Sc)
+#define set_gc_protected2(Sc, Val) (stack_top_code(Sc) = (Val))
+#define set_gc_protected3(Sc, Val) (stack_top_let(Sc) = (Val))
+#endif
 
 /* pop_stack (macro) */
 #if S7_DEBUGGING

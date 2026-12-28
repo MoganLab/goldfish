@@ -70,7 +70,7 @@ static inline bool fx_sub_ovf(s7_int a, s7_int b, s7_int *out) { *out = (s7_int)
 #define s7i_fx_add_checked(a, b, o) fx_add_ovf((a), (b), (o))
 #define s7i_fx_subtract_checked(a, b, o) fx_sub_ovf((a), (b), (o))
 void s7i_fx_set_gc_protected2(s7_scheme *sc, s7_pointer p);
-#define s7i_fx_gc_protect_2_via_stack(Sc, X, Y) do { gc_protect_via_stack((Sc), (X)); s7i_fx_set_gc_protected2((Sc), (Y)); } while (0)
+#define s7i_fx_gc_protect_2_via_stack(Sc, X, Y) do { gc_protect_via_stack((Sc), (X)); set_gc_protected2((Sc), (Y)); } while (0)
 s7_pointer s7i_fxb2_s7_length(s7_scheme *sc, s7_pointer obj);
 s7_int s7i_fxb2_c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
 s7_pointer s7i_fxb2_let_ref(s7_scheme *sc, s7_pointer let, s7_pointer sym);
@@ -2090,7 +2090,7 @@ s7_pointer fx_c_opsq_opsq(s7_scheme *sc, s7_pointer arg)
   gc_protect_via_stack(sc, fn_proc(car(argp))(sc, with_list_t1(sc, lookup(sc, cadar(argp)))));
   argp = cadr(argp);
   set_car(sc->t2_2, fn_proc(argp)(sc, with_list_t1(sc, lookup(sc, cadr(argp)))));
-  set_car(sc->t2_1, s7i_fx_gc_protected1(sc));
+  set_car(sc->t2_1, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(fn_proc(arg)(sc, sc->t2_1));
 }
@@ -2146,7 +2146,7 @@ s7_pointer fx_c_opsq_opssq(s7_scheme *sc, s7_pointer arg)
   set_car(sc->t2_1, lookup(sc, cadr(argp)));
   set_car(sc->t2_2, lookup(sc, opt1_sym(cdr(argp)))); /* caddr(argp) */
   set_car(sc->t2_2, fn_proc(argp)(sc, sc->t2_1));
-  set_car(sc->t2_1, s7i_fx_gc_protected1(sc));
+  set_car(sc->t2_1, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(fn_proc(arg)(sc, sc->t2_1));
 }
@@ -2187,7 +2187,7 @@ s7_pointer fx_c_opssq_opsq(s7_scheme *sc, s7_pointer arg)
   gc_protect_via_stack(sc, fn_proc(car(argp))(sc, sc->t2_1));
   argp = cadr(argp);
   set_car(sc->t2_2, fn_proc(argp)(sc, with_list_t1(sc, lookup(sc, cadr(argp)))));
-  set_car(sc->t2_1, s7i_fx_gc_protected1(sc));
+  set_car(sc->t2_1, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(fn_proc(arg)(sc, sc->t2_1));
 }
@@ -2202,7 +2202,7 @@ s7_pointer fx_c_opssq_opssq(s7_scheme *sc, s7_pointer arg)
   set_car(sc->t2_1, lookup(sc, cadr(argp)));
   set_car(sc->t2_2, lookup(sc, opt1_sym(cdr(argp))));
   set_car(sc->t2_2, fn_proc(argp)(sc, sc->t2_1));
-  set_car(sc->t2_1, s7i_fx_gc_protected1(sc));
+  set_car(sc->t2_1, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(fn_proc(arg)(sc, sc->t2_1));
 }
@@ -2301,7 +2301,7 @@ s7_pointer fx_c_saa(s7_scheme *sc, s7_pointer arg)
   gc_protect_via_stack(sc, fx_call(sc, opt3_pair(arg))); /* opt3_pair=cddr */
   set_car(sc->t3_3, fx_call(sc, cdr(opt3_pair(arg))));
   set_car(sc->t3_1, lookup(sc, cadr(arg)));
-  set_car(sc->t3_2, s7i_fx_gc_protected1(sc));
+  set_car(sc->t3_2, gc_protected1(sc));
   result = fn_proc(arg)(sc, sc->t3_1);
   unstack_gc_protect(sc);
   return(result);
@@ -2386,8 +2386,8 @@ s7_pointer fx_c_aa(s7_scheme *sc, s7_pointer arg)
   s7_pointer result;
   /* check_stack_size(sc); */
   s7i_fx_gc_protect_2_via_stack(sc, fx_call(sc, cdr(arg)), fx_call(sc, opt3_pair(arg))); /* opt3_pair = cddr(arg) */
-  set_car(sc->t2_1, T_Ext(s7i_fx_gc_protected1(sc)));
-  set_car(sc->t2_2, s7i_fx_gc_protected2(sc));
+  set_car(sc->t2_1, T_Ext(gc_protected1(sc)));
+  set_car(sc->t2_2, gc_protected2(sc));
   result = fn_proc(arg)(sc, sc->t2_1);
   unstack_gc_protect(sc);
   /* (define (f0) (write (vector 1.0) (openlet (inlet 'write for-each)))) or worse,
@@ -2565,8 +2565,8 @@ s7_pointer fx_c_aaa(s7_scheme *sc, s7_pointer arg)
   /* check_stack_size(sc); */
   s7i_fx_gc_protect_2_via_stack(sc, fx_call(sc, cdr(arg)), fx_call(sc, opt3_pair(arg)));
   set_car(sc->t3_3, fx_call(sc, cdr(opt3_pair(arg))));
-  set_car(sc->t3_2, s7i_fx_gc_protected2(sc));
-  set_car(sc->t3_1, s7i_fx_gc_protected1(sc));
+  set_car(sc->t3_2, gc_protected2(sc));
+  set_car(sc->t3_1, gc_protected1(sc));
   result = fn_proc(arg)(sc, sc->t3_1);
   unstack_gc_protect(sc);
   return(result);
@@ -2608,9 +2608,9 @@ s7_pointer fx_c_opaaq(s7_scheme *sc, s7_pointer arg)
   /* check_stack_size(sc); */
   gc_protect_via_stack(sc, fx_call(sc, cdr(arg1)));
   set_car(sc->t2_2, fx_call(sc, cddr(arg1)));
-  set_car(sc->t2_1, s7i_fx_gc_protected1(sc));
+  set_car(sc->t2_1, gc_protected1(sc));
   result = fn_proc(arg1)(sc, sc->t2_1);
-  s7i_fx_set_gc_protected2(sc, result); /* might be a big list etc (see s7test.scm fx_c_opaaq test) */
+  set_gc_protected2(sc, result); /* might be a big list etc (see s7test.scm fx_c_opaaq test) */
   result = fn_proc(arg)(sc, with_list_t1(sc, result));
   unstack_gc_protect(sc);
   return(result);
@@ -2629,8 +2629,8 @@ s7_pointer fx_c_opaaaq(s7_scheme *sc, s7_pointer code)
   const s7_pointer arg1 = cadr(code);
   s7i_fx_gc_protect_2_via_stack(sc, fx_call(sc, cdr(arg1)), fx_call(sc, opt3_pair(arg1)));      /* cddr(arg) */
   set_car(sc->t3_3, fx_call(sc, cdr(opt3_pair(arg1))));
-  set_car(sc->t3_1, s7i_fx_gc_protected1(sc));
-  set_car(sc->t3_2, s7i_fx_gc_protected2(sc));
+  set_car(sc->t3_1, gc_protected1(sc));
+  set_car(sc->t3_2, gc_protected2(sc));
   {
     s7_pointer result = fn_proc(code)(sc, with_list_t1(sc, fn_proc(arg1)(sc, sc->t3_1)));
     unstack_gc_protect(sc);
@@ -2643,7 +2643,7 @@ s7_pointer fx_c_s_opaaq(s7_scheme *sc, s7_pointer code)
   const s7_pointer arg2 = caddr(code);
   gc_protect_via_stack(sc, fx_call(sc, cdr(arg2)));
   set_car(sc->t2_2, fx_call(sc, cddr(arg2)));
-  set_car(sc->t2_1, s7i_fx_gc_protected1(sc));
+  set_car(sc->t2_1, gc_protected1(sc));
   set_car(sc->t2_2, fn_proc(arg2)(sc, sc->t2_1));
   set_car(sc->t2_1, lookup(sc, cadr(code)));
   {
@@ -2659,11 +2659,11 @@ s7_pointer fx_c_4a(s7_scheme *sc, s7_pointer code)
   check_stack_size(sc); /* t718 pp cycles #f */
   s7i_fx_gc_protect_2_via_stack(sc, fx_call(sc, arg), fx_call(sc, cdr(arg)));
   arg = cddr(arg);
-  s7i_fx_set_gc_protected3(sc, fx_call(sc, arg));
+  set_gc_protected3(sc, fx_call(sc, arg));
   set_car(sc->t3_3, fx_call(sc, cdr(arg)));
-  set_car(sc->t3_2, s7i_fx_gc_protected3(sc));
-  set_car(sc->t3_1, s7i_fx_gc_protected2(sc));
-  set_car(sc->t4_1, s7i_fx_gc_protected1(sc));
+  set_car(sc->t3_2, gc_protected3(sc));
+  set_car(sc->t3_1, gc_protected2(sc));
+  set_car(sc->t4_1, gc_protected1(sc));
   result = fn_proc(code)(sc, sc->t4_1);
   unstack_gc_protect(sc);
   set_car(sc->t4_1, sc->F);
@@ -3004,7 +3004,7 @@ s7_pointer fx_safe_thunk_a(s7_scheme *sc, s7_pointer code)
   gc_protect_via_stack(sc, sc->curlet); /* we do need to GC protect curlet here and below (not just remember it) */
   set_curlet(sc, closure_let(func));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, s7i_fx_gc_protected1(sc));
+  set_curlet(sc, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -3016,7 +3016,7 @@ s7_pointer fx_safe_closure_s_a(s7_scheme *sc, s7_pointer code) /* also called fr
   gc_protect_via_stack(sc, sc->curlet);
   set_curlet(sc, s7i_fxb_update_let_with_slot(sc, closure_let(func), lookup(sc, opt2_sym(code))));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, s7i_fx_gc_protected1(sc));
+  set_curlet(sc, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -3029,7 +3029,7 @@ s7_pointer fx_safe_closure_t_a(s7_scheme *sc, s7_pointer code)
   gc_protect_via_stack(sc, sc->curlet);
   set_curlet(sc, s7i_fxb_update_let_with_slot(sc, closure_let(func), t_lookup(sc, opt2_sym(code), code)));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, s7i_fx_gc_protected1(sc));
+  set_curlet(sc, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -3092,7 +3092,7 @@ s7_pointer fx_safe_closure_s_and_2a(s7_scheme *sc, s7_pointer code) /* safe_clos
   result = fx_call(sc, code);  /* have to unwind the stack so this can't return */
   if (result != sc->F)
     result = fx_call(sc, cdr(code));
-  set_curlet(sc, s7i_fx_gc_protected1(sc));
+  set_curlet(sc, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -3105,7 +3105,7 @@ s7_pointer fx_safe_closure_s_and_pair(s7_scheme *sc, s7_pointer code) /* safe_cl
   set_curlet(sc, s7i_fxb_update_let_with_slot(sc, closure_let(func), lookup(sc, opt2_sym(code))));
   code = cdar(closure_body(func));
   result = (is_pair(t_lookup(sc, cadar(code), code))) ? fx_call(sc, cdr(code)) : sc->F;  /* pair? arg = func par, pair? is global, symbol_id=0 */
-  set_curlet(sc, s7i_fx_gc_protected1(sc));
+  set_curlet(sc, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -3117,7 +3117,7 @@ s7_pointer fx_safe_closure_a_a(s7_scheme *sc, s7_pointer code)
   gc_protect_via_stack(sc, sc->curlet);
   set_curlet(sc, s7i_fxb_update_let_with_slot(sc, closure_let(func), fx_call(sc, cdr(code))));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, s7i_fx_gc_protected1(sc));
+  set_curlet(sc, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -3135,7 +3135,7 @@ s7_pointer fx_safe_closure_a_and_2a(s7_scheme *sc, s7_pointer code)
   set_curlet(sc, s7i_fxb_update_let_with_slot(sc, closure_let(func), fx_call(sc, cdr(code))));
   result = fx_call(sc, and_arg);
   if (result != sc->F) result = fx_call(sc, cdr(and_arg));
-  set_curlet(sc, s7i_fx_gc_protected1(sc));
+  set_curlet(sc, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -3147,7 +3147,7 @@ s7_pointer fx_safe_closure_ss_a(s7_scheme *sc, s7_pointer code)
   gc_protect_via_stack(sc, sc->curlet);
   set_curlet(sc, s7i_fxb_update_let_with_two_slots(sc, closure_let(func), lookup(sc, cadr(code)), lookup(sc, opt2_sym(code))));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, s7i_fx_gc_protected1(sc));
+  set_curlet(sc, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -3160,7 +3160,7 @@ s7_pointer fx_safe_closure_3s_a(s7_scheme *sc, s7_pointer code)
   gc_protect_via_stack(sc, sc->curlet);
   set_curlet(sc, s7i_fxb_update_let_with_three_slots(sc, closure_let(func), lookup(sc, cadr(code)), lookup(sc, opt2_sym(code)), lookup(sc, opt3_sym(code))));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, s7i_fx_gc_protected1(sc));
+  set_curlet(sc, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -3172,9 +3172,9 @@ s7_pointer fx_safe_closure_aa_a(s7_scheme *sc, s7_pointer code)
   const s7_pointer func = opt1_lambda(code);
   check_stack_size(sc); /* lint+s7test.scm can overflow here */
   s7i_fx_gc_protect_2_via_stack(sc, sc->curlet, fx_call(sc, cdr(p))); /* this is needed even if one of the args is a symbol */
-  set_curlet(sc, s7i_fxb_update_let_with_two_slots(sc, closure_let(func), fx_call(sc, p), s7i_fx_gc_protected2(sc)));
+  set_curlet(sc, s7i_fxb_update_let_with_two_slots(sc, closure_let(func), fx_call(sc, p), gc_protected2(sc)));
   p = fx_call(sc, closure_body(func));
-  set_curlet(sc, s7i_fx_gc_protected1(sc));
+  set_curlet(sc, gc_protected1(sc));
   unstack_gc_protect(sc);
   return(p);
 }
