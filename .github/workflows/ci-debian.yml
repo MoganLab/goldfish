@@ -141,6 +141,12 @@ jobs:
       - name: run r7rs tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
         run: bin/gf test r7rs/tests/
+      - name: debug gdb details
+        if: always()
+        shell: bash
+        run: |
+          apt-get update -qq && apt-get install -y -qq gdb > /dev/null 2>&1
+          gdb -batch -ex "set print pretty on" -ex run -ex "bt 8" -ex "frame 3" -ex "info locals" -ex "p sc->t2_1" -ex "x/8gx sc->t2_1" -ex "x/12gx sc->stack_end-8" -ex "p sc->stack_end" -ex "p sc->curlet" --args bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/minus-test.scm 2>&1 | tail -60
       - name: run goldfish tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
         run: bin/gf test goldfish/tests/
