@@ -171,6 +171,7 @@
 #include "s7_starlet.h"
 #include "s7_defs.h"
 #include "s7_fx.h"
+#include "s7_safe.h"
 #include "s7_apply.h"
 #define H_quasiquote "(quasiquote arg) is the same as `arg"
 #define H_qq_append "<list*: CL list* (I think) for quasiquote internal use"
@@ -5219,40 +5220,10 @@ static bool direct_assq(const s7_pointer symbol, s7_pointer symbols) /* used onl
   return(false);
 }
 
-static bool do_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer var_list)
-{
-  return((is_slot(global_slot(sym))) ||
-	 (direct_assq(sym, var_list)) ||
-	 (is_bound_symbol(sc, sym)));
-}
 
-static bool let_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer var_list)
-{
-  if (is_slot(global_slot(sym)))
-    return(true);
-  if (var_list == sc->rootlet)
-    return(false);
-  return((!is_with_let_let(var_list)) && (is_bound_symbol(sc, sym)));
-}
 
-static bool let_symbol_is_safe_or_listed(s7_scheme *sc, s7_pointer sym, s7_pointer var_list)
-{
-  return((symbol_is_in_big_symbol_set(sc, sym)) ||
-	 (let_symbol_is_safe(sc, sym, var_list)));
-}
 
-static bool let_star_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer var_list)
-{
-  return((symbol_is_in_big_symbol_set(sc, sym)) ||
-	 (is_slot(global_slot(sym))) ||
-	 ((is_let(var_list)) && (!is_with_let_let(var_list)) && (is_bound_symbol(sc, sym))));
-}
 
-static bool pair_symbol_is_safe(s7_scheme *unused_sc, s7_pointer sym, s7_pointer symbols)
-{
-  return((is_slot(global_slot(sym))) ||
-	 (direct_memq(sym, symbols)));  /* optimize_syntax pushes :if (and others like () I think) on this list */
-}
 
 static s7_pointer collect_variables(s7_scheme *sc, s7_pointer lst, s7_pointer var_list)
 {
@@ -24911,19 +24882,6 @@ static bool arg_findable(s7_scheme *sc, s7_pointer arg1, s7_pointer let_or_list)
 	 (is_bound_symbol(sc, arg1)));
 }
 
-static bool symbol_is_safe(s7_scheme *sc, s7_pointer arg, s7_pointer let_or_list)
-{
-  if (is_symbol(arg)) /* maybe normal here but check clo* key (see below) */
-    {
-      if (is_keyword(arg)) return(true);
-      if (sc->in_with_let) return(pair_symbol_is_safe(sc, arg, let_or_list));
-      if (is_slot(global_slot(arg))) return(true);
-      if ((!symbol_is_in_big_symbol_set(sc, arg)) &&
-	  (!arg_findable(sc, arg, let_or_list)))
-	return(false);
-    }
-  return(true);
-}
 
 
 static bool safe_c_aa_to_ag_ga(s7_scheme *sc, s7_pointer arg, int32_t hop)
@@ -25531,14 +25489,6 @@ static opt_t optimize_func_one_arg(s7_scheme *sc, s7_pointer expr, s7_pointer fu
   return((is_optimized(expr)) ? opt_ok : opt_bad);
 }
 
-static bool unsafe_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer symbols)
-{
-  s7_pointer slot;
-  if (!is_symbol(sym)) return(false);
-  slot = find_uncomplicated_symbol(sc, sym, symbols); /* how to catch local c-funcs here? */
-  if (!is_slot(slot)) return(false);
-  return(is_safe_c_function(slot_value(slot)));
-}
 
 static opt_t set_any_closure_np(s7_scheme *sc, s7_pointer func, s7_pointer expr, s7_pointer let_or_list, int32_t num_args, opcode_t op)
 {
@@ -26688,18 +26638,6 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
   return((is_optimized(expr)) ? opt_ok : opt_bad);
 }
 
-static bool symbols_are_safe(s7_scheme *sc, s7_pointer args, s7_pointer let_or_list)
-{
-  for (s7_pointer p = args; is_pair(p); p = cdr(p))
-    {
-      s7_pointer arg = car(p);
-      if ((is_normal_symbol(arg)) &&
-	  (!symbol_is_in_big_symbol_set(sc, arg)) &&
-	  (!arg_findable(sc, arg, let_or_list)))
-	return(false);
-    }
-  return(true);
-}
 
 static opt_t optimize_func_many_args(s7_scheme *sc, s7_pointer expr, s7_pointer func, int32_t hop, int32_t args,
 				     int32_t pairs, int32_t symbols, int32_t quotes, int32_t bad_pairs, s7_pointer let_or_list)
@@ -49487,3 +49425,8 @@ bool s7i_do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_point
 s7_pointer s7i_do_add_slot_checked(s7_scheme *sc, s7_pointer let, s7_pointer sym, s7_pointer val) { return add_slot_checked(sc, let, sym, val); }
 s7_pointer s7i_do_t_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return t_lookup(sc, sym, expr); }
 s7_pointer s7i_it_is_too_large_string_obj(void) { return it_is_too_large_string; }
+
+static bool arg_findable(s7_scheme *sc, s7_pointer arg1, s7_pointer let_or_list);
+static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer symbol, s7_pointer symbols);
+bool s7i_safe_arg_findable(s7_scheme *sc, s7_pointer a, s7_pointer l) { return arg_findable(sc, a, l); }
+s7_pointer s7i_safe_find_uncomplicated_symbol(s7_scheme *sc, s7_pointer s, s7_pointer l) { return find_uncomplicated_symbol(sc, s, l); }
