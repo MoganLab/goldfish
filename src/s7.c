@@ -204,6 +204,9 @@ bool is_equivalent_1(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *c
 #include "s7_reader.h"
 #include "s7_error.h"
 #include "s7_init.h"
+/* Forward declarations shared with modules split out of s7.c */
+s7_pointer starlet_make_iterator(s7_scheme *sc, s7_pointer iter);
+s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
 const char *s7_type_names[] =
   {"free", "pair", "nil", "unused", "undefined", "unspecified", "eof_object", "boolean", "character", "syntax", "symbol",
    "integer", "ratio", "real", "complex", "exact_complex", "big_integer", "big_ratio", "big_real", "big_complex",
