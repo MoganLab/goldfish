@@ -755,4 +755,16 @@ s7_d_7piid_t s7_d_7piid_function(s7_pointer f);
 void s7_set_p_dd_function(s7_scheme *sc, s7_pointer f, s7_p_dd_t df);
 s7_p_dd_t s7_p_dd_function(s7_pointer f);
 
+
+s7_pointer g_is_iterator(s7_scheme *sc, s7_pointer args);
+
+s7_pointer c_complex_to_s7(s7_scheme *sc, s7_complex z);
+
+s7_pointer wrap_integer(s7_scheme *sc, s7_int x);
+
+s7_pointer funclet_entry(s7_scheme *sc, s7_pointer x, s7_pointer sym);
+
+int32_t closure_length(s7_scheme *sc, s7_pointer clo);
+
+
 #endif /* S7_INTERNAL_H */
