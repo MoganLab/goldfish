@@ -281,6 +281,7 @@ static void check_opt2_bits(s7_scheme *sc, s7_pointer p, s7_uint role, const cha
 static void show_opt3_bits(s7_pointer p, const char *func, int32_t line, s7_uint role);
 static void check_opt3_bits(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line);
 
+#ifndef safe_print
 #define safe_print(Code)	   \
   do {				   \
     bool _Old_Open_ = sc->has_openlets, _Old_Stop_ = sc->stop_at_error;  \
@@ -289,7 +290,8 @@ static void check_opt3_bits(s7_scheme *sc, s7_pointer p, s7_uint role, const cha
     Code;			   \
     sc->stop_at_error = _Old_Stop_;  \
     sc->has_openlets = _Old_Open_;   \
-  } while (0)
+  } while (0
+#endif)
 
 void s7_show_history(s7_scheme *sc)
 {
@@ -1450,8 +1452,8 @@ static void mark_holdee(s7_pointer holder, s7_pointer holdee, const char *root);
 static void mark_stack_holdees(s7_scheme *sc, s7_pointer stack, s7_int top);
 static void mark_hash_table_holdees(s7_scheme *sc, s7_pointer table);
 static void save_holder_data(s7_scheme *sc, s7_pointer p);
-static s7_pointer g_heap_scan(s7_scheme *sc, s7_pointer args);
-static s7_pointer g_show_stack(s7_scheme *sc, s7_pointer args);
+s7_pointer g_heap_scan(s7_scheme *sc, s7_pointer args);
+s7_pointer g_show_stack(s7_scheme *sc, s7_pointer args);
 
 /* -------------------------------- s7_heap_scan -------------------------------- */
 #if S7_DEBUGGING
@@ -1753,8 +1755,6 @@ void s7_heap_scan(s7_scheme *sc, int32_t typ)
 
 static s7_pointer g_heap_scan(s7_scheme *sc, s7_pointer args)
 {
-  #define H_heap_scan "(heap-scan type) scans the heap for objects of type and reports info about them"
-  #define Q_heap_scan s7_make_signature(sc, 2, sc->not_symbol, sc->is_integer_symbol)
   const s7_pointer typ = car(args);
   if (!s7_is_integer(typ))
     sole_arg_wrong_type_error_nr(sc, make_symbol(sc, "heap-scan", 9), typ, sc->type_names[T_INTEGER]);
@@ -1764,8 +1764,6 @@ static s7_pointer g_heap_scan(s7_scheme *sc, s7_pointer args)
   return(sc->F);
 }
 
-#define H_heap_analyze "(heap-analyze) gets heap data for subsequent heap-scan"
-#define Q_heap_analyze s7_make_signature(sc, 1, sc->not_symbol)
 
 /* bridge for g_heap_analyze migration */
 void s7i_heap_analyze(s7_scheme *sc)
@@ -1773,8 +1771,6 @@ void s7i_heap_analyze(s7_scheme *sc)
   s7_heap_analyze(sc);
 }
 
-#define H_heap_holder "(heap-holder obj) returns the object pointing to obj"
-#define Q_heap_holder s7_make_signature(sc, 2, sc->T, sc->T)
 
 /* bridge for g_heap_holder migration */
 s7_pointer s7i_heap_holder_p_p(s7_scheme *sc, s7_pointer obj)
@@ -1783,8 +1779,6 @@ s7_pointer s7i_heap_holder_p_p(s7_scheme *sc, s7_pointer obj)
   return((obj->holder) ? obj->holder : s7_make_string(sc, obj->root));
 }
 
-#define H_heap_holders "(heap-holders obj) returns the number of objects pointing to obj"
-#define Q_heap_holders s7_make_signature(sc, 2, sc->is_integer_symbol, sc->T)
 
 /* bridge for g_heap_holders migration */
 s7_int s7i_heap_holders(s7_pointer obj)
@@ -1795,8 +1789,6 @@ s7_int s7i_heap_holders(s7_pointer obj)
 /* random debugging stuff */
 static s7_pointer g_show_stack(s7_scheme *sc, s7_pointer args)
 {
-  #define H_show_stack "(show-stack ((limit 20)))"
-  #define Q_show_stack s7_make_signature(sc, 2, sc->not_symbol, sc->is_integer_symbol)
   if ((!is_null(args)) && (s7_is_integer(car(args))))
     {
       s7_int old_limit = sc->max_show_stack_frames;
@@ -1819,8 +1811,6 @@ void s7_show_op_stack(s7_scheme *sc)
   else fprintf(stderr, "op_stack is empty\n");
 }
 
-#define H_show_op_stack "(show-op-stack) displays the current op_stack"
-#define Q_show_op_stack s7_make_signature(sc, 1, sc->not_symbol)
 
 /* bridge for g_show_op_stack migration */
 void s7i_show_op_stack(s7_scheme *sc)
@@ -1828,8 +1818,6 @@ void s7i_show_op_stack(s7_scheme *sc)
   s7_show_op_stack(sc);
 }
 
-#define H_is_op_stack "(op-stack?) returns #t if there are entries in the op_stack"
-#define Q_is_op_stack s7_make_signature(sc, 1, sc->is_boolean_symbol)
 
 /* bridge for g_is_op_stack migration */
 bool s7i_is_op_stack_active(s7_scheme *sc)
@@ -1842,6 +1830,14 @@ bool s7i_is_op_stack_active(s7_scheme *sc)
 /* ========================================================================
  * gdbinit annotated stacktrace (moved from src/s7.c)
  * ======================================================================== */
+
+
+#define NUM_INTEGER_WRAPPERS 4
+#define NUM_REAL_WRAPPERS 4
+#define NUM_COMPLEX_WRAPPERS 4
+#define NUM_C_POINTER_WRAPPERS 4
+#define NUM_LET_WRAPPERS 4
+#define NUM_SLOT_WRAPPERS 4
 
 static const char *decoded_name(s7_scheme *sc, const s7_pointer p);
 static bool is_decodable(s7_scheme *sc, const s7_pointer ptr);
@@ -1962,7 +1958,7 @@ const char *s7_decode_bt(s7_scheme *sc)
 		if ((vp) && (vals == 1))
 		  {
 		    int32_t k;
-		    for (k = i + ((bt[i + 2] == 'x') ? 3 : 4); (k < size) && (is_digit(bt[k], 16)); k++);
+		    for (k = i + ((bt[i + 2] == 'x') ? 3 : 4); (k < size) && ((((bt[k] >= '0') && (bt[k] <= '9')) || ((bt[k] >= 'a') && (bt[k] <= 'f')) || ((bt[k] >= 'A') && (bt[k] <= 'F')))); k++);
 		    if ((bt[k] != ' ') || (bt[k + 1] != '"'))
 		      {
 			if (vp == (void *)sc)

@@ -166,6 +166,17 @@
 #include "s7_let_core.h"
 #include "s7_debug.h"
 
+#ifndef safe_print
+#define safe_print(Code) do { \
+  bool _Old_Open_ = sc->has_openlets, _Old_Stop_ = sc->stop_at_error; \
+  sc->has_openlets = false; sc->stop_at_error = false; \
+  Code; \
+  sc->stop_at_error = _Old_Stop_; sc->has_openlets = _Old_Open_; \
+} while (0)
+#endif
+
+
+
 #include "s7_starlet.h"
 #include "s7_defs.h"
 #include "s7_fx.h"

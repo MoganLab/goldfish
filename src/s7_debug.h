@@ -20,9 +20,24 @@ s7_pointer profile_info_out(s7_scheme *sc);
 s7_pointer clear_profile_info(s7_scheme *sc);
 s7_pointer make_profile_info(s7_scheme *sc);
 
+s7_int heap_location(s7_scheme *sc, s7_pointer p);
+
 
 #if S7_DEBUGGING
-s7_int heap_location(s7_scheme *sc, s7_pointer p);
+#define H_heap_scan "(heap-scan type) scans the heap for objects of type and reports info about them"
+#define Q_heap_scan s7_make_signature(sc, 2, sc->not_symbol, sc->is_integer_symbol)
+#define H_heap_analyze "(heap-analyze) gets heap data for subsequent heap-scan"
+#define Q_heap_analyze s7_make_signature(sc, 1, sc->not_symbol)
+#define H_heap_holder "(heap-holder obj) returns the object pointing to obj"
+#define Q_heap_holder s7_make_signature(sc, 2, sc->T, sc->T)
+#define H_heap_holders "(heap-holders obj) returns the number of objects pointing to obj"
+#define Q_heap_holders s7_make_signature(sc, 2, sc->is_integer_symbol, sc->T)
+#define H_show_stack "(show-stack ((limit 20)))"
+#define Q_show_stack s7_make_signature(sc, 2, sc->not_symbol, sc->is_integer_symbol)
+#define H_show_op_stack "(show-op-stack) displays the current op_stack"
+#define Q_show_op_stack s7_make_signature(sc, 1, sc->not_symbol)
+#define H_is_op_stack "(op-stack?) returns #t if there are entries in the op_stack"
+#define Q_is_op_stack s7_make_signature(sc, 1, sc->is_boolean_symbol)
 void s7_show_history(s7_scheme *sc);
 char *describe_type_bits(s7_scheme *sc, s7_pointer obj);
 void init_never_unheaped(void);
@@ -87,6 +102,8 @@ void print_debugging_state(s7_scheme *sc, s7_pointer obj, s7_pointer port);
 s7_pointer check_null_sym(s7_scheme *sc, s7_pointer p, s7_pointer sym, int32_t line, const char *func);
 void s7_heap_analyze(s7_scheme *sc);
 void s7_heap_scan(s7_scheme *sc, int32_t typ);
+s7_pointer g_heap_scan(s7_scheme *sc, s7_pointer args);
+s7_pointer g_show_stack(s7_scheme *sc, s7_pointer args);
 void s7_show_op_stack(s7_scheme *sc);
 #endif
 
