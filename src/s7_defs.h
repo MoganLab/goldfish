@@ -1897,12 +1897,19 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define set_high_type_bit(p, b)        (p)->tf.bits.high_bits |= (b)
 #define clear_high_type_bit(p, b)      (p)->tf.bits.high_bits &= (~(b))
 #define has_high_type_bit(p, b)        (((p)->tf.bits.high_bits & (b)) != 0)
+/* -------- low type bits -------- */
+/* the layout of these bits does matter in several cases -- don't shadow SYNTACTIC_PAIR and OPTIMIZED_PAIR */
+/* this marks symbols that represent syntax objects, it should be in the second byte */
+
 #define T_SYNTACTIC                    (1 << (8 + 1))
 #define is_symbol_and_syntactic(p)     (low_type_bits(T_Ext(p)) == (uint16_t)(T_SYMBOL | T_SYNTACTIC))
 #define is_syntactic_symbol(p)         has_low_type_bit(T_Sym(p), T_SYNTACTIC)
 #define is_syntactic_pair(p)           has_low_type_bit(T_Pair(p), T_SYNTACTIC)
 #define clear_syntactic(p)             clear_low_type_bit(T_Pair(p), T_SYNTACTIC)
 #define set_syntactic_pair(p)          full_type(T_Pair(p)) = (T_PAIR | T_SYNTACTIC | (full_type(p) & (0xffffffffffff0000 & ~T_OPTIMIZED))) /* used only in pair_set_syntax_op */
+/* are all lambda* default values simple? This is set on closure_body, so it doesn't mess up closure_is_ok_1 */
+/* can't use T_HAS_FX here because closure_is_ok wants to examine low_type_bits */
+
 #define T_SIMPLE_ARG_DEFAULTS          (1 << (8 + 2))
 #define lambda_has_simple_defaults(p)  has_low_type_bit(T_Pair(closure_body(p)), T_SIMPLE_ARG_DEFAULTS)
 #define lambda_set_simple_defaults(p)  set_low_type_bit(T_Pair(p), T_SIMPLE_ARG_DEFAULTS)
@@ -1916,6 +1923,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define set_closure_has_multiform(p)   set_low_type_bit(T_Clo(p), T_MULTIFORM)
 #define T_ONE_FORM_FX_ARG              (T_ONE_FORM | T_MULTIFORM)
 #define set_closure_one_form_fx_arg(p) set_low_type_bit(T_Clo(p), T_ONE_FORM_FX_ARG)
+/* optimizer flag for an expression that has optimization info, it should be in the second byte */
+
 #define T_OPTIMIZED                    (1 << (8 + 3))
 #define set_optimized(p)               set_low_type_bit(T_Pair(p), T_OPTIMIZED)
 #define clear_optimized(p)             clear_low_type_bit(T_Pair(p), T_OPTIMIZED | T_SYNTACTIC | T_HAS_FX | T_HAS_FN)
@@ -1923,17 +1932,31 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define T_SCOPE_SAFE                   T_OPTIMIZED
 #define is_scope_safe(p)               has_low_type_bit(T_Fnc(p), T_SCOPE_SAFE)
 #define set_scope_safe(p)              set_low_type_bit(T_Fnc(p), T_SCOPE_SAFE)
+/* optimizer flag for a closure body that is completely simple (every expression is safe)
+ *   set_safe_closure happens in define_funchcecked letrec_setup_closures etc, clear only in procedure_source, bits only here
+ *   this has to be separate from T_SAFE_PROCEDURE, and should be in the second byte (closure_is_ok_1 checks low_type_bits).
+ * define -> optimize_lambda sets safe -> define_funchecked -> make_funclet for the let
+ *   similarly, named let -> optimize_lambda, then let creates the let if safe
+ *   thereafter, optimizer uses OP_SAFE_CLOSURE* which calls update_let*
+ */
+
 #define T_SAFE_CLOSURE                 (1 << (8 + 4))
 #define is_safe_closure(p)             has_low_type_bit(T_Clo(p), T_SAFE_CLOSURE)
 #define set_safe_closure(p)            set_low_type_bit(T_Clo(p), T_SAFE_CLOSURE)
 #define is_safe_closure_body(p)        has_low_type_bit(T_Pair(p), T_SAFE_CLOSURE)
 #define set_safe_closure_body(p)       set_low_type_bit(T_Pair(p), T_SAFE_CLOSURE)
 #define clear_safe_closure_body(p)     clear_low_type_bit(T_Pair(p), T_SAFE_CLOSURE)
+/* this marks things that don't evaluate their arguments */
+
 #define T_DONT_EVAL_ARGS               (1 << (8 + 5))
 #define dont_eval_args(p)              has_low_type_bit(T_Ext(p), T_DONT_EVAL_ARGS)
+/* this marks the symbol and its run-time macro value, distinguishing it from an ordinary macro */
+
 #define T_EXPANSION                    (1 << (8 + 6))
 #define is_expansion(p)                has_low_type_bit(T_Ext(p), T_EXPANSION)
 #define clear_expansion(p)             clear_low_type_bit(T_Sym(p), T_EXPANSION)
+/* this bit marks a list (from "values") that is waiting for a chance to be spliced into its caller's argument list */
+
 #define T_MULTIPLE_VALUE               (1 << (8 + 7))
 #define is_multiple_value(p)           has_low_type_bit(T_Exs(p), T_MULTIPLE_VALUE) /* not T_Ext -- can be a slot */
 #if S7_DEBUGGING
@@ -1950,10 +1973,15 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define set_match_symbol(p)            set_low_type_bit(T_Sym(p), T_MATCHED)
 #define is_matched_symbol(p)           has_low_type_bit(T_Sym(p), T_MATCHED)
 #define clear_match_symbol(p)          clear_low_type_bit(T_Sym(p), T_MATCHED)
+/* -------- mid type bits -------- */
+/* marks do-loops that resist optimization */
+
 #define T_UNSAFE_DO                    (1 << (16 + 0))
 #define T_MID_UNSAFE_DO                (1 << 0)
 #define is_unsafe_do(p)                has_mid_type_bit(T_Pair(p), T_MID_UNSAFE_DO)
 #define set_unsafe_do(p)               set_mid_type_bit(T_Pair(p), T_MID_UNSAFE_DO)
+/* marks a let that includes the dox_slot1 */
+
 #define T_MID_DOX_SLOT1                T_MID_UNSAFE_DO
 #define has_dox_slot1(p)               has_mid_type_bit(T_Let(p), T_MID_DOX_SLOT1)
 #define set_has_dox_slot1(p)           set_mid_type_bit(T_Let(p), T_MID_DOX_SLOT1)
@@ -1963,25 +1991,42 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define T_MID_MAYBE_SHADOWED           T_MID_UNSAFE_DO
 #define is_maybe_shadowed(p)           has_mid_type_bit(T_Sym(p), T_MID_MAYBE_SHADOWED)
 #define set_is_maybe_shadowed(p)       set_mid_type_bit(T_Sym(p), T_MID_MAYBE_SHADOWED)
+/* #define clear_collected(p)          clear_mid_type_bit(T_Seq(p), T_MID_COLLECTED) */
+/* this is a transient flag used by the printer to catch cycles.  It affects only objects that have structure.
+ *   We can't use a low bit (bit 7 for example), because collect_shared_info inspects the object's type.
+ */
+
 #define T_COLLECTED                    (1 << (16 + 1))
 #define T_MID_COLLECTED                (1 << 1)
 #define is_collected(p)                has_mid_type_bit(T_Seq(p), T_MID_COLLECTED)
 #define is_collected_unchecked(p)      has_mid_type_bit(p, T_MID_COLLECTED)
 #define set_collected(p)               set_mid_type_bit(T_Seq(p), T_MID_COLLECTED)
+/* pair in question has line/file/position info added during read, or the environment has function placement info
+ *   this bit should not be in the first byte -- SYNTACTIC_PAIR ignores it.
+ */
+
 #define T_LOCATION                     (1 << (16 + 2))
 #define T_MID_LOCATION                 (1 << 2)
 #define has_location(p)                has_mid_type_bit(T_Pair(p), T_MID_LOCATION)
 #define set_has_location(p)            set_mid_type_bit(T_Pair(p), T_MID_LOCATION)
+/* this bit marks a port used by the loader so that random load-time reads do not screw up the load process */
+
 #define T_LOADER_PORT                  T_MID_LOCATION
 #define is_loader_port(p)              has_mid_type_bit(T_Pri(p), T_LOADER_PORT)
 #define set_loader_port(p)             set_mid_type_bit(T_Pri(p), T_LOADER_PORT)
 #define clear_loader_port(p)           clear_mid_type_bit(T_Pri(p), T_LOADER_PORT)
+/* marks a slot that has a setter or symbol that might have a setter */
+
 #define T_HAS_SETTER                   T_MID_LOCATION
 #define slot_has_setter(p)             has_mid_type_bit(T_Slt(p), T_HAS_SETTER)
 #define slot_set_has_setter(p)         set_mid_type_bit(T_Slt(p), T_HAS_SETTER)
+/* marks a let that is the argument to with-let (but not rootlet in its uses) */
+
 #define T_WITH_LET_LET                 T_MID_LOCATION
 #define is_with_let_let(p)             has_mid_type_bit(T_Let(p), T_WITH_LET_LET)
 #define set_with_let_let(p)            set_mid_type_bit(T_Let(p), T_WITH_LET_LET)
+/* flag c_func_star arg defaults that need GC protection */
+
 #define T_SIMPLE_DEFAULTS              T_MID_LOCATION
 #define c_func_has_simple_defaults(p)  has_mid_type_bit(T_Fst(p), T_SIMPLE_DEFAULTS)
 #define c_func_set_simple_defaults(p)  set_mid_type_bit(T_Fst(p), T_SIMPLE_DEFAULTS)
@@ -2006,6 +2051,10 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define is_initial_value(p)            has_mid_type_bit(p, T_INITIAL_VALUE)
 #define set_is_initial_value(p)        set_mid_type_bit(p, T_INITIAL_VALUE)
 #define initial_value_is_defined(Sc, p) (initial_value(T_Sym(p)) != Sc->undefined)
+/* applicable objects that do not return or modify their arg list directly (no :rest arg in particular),
+ *    and that can't call themselves either directly or via s7_call, and that don't mess with the stack.
+ */
+
 #define T_SAFE_PROCEDURE               (1 << (16 + 5))
 #define T_MID_SAFE_PROCEDURE           (1 << 5)
 #define is_safe_procedure(p)           has_mid_type_bit(T_App(p), T_MID_SAFE_PROCEDURE)
@@ -2021,6 +2070,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define T_ALL_INTEGER                  T_MID_CHECKED
 #define is_all_integer(p)              has_mid_type_bit(T_Sym(p), T_ALL_INTEGER)
 #define set_all_integer(p)             set_mid_type_bit(T_Sym(p), T_ALL_INTEGER)
+/* optimizer flag saying "this expression is not completely self-contained.  It might involve the stack, etc" */
+
 #define T_UNSAFE                       (1 << (16 + 7))
 #define T_MID_UNSAFE                   (1 << 7)
 #define set_unsafe(p)                  set_mid_type_bit(T_Pair(p), T_MID_UNSAFE)
@@ -2028,12 +2079,16 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define is_unsafe(p)                   has_mid_type_bit(T_Pair(p), T_MID_UNSAFE)
 #define clear_unsafe(p)                clear_mid_type_bit(T_Pair(p), T_MID_UNSAFE)
 #define is_safely_optimized(p)         ((full_type(T_Pair(p)) & (T_OPTIMIZED | T_UNSAFE)) == T_OPTIMIZED)
+/* set if we know the symbol name can be printed without quotes (slashification) */
+
 #define T_CLEAN_SYMBOL                 T_MID_UNSAFE
 #define is_clean_symbol(p)             has_mid_type_bit(T_Sym(p), T_CLEAN_SYMBOL)
 #define set_clean_symbol(p)            set_mid_type_bit(T_Sym(p), T_CLEAN_SYMBOL)
 #define T_HAS_STEPPER                  T_MID_UNSAFE
 #define has_stepper(p)                 has_mid_type_bit(T_Slt(p), T_HAS_STEPPER)
 #define set_has_stepper(p)             set_mid_type_bit(T_Slt(p), T_HAS_STEPPER)
+/* marks a let that includes the dox_slot2 */
+
 #define T_DOX_SLOT2                    T_MID_UNSAFE
 #define has_dox_slot2(p)               has_mid_type_bit(T_Let(p), T_DOX_SLOT2)
 #define set_has_dox_slot2(p)           set_mid_type_bit(T_Let(p), T_DOX_SLOT2)
@@ -2054,18 +2109,28 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define is_immutable_hash_table(p)     has_mid_type_bit(T_Hsh(p), T_MID_IMMUTABLE)
 #define is_immutable_let(p)            has_mid_type_bit(T_Let(p), T_MID_IMMUTABLE)
 #define T_FULL_ALLOW_OTHER_KEYS        (1 << (16 + 9))
+/* marks arglist (or c_function*) that allows keyword args other than those in the parameter list;
+ *   we can't allow (define* (f :allow-other-keys)...) (where there are no args) because there's only one nil, and besides, it does say "other".
+ */
+
 #define T_ALLOW_OTHER_KEYS             (1 << 9)
 #define set_allow_other_keys(p)        set_mid_type_bit(T_Pair(p), T_ALLOW_OTHER_KEYS)
 #define allows_other_keys(p)           has_mid_type_bit(T_Pair(p), T_ALLOW_OTHER_KEYS)
 #define c_function_set_allow_other_keys(p) set_mid_type_bit(T_Fst(p), T_ALLOW_OTHER_KEYS)
 #define c_function_allows_other_keys(p)    has_mid_type_bit(T_Fst(p), T_ALLOW_OTHER_KEYS)
+/* mark lets that have been removed from the heap or checked for that possibility */
+
 #define T_LET_REMOVED                  T_ALLOW_OTHER_KEYS
 #define let_set_removed(p)             set_mid_type_bit(T_Let(p), T_LET_REMOVED)
 #define let_removed(p)                 has_mid_type_bit(T_Let(p), T_LET_REMOVED)
 #define T_HAS_EXPRESSION               T_ALLOW_OTHER_KEYS
 #define slot_set_has_expression(p)     set_mid_type_bit(T_Slt(p), T_HAS_EXPRESSION)
 #define slot_has_expression(p)         has_mid_type_bit(T_Slt(p), T_HAS_EXPRESSION)
+/* T_IMMUTABLE is compatible with T_MUTABLE -- the latter is an internal bit for locally mutable numbers */
+
 #define T_MUTABLE                      (1 << (16 + 10))
+/* used for mutable numbers, can occur with T_IMMUTABLE (outside view vs inside) */
+
 #define T_MID_MUTABLE                  (1 << 10)
 #define is_mutable(p)                  has_mid_type_bit(p, T_MID_MUTABLE)
 #define is_mutable_number(p)           has_mid_type_bit(T_Num(p), T_MID_MUTABLE)
@@ -2080,6 +2145,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define T_HAS_KEYWORD                  T_MID_MUTABLE
 #define has_keyword(p)                 has_mid_type_bit(T_Sym(p), T_HAS_KEYWORD)
 #define set_has_keyword(p)             set_mid_type_bit(T_Sym(p), T_HAS_KEYWORD)
+/* used in iterators for GC mark of sequence */
+
 #define T_MARK_SEQ                     T_MID_MUTABLE
 #define has_carrier(p)                 has_mid_type_bit(T_Itr(p), T_MARK_SEQ)
 #if S7_DEBUGGING
@@ -2087,6 +2154,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #else
   #define set_has_carrier(p)           set_mid_type_bit(T_Itr(p), T_MARK_SEQ)
 #endif
+/* marks a slot that holds a do-loop's step-or-end variable, numerator=current, denominator=end */
+
 #define T_HAS_LOOP_END                 T_MID_MUTABLE
 #define has_loop_end(p)                has_mid_type_bit(T_Slt(p), T_HAS_LOOP_END)
 #define loop_end_fits(Slot, Len)       ((has_loop_end(Slot)) && (denominator(slot_value(Slot)) <= Len))
@@ -2101,6 +2170,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define T_NO_INT_OPT                   T_ALLOW_OTHER_KEYS
 #define set_no_int_opt(p)              set_mid_type_bit(T_Pair(p), T_NO_INT_OPT)
 #define no_int_opt(p)                  has_mid_type_bit(T_Pair(p), T_NO_INT_OPT)
+/* see also T_NO_FLOAT_OPT below */
+
 #define T_NO_FLOAT_OPT                 T_MID_UNSAFE
 #define set_no_float_opt(p)            set_mid_type_bit(T_Pair(p), T_NO_FLOAT_OPT)
 #define no_float_opt(p)                has_mid_type_bit(T_Pair(p), T_NO_FLOAT_OPT)
@@ -2130,14 +2201,20 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define is_all_float(p)                has_mid_type_bit(T_Sym(p), T_ALL_FLOAT)
 #define set_all_float(p)               set_mid_type_bit(T_Sym(p), T_ALL_FLOAT)
 #define set_all_integer_and_float(p)   set_mid_type_bit(T_Sym(p), (T_ALL_INTEGER | T_ALL_FLOAT))
+/* this marks something that might mess with its argument list, it should not be in the second byte */
+
 #define T_COPY_ARGS                    (1 << (16 + 12))
 #define T_MID_COPY_ARGS                (1 << 12)
 #define needs_copied_args(p)           has_mid_type_bit(T_Ext(p), T_MID_COPY_ARGS) /* set via explicit T_COPY_ARGS */
 #define set_needs_copied_args(p)       set_mid_type_bit(T_Pair(p), T_MID_COPY_ARGS)
 #define clear_needs_copied_args(p)     clear_mid_type_bit(T_Pair(p), T_MID_COPY_ARGS)
+/* symbol is from gensym (GC-able etc) */
+
 #define T_GENSYM                       (1 << (16 + 13))
 #define T_MID_GENSYM                   (1 << 13)
 #define is_gensym(p)                   has_mid_type_bit(T_Sym(p), T_MID_GENSYM)
+/* this marks a funclet */
+
 #define T_FUNCLET                      T_GENSYM
 #define T_MID_FUNCLET                  T_MID_GENSYM
 #define is_funclet(p)                  has_mid_type_bit(T_Let(p), T_MID_FUNCLET)
@@ -2146,6 +2223,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define hash_chosen(p)                 has_mid_type_bit(T_Hsh(p), T_HASH_CHOSEN)
 #define hash_set_chosen(p)             set_mid_type_bit(T_Hsh(p), T_HASH_CHOSEN)
 #define hash_clear_chosen(p)           clear_mid_type_bit(T_Hsh(p), T_HASH_CHOSEN)
+/* this marks a symbol that has documentation (bit is set on name cell) */
+
 #define T_DOCUMENTED                   T_MID_GENSYM
 #define is_documented(p)               has_mid_type_bit(T_Str(p), T_DOCUMENTED)
 #define set_documented(p)              set_mid_type_bit(T_Str(p), T_DOCUMENTED)
@@ -2160,6 +2239,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define slot_has_pending_value(p)      has_mid_type_bit(T_Slt(p), T_HAS_PENDING_VALUE)
 #define slot_clear_has_pending_value(p) do {clear_mid_type_bit(T_Slt(p), T_HAS_PENDING_VALUE); slot_set_pending_value(p, sc->F);} while (0)
 #define slot_has_setter_or_pending_value(p) has_mid_type_bit(T_Slt(p), T_HAS_SETTER | T_HAS_PENDING_VALUE)
+/* this marks a let or closure that is "open" for generic functions etc, don't reuse this bit */
+
 #define T_HAS_METHODS                  (1 << (16 + 14))
 #define T_MID_HAS_METHODS              (1 << 14)
 #define has_methods(p)                 has_mid_type_bit(T_Exs(p), T_MID_HAS_METHODS) /* display slot hits T_Ext here */
@@ -2196,11 +2277,16 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define is_symbol_from_symbol(p)       has_mid_type_bit(T_Sym(p), T_SYMBOL_FROM_SYMBOL)
 #define set_is_symbol_from_symbol(p)   set_mid_type_bit(T_Sym(p), T_SYMBOL_FROM_SYMBOL)
 #define clear_symbol_from_symbol(p)    clear_mid_type_bit(T_Sym(p), T_SYMBOL_FROM_SYMBOL) /* was high_type?? 20-Dec-23 */
+/* -------- high type bits -------- */
+/* it's faster here to use the high_bits bits rather than typeflag bits */
+
 #define T_FULL_SYMCONS                 (1LL << (48 + 0))
 #define T_SYMCONS                      (1 << 0)
 #define is_possibly_constant(p)        has_high_type_bit(T_Sym(p), T_SYMCONS)
 #define set_possibly_constant(p)       set_high_type_bit(T_Sym(p), T_SYMCONS)
 #define is_probably_constant(p)        has_type_bit(T_Sym(p), (T_FULL_SYMCONS | T_IMMUTABLE))
+/* p is a setter procedure, "let arg" refers to the setter's optional third (let) argument */
+
 #define T_HAS_LET_ARG                  T_SYMCONS
 #define has_let_arg(p)                 has_high_type_bit(T_Prc(p), T_HAS_LET_ARG)
 #define set_has_let_arg(p)             set_high_type_bit(T_Prc(p), T_HAS_LET_ARG)
@@ -2236,11 +2322,15 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define T_REST_SLOT                    T_HAS_LET_FILE
 #define is_rest_slot(p)                has_high_type_bit(T_Slt(p), T_REST_SLOT)
 #define set_is_rest_slot(p)            set_high_type_bit(T_Slt(p), T_REST_SLOT)
+/* pair=closure* body, transferred to closure* */
+
 #define T_NO_DEFAULTS                  T_HAS_LET_FILE
 #define T_FULL_NO_DEFAULTS             T_FULL_HAS_LET_FILE
 #define has_no_defaults(p)             has_high_type_bit(T_Pcs(p), T_NO_DEFAULTS)
 #define set_has_no_defaults(p)         set_high_type_bit(T_Pcs(p), T_NO_DEFAULTS)
 #define T_FULL_DEFINER                 (1LL << (48 + 2))
+/* this marks "definers" like define and define-macro */
+
 #define T_DEFINER                      (1 << 2)
 #define is_definer(p)                  has_high_type_bit(T_Sym(p), T_DEFINER)
 #define set_is_definer(p)              set_high_type_bit(T_Sym(p), T_DEFINER)
@@ -2266,12 +2356,16 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define has_hash_key_type(p)           has_high_type_bit(T_Hsh(p), T_HASH_KEY_TYPE)
 #define set_has_hash_key_type(p)       set_high_type_bit(T_Hsh(p), T_HASH_KEY_TYPE)
 #define T_FULL_BINDER                  (1LL << (48 + 3))
+/* this marks "binders" like let */
+
 #define T_BINDER                       (1 << 3)
 #define set_syntax_is_binder(p)        do {set_high_type_bit(T_Syn(initial_value(p)), T_BINDER); set_high_type_bit(T_Sym(p), T_BINDER);} while (0)
 #define is_definer_or_binder(p)        has_high_type_bit(T_Sym(p), T_DEFINER | T_BINDER)
 #define T_SEMISAFE                     T_BINDER
 #define is_semisafe(p)                 has_high_type_bit(T_CFn(p), T_SEMISAFE)
 #define set_is_semisafe(p)             set_high_type_bit(T_CFn(p), T_SEMISAFE)
+/* #define T_TREE_COLLECTED            T_FULL_BINDER */
+
 #define T_SHORT_TREE_COLLECTED         T_BINDER
 #define tree_is_collected(p)           has_high_type_bit(T_Pair(p), T_SHORT_TREE_COLLECTED)
 #define tree_set_collected(p)          set_high_type_bit(T_Pair(p), T_SHORT_TREE_COLLECTED)
@@ -2299,6 +2393,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define is_cyclic_set(p)               has_high_type_bit(T_Seq(p), T_SHORT_CYCLIC_SET)
 #define set_cyclic_set(p)              set_high_type_bit(T_Seq(p), T_SHORT_CYCLIC_SET)
 #define clear_cyclic_bits(p)           clear_type_bit(p, T_COLLECTED | T_SHARED | T_CYCLIC | T_CYCLIC_SET) /* not T_Seq, p can be free(!) */
+/* this bit distinguishes a symbol from a symbol that is also a keyword */
+
 #define T_KEYWORD                      (1LL << (48 + 7))
 #define T_SHORT_KEYWORD                (1 << 7)
 #define is_keyword(p)                  has_high_type_bit(T_Sym(p), T_SHORT_KEYWORD)
@@ -2307,6 +2403,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define is_fx_treeable(p)              has_high_type_bit(T_Pair(p), T_FX_TREEABLE)
 #define set_is_fx_treeable(p)          set_high_type_bit(T_Pair(p), T_FX_TREEABLE)
 #define T_FULL_SIMPLE_ELEMENTS         (1LL << (48 + 8))
+/* c_func case here refers to boolean? et al -- structure element type declaration that ensures a simple object */
+
 #define T_SIMPLE_ELEMENTS              (1 << 8)
 #define has_simple_elements(p)         has_high_type_bit(T_Nvc(p), T_SIMPLE_ELEMENTS)
 #define set_has_simple_elements(p)     set_high_type_bit(T_Nvc(p), T_SIMPLE_ELEMENTS)
@@ -2336,6 +2434,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define set_true_is_done(p)            set_high_type_bit(T_Pair(p), T_TRUE_IS_DONE)
 #define set_a_is_cadr(p)               set_true_is_done(p)
 #define a_is_cadr(p)                   true_is_done(p)
+/* #define T_FULL_IS_SAVER             T_FULL_TRUE_IS_DONE */
+
 #define T_IS_SAVER                     T_TRUE_IS_DONE
 #define is_saver(p)                    has_high_type_bit(p, T_IS_SAVER)
 #define set_is_saver(p)                do {set_high_type_bit(T_Sym(p), T_IS_SAVER); set_high_type_bit(T_Fnc(global_value(p)), T_IS_SAVER);} while (0)
@@ -2343,9 +2443,13 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define T_UNKNOPT                      (1 << 11)
 #define is_unknopt(p)                  has_high_type_bit(T_Pair(p), T_UNKNOPT)
 #define set_is_unknopt(p)              set_high_type_bit(T_Pair(p), T_UNKNOPT)
+/* #define T_FULL_IS_TRANSLUCENT       T_FULL_UNKNOPT */
+
 #define T_IS_TRANSLUCENT               T_UNKNOPT
 #define is_translucent(p)              (((is_symbol(p)) || (is_c_function(p))) && (has_high_type_bit(p, T_IS_TRANSLUCENT)))
 #define set_is_translucent(p)          do {set_high_type_bit(T_Sym(p), T_IS_TRANSLUCENT); set_high_type_bit(T_Fnc(global_value(p)), T_IS_TRANSLUCENT);} while (0)
+/* marks a macro (via (macro...)) that has been checked -- easier (and slower) than making 4 or 5 more ops, op_macro_unchecked and so on */
+
 #define T_MAC_OK                       T_UNKNOPT
 #define mac_is_ok(p)                   has_high_type_bit(T_Pair(p), T_MAC_OK)
 #define set_mac_is_ok(p)               set_high_type_bit(T_Pair(p), T_MAC_OK)
@@ -2353,6 +2457,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define T_SAFETY_CHECKED               (1 << 12)
 #define is_safety_checked(p)           has_high_type_bit(T_Pair(p), T_SAFETY_CHECKED)
 #define set_safety_checked(p)          do {if (in_heap(p)) set_high_type_bit(T_Pair(p), T_SAFETY_CHECKED);} while (0)
+/* optimizer flag for a procedure that sets some variable (set-car! for example) */
+
 #define T_SETTER                       T_SAFETY_CHECKED
 #define set_is_setter(p)               do {set_high_type_bit(T_Sym(p), T_SETTER); set_high_type_bit(global_value(p), T_SETTER);} while (0)
 #define is_setter(p)                   ((has_high_type_bit(p, T_SETTER)) && (!is_pair(p)))
@@ -2361,6 +2467,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define set_has_fn(p)                  set_high_type_bit(T_Pair(p), T_HAS_FN)
 #define has_fn(p)                      has_high_type_bit(T_Pair(p), T_HAS_FN)
 #define clear_has_fn(p)                clear_high_type_bit(T_Pair(p), T_HAS_FN)
+/* #define T_FULL_IS_ESCAPER           T_FULL_HAS_FN */
+
 #define T_IS_ESCAPER                   T_HAS_FN
 #define is_escaper(p)                  ((has_high_type_bit(p, T_IS_ESCAPER)) && (!is_pair(p)))
 #define set_is_escaper_syntax(p)       do {set_high_type_bit(T_Sym(p), T_IS_ESCAPER); set_high_type_bit(T_Syn(global_value(p)), T_IS_ESCAPER);} while (0)
@@ -2369,6 +2477,8 @@ extern s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 #define T_SHORT_UNHEAP                 (1 << 14)
 #define in_heap(p)                     (((T_Pos(p))->tf.bits.high_bits & T_SHORT_UNHEAP) == 0) /* can be slot, make_starlet let_set_slot */
 #define unheap(p)                      set_high_type_bit(T_Ext(p), T_SHORT_UNHEAP)
+/* using the sign bit, bit 23 (or 55) == 31 (or 63) for this makes a big difference in the GC */
+
 #define T_GC_MARK                      0x8000000000000000
 #define is_marked(p)                   has_type_bit(p, T_GC_MARK)
 #define set_mark(p)                    set_type_bit(T_Pos(p), T_GC_MARK)
