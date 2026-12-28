@@ -4246,7 +4246,7 @@ s7_pointer s7_gc_unprotect_via_stack(s7_scheme *sc, s7_pointer x)
 
 
 /* -------------------------------- symbols -------------------------------- */
-inline s7_uint raw_string_hash(const uint8_t *key, s7_int len) /* used in symbols, hash-tables */
+static inline s7_uint raw_string_hash(const uint8_t *key, s7_int len) /* used in symbols, hash-tables */
 {
   if (len <= 8)
     {
@@ -4315,7 +4315,7 @@ s7_pointer s7_make_symbol(s7_scheme *sc, const char *name) {return(inline_make_s
 
 
 /* -------------------------------- symbol-table -------------------------------- */
-extern inline s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
+s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
 
 /* g_symbol_table moved to src/s7_symbol.c */
 
@@ -6361,7 +6361,7 @@ void init_pows(void)
       pepow[i][j + MAX_POW] = pow((double)i, (double)j);
 }
 
-inline double dpow(int32_t x, int32_t y)
+static inline double dpow(int32_t x, int32_t y)
 {
   if ((y >= MAX_POW) || (y < -MAX_POW)) /* this can happen */
     return(pow((double)x, (double)y));

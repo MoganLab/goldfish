@@ -600,7 +600,7 @@ s7_pointer call_setter(s7_scheme *sc, s7_pointer slot, s7_pointer old_value);
 s7_pointer checked_slot_set_value(s7_scheme *sc, s7_pointer slot, s7_pointer value);
 bool direct_memq(const s7_pointer symbol, s7_pointer symbols);
 s7_pointer find_let(s7_scheme *sc, s7_pointer obj);
-no_return void find_let_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer let, s7_pointer new_let, int32_t arg_num, s7_pointer args);
+no_return void find_let_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer let, s7_pointer new_let, s7_int arg_num, s7_pointer args);
 no_return void starlet_wrong_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer typ);
 s7_pointer find_method(s7_scheme *sc, s7_pointer let, s7_pointer symbol);
 bool is_constant_symbol(s7_scheme *sc, s7_pointer sym);
