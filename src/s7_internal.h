@@ -750,3 +750,12 @@ void s7_set_p_dd_function(s7_scheme *sc, s7_pointer f, s7_p_dd_t df);
 s7_p_dd_t s7_p_dd_function(s7_pointer f);
 
 #endif /* S7_INTERNAL_H */
+
+extern s7_pointer a_normal_procedure_string, a_procedure_string, an_input_port_string, an_open_input_port_string, an_open_output_port_string, an_output_port_or_f_string, an_output_port_string, it_is_negative_string;
+
+s7_pointer wrap_integer(s7_scheme *sc, s7_int x);
+block_t *reallocate(s7_scheme *sc, block_t *old_blk, size_t bytes);
+char *permalloc(s7_scheme *sc, size_t len);
+s7_cell *alloc_pointer(s7_scheme *sc);
+s7_pointer block_to_string(s7_scheme *sc, block_t *block, s7_int len);
+s7_pointer inline_make_let(s7_scheme *sc, s7_pointer old_let);
