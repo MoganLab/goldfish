@@ -635,6 +635,12 @@ s7_pointer g_procedure_source(s7_scheme *sc, s7_pointer args);
 s7_pointer sanitize_history(s7_scheme *sc, s7_pointer code);
 #endif
 
+s7_int heap_location(s7_scheme *sc, s7_pointer p);
+extern const char *s7_type_names[];
+#if S7_DEBUGGING
+extern s7_scheme *cur_sc;
+#endif
+
 #if S7_DEBUGGING
 void check_let_set_slots(s7_scheme *sc, s7_pointer let, s7_pointer slot, const char *func, int32_t line);
 void set_opt2_1(s7_scheme *sc, s7_pointer p, s7_pointer x, s7_uint role, const char *func, int32_t line);
