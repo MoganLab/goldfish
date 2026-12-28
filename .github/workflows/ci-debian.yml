@@ -141,12 +141,12 @@ jobs:
       - name: run r7rs tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
         run: bin/gf test r7rs/tests/
-      - name: debug gdb fx_proc symbol
+      - name: debug gdb on repro file
         if: always()
         shell: bash
         run: |
           apt-get update -qq && apt-get install -y -qq gdb > /dev/null 2>&1
-          gdb -batch -ex 'bt 6' -ex 'frame 3' -ex 'p arg' -ex 'p (void*)opt3(arg,0)' -ex 'p (void*)((void*)arg->object.cons.o3.opt3)->object.cons.o2.opt2' -ex 'info symbol ((void*)arg->object.cons.o3.opt3)->object.cons.o2.opt2' -ex 'p ((void*)arg->object.cons.o3.opt3)->object.cons.car' -ex 'p ((void*)arg->object.cons.o3.opt3)->object.cons.cdr' -ex 'x/6gx sc->t2_1' --args bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/minus-test.scm 2>&1 | tail -35
+          echo cmF3PW9wZW4oJ3I3cnMvdGVzdHMvc2NoZW1lL2Jhc2UvbWludXMtdGVzdC5zY20nKS5yZWFkKCkuc3BsaXRsaW5lcygpCmZvcm1zPVtdOyBjdXI9Jyc7IGQ9MApmb3IgbCBpbiByYXc6CiAgICBjdXIrPWwrJ1xuJzsgZCs9bC5jb3VudCgnKCcpLWwuY291bnQoJyknKQogICAgaWYgZD09MCBhbmQgY3VyLnN0cmlwKCk6IGZvcm1zLmFwcGVuZChjdXIpOyBjdXI9JycKb3BlbignL3RtcC9yZXByby5zY20nLCd3Jykud3JpdGUoJ1xuJy5qb2luKGZvcm1zWzo1Nl0pKQppbXBvcnQgc3VicHJvY2VzcwpyPXN1YnByb2Nlc3MucnVuKFsnZ2RiJywnLWJhdGNoJywKICAnLWV4JywncnVuJywKICAnLWV4JywnYnQgOCcsCiAgJy1leCcsJ2ZyYW1lIDMnLAogICctZXgnLCdwIGFyZy0+b2JqZWN0LmNvbnMubzMub3B0MycsCiAgJy1leCcsJ3NldCAkZj0oc3RydWN0IHM3X2NlbGwqKWFyZy0+b2JqZWN0LmNvbnMubzMub3B0MycsCiAgJy1leCcsJ2luZm8gc3ltYm9sICRmLT5vYmplY3QuY29ucy5vMi5vcHQyJywKICAnLWV4JywncCAkZi0+b2JqZWN0LmNvbnMuY2FyJywKICAnLWV4JywncCAkZi0+b2JqZWN0LmNvbnMuY2RyJywKICAnLWV4JywncCAkZi0+b2JqZWN0LmNvbnMub3B0MScsCiAgJy1leCcsJ3Agc2MtPnN0YWNrX2VuZFstNF0nLAogICctZXgnLCdwIHNjLT5zdGFja19lbmRbLTJdJywKICAnLWV4JywndXAnLAogICctZXgnLCdpbmZvIGxvY2FscycsCiAgJy0tYXJncycsJ2Jpbi9nZicsJy1tJywncjdycycsJy1JJywncjdycycsJy90bXAvcmVwcm8uc2NtJ10sY2FwdHVyZV9vdXRwdXQ9VHJ1ZSx0ZXh0PVRydWUpCnByaW50KHIuc3Rkb3V0Wy0zNTAwOl0pOyBwcmludCgnU1RERVJSJyxyLnN0ZGVyclstMTAwMDpdKQ== | base64 -d > /tmp/g.py && python3 /tmp/g.py
       - name: run goldfish tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
         run: bin/gf test goldfish/tests/
