@@ -4,6 +4,8 @@
 #endif
 #include "s7_internal.h"
 #include "s7_apply.h"
+void s7i_check_free_heap_size(s7_scheme *sc, s7_int size);
+#define check_free_heap_size(Sc, Size) s7i_check_free_heap_size((Sc), (Size))
 
 bool vector_is_simple_code(s7_scheme *sc, s7_pointer vec)
 {
