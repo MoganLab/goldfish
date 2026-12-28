@@ -133,10 +133,21 @@ jobs:
             tools_repl:
               - 'tools/repl/**'
 
+      # Debian 13 上 release + system-curl 会启用 LTO（见 xmake.lua），
+      # 与发布打包 package-debian-13-arm64.yml 的构建配置一致；
+      # 此前 CI 全部使用 releasedbg（不开 LTO），导致 LTO 链接问题只能在打 tag 时暴露。
+      # x86_64 的 ci-debian.yml 仍保持 releasedbg 以保留调试符号。
       - name: config
-        run: xmake config -vD --policies=build.ccache -o tmp/build -m releasedbg --yes
+        run: xmake config -vD --policies=build.ccache -o tmp/build -m release --system-curl=y --yes
       - name: build
-        run: xmake build --yes -vD goldfish
+        shell: bash
+        run: |
+          set -o pipefail
+          xmake build --yes -vD goldfish 2>&1 | tee build.log
+          if ! grep -q -- '-flto' build.log; then
+            echo '::error::构建日志中未出现 -flto，release + LTO 路径未被覆盖'
+            exit 1
+          fi
       - name: verify dynamic linking with system libcurl/OpenSSL
         run: |
           ldd bin/gf
