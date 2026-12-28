@@ -69,7 +69,7 @@
 #endif
 #endif
 
-#define GOLDFISH_VERSION "18.11.88"
+#define GOLDFISH_VERSION "18.11.89"
 
 #define GOLDFISH_PATH_MAXN TB_PATH_MAXN
 
