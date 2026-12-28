@@ -173,6 +173,7 @@
 #include "s7_fx.h"
 #include "s7_do.h"
 #include "s7_tc.h"
+#include "s7_closure.h"
 #include "s7_arith.h"
 #include "s7_vector_core.h"
 #include "s7_number.h"
@@ -25230,30 +25231,7 @@ static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer sym
   return(global_slot(symbol)); /* it's no longer global perhaps (local definition now inaccessible) */
 }
 
-static bool tree_has_escaper(s7_scheme *sc, s7_pointer tree, s7_pointer cc)
-{
-  if (is_pair(tree))
-    {
-      if (is_escaper(car(tree))) return(true);
-      if ((is_pair(car(tree))) && (tree_has_escaper(sc, car(tree), cc))) return(true);
-      for (s7_pointer p = cdr(tree); is_pair(p); p = cdr(p))
-	{
-	  if (car(p) == cc) return(true);
-	  if ((is_pair(car(p))) && (tree_has_escaper(sc, car(p), cc))) return(true);
-	}}
-  else
-    if (tree == cc) return(true);
-  return(false);
-}
 
-static bool is_ok_lambda(s7_scheme *sc, s7_pointer arg2)
-{
-  return((is_pair(arg2)) &&
-	 (is_lambda(sc, car(arg2))) && /* must start (lambda ...) */
-	 (is_pair(cdr(arg2))) &&       /* must have arg(s) */
-	 (is_pair(cddr(arg2))) &&      /* must have body */
-	 (s7_is_proper_list(sc, cdddr(arg2))));
-}
 
 static bool hop_if_constant(s7_scheme *sc, s7_pointer sym)
 {
