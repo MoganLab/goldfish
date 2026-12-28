@@ -1832,12 +1832,13 @@ bool s7i_is_op_stack_active(s7_scheme *sc)
  * ======================================================================== */
 
 
+#define NUM_STRING_WRAPPERS 8
 #define NUM_INTEGER_WRAPPERS 4
 #define NUM_REAL_WRAPPERS 4
 #define NUM_COMPLEX_WRAPPERS 4
-#define NUM_C_POINTER_WRAPPERS 4
 #define NUM_LET_WRAPPERS 4
 #define NUM_SLOT_WRAPPERS 4
+#define NUM_C_POINTER_WRAPPERS 16
 
 static const char *decoded_name(s7_scheme *sc, const s7_pointer p);
 static bool is_decodable(s7_scheme *sc, const s7_pointer ptr);
