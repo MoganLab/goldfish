@@ -165,20 +165,12 @@
 #include "s7_optimizer.h"
 #include "s7_let_core.h"
 #include "s7_debug.h"
-#define H_profile_in "(profile-in e) is the profiler hook into closures"
-#define Q_profile_in s7_make_signature(sc, 3, sc->T, sc->is_integer_symbol, sc->is_let_symbol)
 
 #include "s7_starlet.h"
 #include "s7_defs.h"
 #include "s7_fx.h"
 #include "s7_safe.h"
 #include "s7_apply.h"
-#define H_quasiquote "(quasiquote arg) is the same as `arg.  If arg is a list, it can contain \
-comma (\"unquote\") and comma-atsign (\"apply values\") to pre-evaluate portions of the list. \
-unquoted expressions are evaluated and plugged into the list, apply-values evaluates the expression \
-and splices the resultant list into the outer list. `(1 ,(+ 1 1) ,@(list 3 4)) -> (1 2 3 4)."
-#define H_qq_append "<list*: CL list* (I think) for quasiquote internal use"
-#define Q_qq_append s7_make_signature(sc, 3, sc->is_list_symbol, sc->is_list_symbol, sc->T)
 
 #include "s7_do.h"
 #include "s7_tc.h"
@@ -3454,30 +3446,16 @@ s7_pointer s7_nil(s7_scheme *sc) {return(sc->nil);}     /* should this be "s7_nu
 bool s7_is_null(s7_scheme *sc, s7_pointer p) {return(is_null(p));}
 bool is_null_b_p(s7_pointer p) {return(type(p) == T_NIL);} /* faster than b_7p because opt_b_p is faster */
 
-#define H_is_null "(null? obj) returns #t if obj is the empty list"
-#define Q_is_null sc->pl_bt
-
 /* #<undefined> and #<unspecified> */
 s7_pointer s7_undefined(s7_scheme *sc)       {return(sc->undefined);}
 s7_pointer s7_unspecified(s7_scheme *sc)     {return(sc->unspecified);}
 
 bool s7_is_unspecified(s7_scheme *sc, s7_pointer val) {return(is_unspecified(val));}
 
-  #define H_is_undefined "(undefined? val) returns #t if val is #<undefined> or some other #... value that s7 does not recognize; (undefined? #asdf): #t.\
-This is not the same as (not (defined? val)) which refers to whether a symbol has a binding: (undefined? 'asdf): #f, but (not (defined? 'asdf)): #t"
-  #define Q_is_undefined sc->pl_bt
-
-#define H_is_unspecified "(unspecified? val) returns #t if val is #<unspecified>"
-#define Q_is_unspecified sc->pl_bt
-
-
 /* -------------------------------- eof-object? -------------------------------- */
 s7_pointer eof_object = NULL;          /* #<eof> is an entry in the chars array, so it's not a part of sc */
 
 s7_pointer s7_eof_object(s7_scheme *sc) {return(eof_object);}
-
-  #define H_is_eof_object "(eof-object? val) returns #t if val is the end-of-file object, #<eof>.  It is the same as (eq? val #<eof>)"
-  #define Q_is_eof_object sc->pl_bt
 
 static bool is_eof_object_b_p(s7_pointer p) {return(p == eof_object);}
 
@@ -3485,19 +3463,11 @@ static bool is_eof_object_b_p(s7_pointer p) {return(p == eof_object);}
 /* -------------------------------- not -------------------------------- */
 bool not_b_7p(s7_scheme *sc, s7_pointer p) {return(p == sc->F);}
 
-  #define H_not "(not obj) returns #t if obj is #f, otherwise #f: (not ()) -> #f"
-  #define Q_not sc->pl_bt
-
-
 /* -------------------------------- boolean? -------------------------------- */
 bool s7_boolean(s7_scheme *sc, s7_pointer obj)      {return(obj != sc->F);}
 s7_pointer s7_make_boolean(s7_scheme *sc, bool obj) {return(make_boolean(sc, obj));}
 
 bool s7_is_boolean(s7_pointer x) {return(type(x) == T_BOOLEAN);}
-
-  #define H_is_boolean "(boolean? obj) returns #t if obj is #f or #t: (boolean? ()) -> #f"
-  #define Q_is_boolean sc->pl_bt
-
 
 /* -------------------------------- constant? -------------------------------- */
 extern inline bool is_constant_symbol(s7_scheme *sc, s7_pointer sym) /* inline: 7 in cb, 5 in tgen */
@@ -3513,9 +3483,6 @@ extern inline bool is_constant_symbol(s7_scheme *sc, s7_pointer sym) /* inline: 
 }
 
 #define is_constant(sc, p) ((type(p) != T_SYMBOL) || (is_constant_symbol(sc, p)))
-
-  #define H_is_constant "(constant? obj) returns #t if obj either evaluates to itself, or is a symbol whose binding is constant"
-  #define Q_is_constant sc->pl_bt
 
 static bool is_constant_b_7p(s7_scheme *sc, s7_pointer p) {return(is_constant(sc, p));}
 static s7_pointer is_constant_p_p(s7_scheme *sc, s7_pointer p) {return(make_boolean(sc, is_constant(sc, p)));}
@@ -3543,8 +3510,6 @@ bool s7_is_immutable(s7_pointer p) {return(is_immutable(p));}
 
 static s7_pointer g_is_immutable(s7_scheme *sc, s7_pointer args)
 {
-  #define H_is_immutable "(immutable? obj (env (curlet))) returns #t if obj (or obj in the environment env) is immutable"
-  #define Q_is_immutable s7_make_signature(sc, 3, sc->is_boolean_symbol, sc->T, has_let_signature(sc))
   const s7_pointer obj = car(args);
   if (is_symbol(obj))
     {
@@ -3598,8 +3563,6 @@ s7_pointer s7_set_immutable(s7_scheme *sc, s7_pointer obj)
 
 static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 {
-  #define H_immutable "(immutable! obj (env (curlet))) declares that the object obj (or obj in the environment env) can't be changed. obj is returned."
-  #define Q_immutable s7_make_signature(sc, 3, sc->T, sc->T, has_let_signature(sc))
 
   const s7_pointer obj = car(args);
   if (is_symbol(obj))
@@ -4306,13 +4269,7 @@ s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
 
 bool is_gensym_b_p(s7_pointer g) {return((is_symbol(g)) && (is_gensym(g)));}
 
-  #define H_is_gensym "(gensym? sym) returns #t if sym is a gensym"
-  #define Q_is_gensym sc->pl_bt
-
 /* -------------------------------- syntax? -------------------------------- */
-  #define H_is_syntax "(syntax? obj) returns #t if obj is a syntactic value (e.g. lambda)"
-  #define Q_is_syntax sc->pl_bt
-
 
 /* -------------------------------- symbol helpers -------------------------------- */
 /* s7i_is_gensym migrated to s7_scheme_symbol.c (uses is_gensym macro directly) */
@@ -4324,8 +4281,6 @@ void s7i_set_initial_value(s7_pointer symbol, s7_pointer value) {set_initial_val
 bool s7i_initial_value_is_defined(s7_scheme *sc, s7_pointer symbol) {return(initial_value_is_defined(sc, symbol));}
 
 /* -------------------------------- symbol? -------------------------------- */
-  #define H_is_symbol "(symbol? obj) returns #t if obj is a symbol"
-  #define Q_is_symbol sc->pl_bt
 
 s7_pointer s7_name_to_value(s7_scheme *sc, const char *name) {return(s7_symbol_value(sc, make_symbol_with_strlen(sc, name)));}
 /* should this also handle non-symbols such as "+nan.0"? */
@@ -4364,12 +4319,6 @@ s7_pointer make_string_with_length(s7_scheme *sc, const char *str, s7_int len)
   return(inline_make_string_with_length(sc, str, len)); /* packaged to avoid inlining everywhere */
 }
 
-#define H_symbol_to_string "(symbol->string sym) returns the symbol sym converted to a string"
-#define Q_symbol_to_string s7_make_signature(sc, 2, sc->is_string_symbol, sc->is_symbol_symbol)
-
-#define H_string_to_symbol "(string->symbol str) returns the string str converted to a symbol"
-#define Q_string_to_symbol s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->is_string_symbol)
-
 /* g_string_to_symbol_1 still needed by g_symbol in s7.c */
 static inline s7_pointer g_string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_pointer caller)
 {
@@ -4385,8 +4334,6 @@ static inline s7_pointer g_string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_
 s7_pointer s7i_string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer caller);
 
 /* -------- symbol-initial-value -------- */
-#define H_symbol_initial_value "(symbol-initial-value sym) returns the initial binding of the symbol sym"
-#define Q_symbol_initial_value s7_make_signature(sc, 2, sc->T, sc->is_symbol_symbol)
 
 s7_pointer s7_symbol_initial_value(s7_pointer symbol) {return(initial_value(symbol));}
 
@@ -4744,58 +4691,24 @@ static s7_pointer update_let_with_four_slots(s7_scheme *sc, s7_pointer let, s7_p
 s7_pointer call_setter(s7_scheme *sc, s7_pointer slot, s7_pointer old_value);
 
 /* -------------------------------- let? -------------------------------- */
-  #define H_is_let "(let? obj) returns #t if obj is a let."
-  #define Q_is_let sc->pl_bt
-
 
 /* -------------------------------- funclet? -------------------------------- */
-  #define H_is_funclet "(funclet? obj) returns #t if obj is a funclet (a function's environment)."
-  #define Q_is_funclet sc->pl_bt
-
 
 /* -------------------------------- unlet -------------------------------- */
-  #define H_unlet "(unlet) returns a let that establishes the original bindings of all the predefined functions"
-  #define Q_unlet s7_make_signature(sc, 1, sc->is_let_symbol)
-
 
 /* -------------------------------- openlet? -------------------------------- */
 
-  #define H_is_openlet "(openlet? obj) returns #t if 'obj' has methods."
-  #define Q_is_openlet sc->pl_bt
-
-
 /* -------------------------------- openlet -------------------------------- */
 
-  #define H_openlet "(openlet e) tells the built-in functions that the let e might have an over-riding method. e is returned."
-  #define Q_openlet s7_make_signature(sc, 2, has_let_signature(sc), has_let_signature(sc))
-
 /* -------------------------------- coverlet -------------------------------- */
-  #define H_coverlet "(coverlet e) undoes an earlier openlet.  e is returned."
-  #define Q_coverlet s7_make_signature(sc, 2, has_let_signature(sc), has_let_signature(sc))
-
 
 /* -------------------------------- varlet -------------------------------- */
 
-  #define H_varlet "(varlet target-let ...) adds its arguments (a let, a cons: (symbol . value), or two arguments, the symbol and its value) \
-to the let target-let, and returns target-let.  (varlet (curlet) 'a 1) adds 'a to the current environment with the value 1."
-  #define Q_varlet s7_make_circular_signature(sc, 2, 4, sc->is_let_symbol, has_let_signature(sc), \
-                     s7_make_signature(sc, 3, sc->is_pair_symbol, sc->is_symbol_symbol, sc->is_let_symbol), sc->T)
-
-
 /* -------------------------------- cutlet -------------------------------- */
-  #define H_cutlet "(cutlet e symbol ...) removes symbols from the let e."
-  #define Q_cutlet s7_make_circular_signature(sc, 2, 3, sc->is_let_symbol, has_let_signature(sc), sc->is_symbol_symbol)
-
 
 /* -------------------------------- sublet -------------------------------- */
 
-  #define H_sublet "(sublet lt ...) makes a new let (an environment) within the environment 'lt', initializing it with the bindings"
-  #define Q_sublet Q_varlet
-
 /* -------------------------------- inlet -------------------------------- */
-  #define H_inlet "(inlet ...) adds its arguments, each a let, a cons: '(symbol . value), or a symbol/value pair, \
-to a new let, and returns the new let. (inlet :a 1 :b 2) or (inlet 'a 1 'b 2)"
-  #define Q_inlet s7_make_circular_signature(sc, 1, 2, sc->is_let_symbol, sc->T)
 
 #define g_inlet s7_inlet
 
@@ -4809,29 +4722,17 @@ bool is_proper_quote(s7_scheme *sc, s7_pointer p)
 /* -------------------------------- let->list -------------------------------- */
 s7_pointer proper_list_reverse_in_place(s7_scheme *sc, s7_pointer list);
 
-  #define H_let_to_list "(let->list let) returns let's bindings as a list of cons's: '(symbol . value)."
-  #define Q_let_to_list s7_make_signature(sc, 2, sc->is_pair_symbol, has_let_signature(sc))
-
-
 /* -------------------------------- let-ref -------------------------------- */
 
 /* we need a self-id here for let_ref, but it needs to be a real s7_cell, not g_unlet_disabled itself, hence sc->unlet_disabled */
-
-  #define H_let_ref "(let-ref let sym) returns the value of the symbol sym in the let"
-  #define Q_let_ref s7_make_signature(sc, 3, sc->T, has_let_signature(sc), sc->is_symbol_symbol)
 
 s7_pointer starlet(s7_scheme *sc, s7_int choice);
 
 /* -------------------------------- let-set! -------------------------------- */
 
-  #define H_let_set "(let-set! let sym val) sets the symbol sym's value in the let to val"
-  #define Q_let_set s7_make_signature(sc, 4, sc->T, has_let_signature(sc), sc->is_symbol_symbol, sc->T)
-
 s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val);
 
 /* -------------------------------- rootlet -------------------------------- */
-  #define H_rootlet "(rootlet) returns the current top-level definitions (symbol bindings)."
-  #define Q_rootlet s7_make_signature(sc, 1, sc->is_let_symbol)
 
 /* shadow_rootlet is a convenience for foreign function writers -- the C code can act as if it were loading everything into rootlet,
  *   but when actually loaded, everything can be shunted into a separate namespace (*motif* for example).
@@ -4839,13 +4740,7 @@ s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val);
 
 /* -------------------------------- curlet -------------------------------- */
 
-#define H_curlet "(curlet) returns the current definitions (symbol bindings)"
-#define Q_curlet s7_make_signature(sc, 1, sc->is_let_symbol)
-
 /* -------------------------------- outlet -------------------------------- */
-
-#define H_outlet "(outlet let) is the environment that contains let."
-#define Q_outlet s7_make_signature(sc, 2, sc->is_let_symbol, has_let_signature(sc))
 
 /* -------------------------------- symbol lookup -------------------------------- */
 static Inline s7_pointer inline_lookup_from(s7_scheme *sc, const s7_pointer symbol, s7_pointer let)
@@ -4955,10 +4850,6 @@ s7_pointer s7_symbol_local_value(s7_scheme *sc, s7_pointer sym, s7_pointer let)
 /* -------------------------------- symbol->value -------------------------------- */
 #define lookup_global(Sc, Sym) ((is_defined_global(Sym)) ? global_value(Sym) : lookup_checked(Sc, Sym))
 
-  #define H_symbol_to_value "(symbol->value sym (let (curlet))) returns the binding of (the value associated with) the \
-symbol sym in the given let: (let ((x 32)) (symbol->value 'x)) -> 32"
-  #define Q_symbol_to_value s7_make_signature(sc, 3, sc->T, sc->is_symbol_symbol, has_let_signature(sc))
-
 s7_pointer s7_symbol_set_value(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
   s7_pointer slot = s7_slot(sc, sym);   /* if immutable should this return an error? */
@@ -4968,9 +4859,6 @@ s7_pointer s7_symbol_set_value(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 }
 
 /* -------------------------------- symbol->dynamic-value -------------------------------- */
-
-  #define H_symbol_to_dynamic_value "(symbol->dynamic-value sym) returns the dynamic binding of the symbol sym"
-  #define Q_symbol_to_dynamic_value s7_make_signature(sc, 2, sc->T, sc->is_symbol_symbol)
 
 bool direct_memq(const s7_pointer symbol, s7_pointer symbols) /* also used in s7_stacktrace.c */
 {
@@ -5327,9 +5215,6 @@ s7_pointer copy_closure(s7_scheme *sc, s7_pointer fnc)
 
 
 /* -------------------------------- defined? -------------------------------- */
-  #define H_is_defined "(defined? symbol (let (curlet)) ignore-globals) returns #t if symbol has a binding (a value) in the let. \
-Only the let is searched if ignore-globals is #t."
-  #define Q_is_defined s7_make_signature(sc, 4, sc->is_boolean_symbol, sc->is_symbol_symbol, has_let_signature(sc), sc->is_boolean_symbol)
 
 static s7_pointer is_defined_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
@@ -5428,8 +5313,6 @@ s7_pointer s7_define_constant_with_documentation(s7_scheme *sc, const char *name
 
 
 /* -------------------------------- keyword? -------------------------------- */
-#define H_is_keyword "(keyword? obj) returns #t if obj is a keyword, (keyword? :rest) -> #t"
-#define Q_is_keyword sc->pl_bt
 
 /* -------------------------------- string->keyword -------------------------------- */
 s7_pointer s7_make_keyword(s7_scheme *sc, const char *key)
@@ -5447,26 +5330,12 @@ s7_pointer s7_make_keyword(s7_scheme *sc, const char *key)
   }
 }
 
-#define H_string_to_keyword "(string->keyword str) prepends ':' to str and defines that as a keyword"
-#define Q_string_to_keyword s7_make_signature(sc, 2, sc->is_keyword_symbol, sc->is_string_symbol)
-
-
 /* -------------------------------- keyword->symbol -------------------------------- */
-#define H_keyword_to_symbol "(keyword->symbol key) returns a symbol with the same name as key but no prepended or appended colon"
-#define Q_keyword_to_symbol s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->is_keyword_symbol)
 
 /* -------------------------------- symbol->keyword -------------------------------- */
 #define symbol_to_keyword(Sc, Sym) s7_make_keyword(Sc, symbol_name(Sym))
 
-#define H_symbol_to_keyword "(symbol->keyword sym) returns a keyword with the same name as sym, but with a colon prepended"
-#define Q_symbol_to_keyword s7_make_signature(sc, 2, sc->is_keyword_symbol, sc->is_symbol_symbol)
-
-
 /* -------------------------------- c-pointer? -------------------------------- */
-  #define H_is_c_pointer "(c-pointer? obj type) returns #t if obj is a C pointer being held in s7.  \
-If type is given, the c_pointer's type is also checked."
-  #define Q_is_c_pointer s7_make_signature(sc, 3, sc->is_boolean_symbol, sc->T, sc->T)
-
 
 /* -------------------------------- c-pointer -------------------------------- */
 
@@ -5520,8 +5389,6 @@ s7_pointer s7_make_c_pointer_wrapper_with_type(s7_scheme *sc, void *ptr, s7_poin
 
 static s7_pointer g_c_pointer(s7_scheme *sc, s7_pointer args)
 {
-  #define H_c_pointer "(c-pointer int type info weak1 weak2) returns a c-pointer object. The type and info args are optional, defaulting to #f."
-  #define Q_c_pointer s7_make_circular_signature(sc, 2, 3, sc->is_c_pointer_symbol, sc->is_integer_symbol, sc->T)
 
   const s7_pointer ptr_as_int = car(args);
   s7_pointer type = sc->F, info = sc->F, weak1 = sc->F, weak2 = sc->F;
@@ -5558,9 +5425,6 @@ static s7_pointer g_c_pointer(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- c-pointer-info -------------------------------- */
-  #define H_c_pointer_info "(c-pointer-info obj) returns the c-pointer info field"
-  #define Q_c_pointer_info s7_make_signature(sc, 2, sc->T, sc->is_c_pointer_symbol)
-
 
 /* -------------------------------- c-pointer-type -------------------------------- */
 s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, uint8_t typ)
@@ -5570,23 +5434,11 @@ s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, u
   return(find_and_apply_method(sc, obj, method, set_plist_1(sc, obj)));
 }
 
-  #define H_c_pointer_type "(c-pointer-type obj) returns the c-pointer type field"
-  #define Q_c_pointer_type s7_make_signature(sc, 2, sc->T, sc->is_c_pointer_symbol)
-
-
 /* -------------------------------- c-pointer-weak1/2 -------------------------------- */
-#define H_c_pointer_weak1 "(c-pointer-weak1 obj) returns the c-pointer weak1 field"
-#define Q_c_pointer_weak1 s7_make_signature(sc, 2, sc->T, sc->is_c_pointer_symbol)
-
-#define H_c_pointer_weak2 "(c-pointer-weak2 obj) returns the c-pointer weak2 field"
-#define Q_c_pointer_weak2 s7_make_signature(sc, 2, sc->T, sc->is_c_pointer_symbol)
-
 
 /* -------------------------------- c-pointer->list -------------------------------- */
 static s7_pointer g_c_pointer_to_list(s7_scheme *sc, s7_pointer args)
 {
-  #define H_c_pointer_to_list "(c-pointer->list obj) returns the c-pointer data as (list pointer-as-int type info)"
-  #define Q_c_pointer_to_list s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_c_pointer_symbol)
 
   s7_pointer cptr = car(args);
   if (!is_c_pointer(cptr))
@@ -6043,9 +5895,6 @@ static inline double dpow(int32_t x, int32_t y)
 
 /* -------------------------------- number->string -------------------------------- */
 const char dignum[] = "0123456789abcdef";
-
-#define H_number_to_string "(number->string num (radix 10)) converts the number num into a string."
-#define Q_number_to_string s7_make_signature(sc, 3, sc->is_string_symbol, sc->is_number_symbol, sc->is_integer_symbol)
 
 #define is_white_space(C) white_space[C]
   /* this is much faster than C's isspace, and does not depend on the current locale.
@@ -7212,12 +7061,6 @@ s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_symbol, bo
 
 
 /* -------------------------------- string->number -------------------------------- */
-#define H_string_to_number "(string->number str (radix 10)) converts str into a number. \
-If str does not represent a number, string->number returns #f.  If 'str' has an embedded radix, \
-the optional 'radix' argument is ignored: (string->number \"#x11\" 2) -> 17 not 3."
-#define Q_string_to_number s7_make_signature(sc, 3, \
-                               s7_make_signature(sc, 2, sc->is_number_symbol, sc->not_symbol), \
-                               sc->is_string_symbol, sc->is_integer_symbol)
 
 /* (abs|magnitude -9223372036854775808) won't work here */
 
@@ -7541,8 +7384,6 @@ s7_pointer s7i_add_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_p
 
 static s7_pointer g_add(s7_scheme *sc, s7_pointer args)
 {
-  #define H_add "(+ ...) adds its arguments"
-  #define Q_add sc->pcl_n
 
   s7_pointer x, p;
   if (is_null(args))
@@ -7940,8 +7781,6 @@ s7_pointer s7i_subtract_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y) 
 
 static s7_pointer g_subtract(s7_scheme *sc, s7_pointer args)
 {
-  #define H_subtract "(- x1 ...) subtracts its trailing arguments from the first, or negates the first if only one it is given"
-  #define Q_subtract sc->pcl_n
 
   s7_pointer x = car(args), p = cdr(args);
   if (is_null(p))
@@ -8274,8 +8113,6 @@ static s7_pointer multiply_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_poin
 
 static s7_pointer g_multiply(s7_scheme *sc, s7_pointer args)
 {
-  #define H_multiply "(* ...) multiplies its arguments"
-  #define Q_multiply sc->pcl_n
 
   s7_pointer x, p;
   if (is_null(args))
@@ -8651,8 +8488,6 @@ s7_pointer s7i_divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(di
 
 static s7_pointer g_divide(s7_scheme *sc, s7_pointer args)
 {
-  #define H_divide "(/ x1 ...) divides its first argument by the rest, or inverts the first if there is only one argument"
-  #define Q_divide sc->pcl_n
 
   s7_pointer x = car(args), p = cdr(args);
   if (is_null(p))            /* (/ x) */
@@ -8766,10 +8601,6 @@ s7_int quotient_i_ii_unchecked(s7_int i1, s7_int i2) {return(i1 / i2);} /* i2 > 
 
 s7_pointer s7i_quotient_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(quotient_p_pp(sc, x, y));}
 
-#define H_quotient "(quotient x1 x2) returns the integer quotient of x1 and x2; (quotient 4 3) = 1"
-#define Q_quotient sc->pcl_r
-
-
 /* -------------------------------- remainder -------------------------------- */
 
 #define REMAINDER_FLOAT_LIMIT 1e13
@@ -8778,17 +8609,9 @@ s7_int remainder_i_ii_unchecked(s7_int i1, s7_int i2) {return(i1 % i2);} /* i2 >
 
 s7_pointer s7i_remainder_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(remainder_p_pp(sc, x, y));}
 
-#define H_remainder "(remainder x y) returns the remainder of x/y; (remainder 10 3) = 1"
-#define Q_remainder sc->pcl_r
-
-
 /* -------------------------------- modulo -------------------------------- */
 
 s7_pointer s7i_modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(modulo_p_pp(sc, x, y));}
-
-#define H_modulo "(modulo x y) returns x mod y; (modulo 4 3) = 1.  The arguments can be real numbers."
-#define Q_modulo sc->pcl_r
-
 
 /* ---------------------------------------- max ---------------------------------------- */
 static bool is_real_via_method_1(s7_scheme *sc, s7_pointer p)
@@ -9041,8 +8864,6 @@ static bool is_number_via_method(s7_scheme *sc, s7_pointer p)
 
 s7_pointer g_num_eq(s7_scheme *sc, s7_pointer args)
 {
-  #define H_num_eq "(= z1 ...) returns #t if all its arguments are equal"
-  #define Q_num_eq s7_make_circular_signature(sc, 1, 2, sc->is_boolean_symbol, sc->is_number_symbol)
 
   const s7_pointer x = car(args);
   s7_pointer nums = cdr(args);
@@ -9179,8 +9000,6 @@ bool lt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 
 s7_pointer g_less(s7_scheme *sc, s7_pointer args)
 {
-  #define H_less "(< x1 ...) returns #t if its arguments are in increasing order"
-  #define Q_less s7_make_circular_signature(sc, 1, 2, sc->is_boolean_symbol, sc->is_real_symbol)
 
   s7_pointer x = car(args), p = cdr(args);
   if (is_null(cdr(p)))
@@ -9347,8 +9166,6 @@ static bool leq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 
 static s7_pointer g_less_or_equal(s7_scheme *sc, s7_pointer args)
 {
-  #define H_less_or_equal "(<= x1 ...) returns #t if its arguments are in non-decreasing order"
-  #define Q_less_or_equal s7_make_circular_signature(sc, 1, 2, sc->is_boolean_symbol, sc->is_real_symbol)
 
   s7_pointer x = car(args), p = cdr(args);
 
@@ -9507,8 +9324,6 @@ bool gt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 
 s7_pointer g_greater(s7_scheme *sc, s7_pointer args)
 {
-  #define H_greater "(> x1 ...) returns #t if its arguments are in decreasing order"
-  #define Q_greater s7_make_circular_signature(sc, 1, 2, sc->is_boolean_symbol, sc->is_real_symbol)
 
   s7_pointer x = car(args), p = cdr(args);
 
@@ -9690,8 +9505,6 @@ static bool geq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 
 static s7_pointer g_greater_or_equal(s7_scheme *sc, s7_pointer args)
 {
-  #define H_greater_or_equal "(>= x1 ...) returns #t if its arguments are in non-increasing order"
-  #define Q_greater_or_equal s7_make_circular_signature(sc, 1, 2, sc->is_boolean_symbol, sc->is_real_symbol)
 
   s7_pointer x = car(args), p = cdr(args);
   if (is_null(cdr(p)))
@@ -9795,12 +9608,6 @@ static s7_int numerator_i_7p(s7_scheme *sc, s7_pointer x)
   return(integer(method_or_bust_p(sc, x, sc->numerator_symbol, a_rational_string)));
 }
 
-  #define H_numerator "(numerator rat) returns the numerator of the rational number rat"
-  #define Q_numerator s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_rational_symbol)
-
-  #define H_denominator "(denominator rat) returns the denominator of the rational number rat"
-  #define Q_denominator s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_rational_symbol)
-
 static s7_int denominator_i_7p(s7_scheme *sc, s7_pointer x)
 {
   if (is_t_ratio(x)) return(denominator(x));
@@ -9810,27 +9617,8 @@ static s7_int denominator_i_7p(s7_scheme *sc, s7_pointer x)
 
 
 /* ---------------------------------------- number? bignum? complex? integer? byte? rational? real?  ---------------------------------------- */
-#define H_is_number "(number? obj) returns #t if obj is a number"
-#define Q_is_number sc->pl_bt
-
-#define H_is_integer "(integer? obj) returns #t if obj is an integer"
-#define Q_is_integer sc->pl_bt
 
 static bool is_byte(s7_pointer x) {return((s7_is_integer(x)) && (s7_integer(x) >= 0) && (s7_integer(x) < 256));}
-  #define H_is_byte "(byte? obj) returns #t if obj is a byte (an integer between 0 and 255)"
-  #define Q_is_byte sc->pl_bt
-
-#define H_is_real "(real? obj) returns #t if obj is a real number"
-#define Q_is_real sc->pl_bt
-
-#define H_is_complex "(complex? obj) returns #t if obj is a number"
-#define Q_is_complex sc->pl_bt
-
-#define H_is_rational "(rational? obj) returns #t if obj is a rational number (either an integer or a ratio)"
-#define Q_is_rational sc->pl_bt
-
-  #define H_is_float "(float? x) returns #t is x is real and not rational."
-  #define Q_is_float sc->pl_bt
 
 static bool is_float_b(s7_pointer x) {return(is_t_real(x));}
 
@@ -9921,9 +9709,6 @@ static s7_int integer_length_i_i(s7_int x) {return((x < 0) ? integer_length(-(x 
 /* ---------------------------------------- integer-decode-float ---------------------------------------- */
 static s7_pointer g_integer_decode_float(s7_scheme *sc, s7_pointer args)
 {
-  #define H_integer_decode_float "(integer-decode-float x) returns a list containing the significand, exponent, and \
-sign of 'x' (1 = positive, -1 = negative).  (integer-decode-float 0.0): (0 0 1)"
-  #define Q_integer_decode_float s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_float_symbol)
 
   decode_float_t num;
   const s7_pointer x = car(args);
@@ -10102,17 +9887,9 @@ static s7_pointer char_position_chooser(s7_scheme *sc, s7_pointer func, int32_t 
 
 
 /* -------------------------------- string-position -------------------------------- */
-#define H_string_position "(string-position str1 str2 (start 0)) returns the starting position of str1 in str2 or #f"
-#define Q_string_position s7_make_signature(sc, 4, \
-                            s7_make_signature(sc, 2, sc->is_integer_symbol, sc->not_symbol), \
-                            sc->is_string_symbol, sc->is_string_symbol, sc->is_integer_symbol)
-
 
 /* -------------------------------- strings -------------------------------- */
 bool s7_is_string(s7_pointer p) {return(is_string(p));}
-
-#define H_is_string "(string? obj) returns #t if obj is a string"
-#define Q_is_string sc->pl_bt
 
 s7_int s7_string_length(s7_pointer str) {return(string_length(str));}
 
@@ -10311,9 +10088,6 @@ void init_strings(void)
 /* -------------------------------- make-string -------------------------------- */
 s7_pointer s7_make_string_with_length(s7_scheme *sc, const char *str, s7_int len) {return(make_string_with_length(sc, str, len));}
 
-#define H_make_string "(make-string len (val #\\space)) makes a string of length len filled with the character val (default: space)"
-#define Q_make_string s7_make_signature(sc, 3, sc->is_string_symbol, sc->is_integer_symbol, sc->is_char_symbol)
-
 static s7_pointer make_string_p_i(s7_scheme *sc, s7_int len)
 {
   if (len == 0) return(nil_string);
@@ -10414,16 +10188,7 @@ s7_pointer copy_p_p(s7_scheme *sc, s7_pointer source);
 s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args);
 s7_pointer g_length(s7_scheme *sc, s7_pointer args);
 
-#define H_length "(length obj) returns the length of obj, which can be a list, vector, string, input-port, or hash-table. \
-The length of a dotted list does not include the final cdr, and is returned as a negative number.  A circular \
-list has infinite length.  Length of anything else returns #f."
-#define Q_length s7_make_signature(sc, 2, s7_make_signature(sc, 3, sc->is_integer_symbol, sc->is_infinite_symbol, sc->not_symbol), sc->T)
-#define H_copy "(copy obj) returns a copy of obj, (copy src dest) copies src into dest, (copy src dest start end) copies src from start to end."
-#define Q_copy s7_make_circular_signature(sc, 3, 4, sc->T, sc->T, sc->T, sc->is_integer_symbol)
 #define g_copy s7_copy
-
-#define H_string_append "(string-append str1 ...) appends all its string arguments into one string"
-#define Q_string_append sc->pcl_s
 
 static void check_for_substring_temp(s7_scheme *sc, s7_pointer expr);
 
@@ -10463,14 +10228,6 @@ static s7_pointer start_and_end(s7_scheme *sc, s7_pointer caller, s7_pointer arg
   return(sc->unused);
 }
 
-#define H_substring "(substring str start (end (length str))) returns the portion of the string str between start and \
-end: (substring \"01234\" 1 2) -> \"1\""
-#define Q_substring s7_make_signature(sc, 4, sc->is_string_symbol, sc->is_string_symbol, sc->is_integer_symbol, sc->is_integer_symbol)
-
-#define H_substring_uncopied "(substring-uncopied str start (end (length str))) returns an immutable string sharing the portion of the string str between start and \
-end: (substring-uncopied \"01234\" 1 2) -> \"1\".  substring-uncopied does not GC protect the original string; it is intended for very brief uses."
-#define Q_substring_uncopied s7_make_signature(sc, 4, sc->is_string_symbol, sc->is_string_symbol, sc->is_integer_symbol, sc->is_integer_symbol)
-
 static s7_pointer g_get_output_string(s7_scheme *sc, s7_pointer args);
 
 static void check_for_substring_temp(s7_scheme *sc, s7_pointer expr)
@@ -10509,9 +10266,6 @@ static s7_pointer string_substring_chooser(s7_scheme *sc, s7_pointer func, int32
 
 
 /* -------------------------------- string-copy -------------------------------- */
-#define H_string_copy "(string-copy str dest-str (dest-start 0) dest-end) returns a copy of its string argument.  If dest-str is given, \
-    string-copy copies its first argument into the second, starting at dest-start in the second string and returns dest-str"
-#define Q_string_copy s7_make_signature(sc, 5, sc->is_string_symbol, sc->is_string_symbol, sc->is_string_symbol, sc->is_integer_symbol, sc->is_integer_symbol)
 
 static s7_pointer string_copy_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
@@ -10644,17 +10398,6 @@ s7_pointer s7i_rootlet(s7_scheme *sc) {return(sc->rootlet);}
 /* bridge functions for g_tree_is_cyclic and g_type_of migration */
 s7_pointer s7i_type_of(s7_scheme *sc, s7_pointer p) {return(sc->type_to_typers[type(p)]);}
 
-#define H_strings_are_equal "(string=? str ...) returns #t if all the string arguments are equal"
-#define Q_strings_are_equal sc->pcl_bs
-#define H_strings_are_less "(string<? str ...) returns #t if all the string arguments are increasing"
-#define Q_strings_are_less sc->pcl_bs
-#define H_strings_are_greater "(string>? str ...) returns #t if all the string arguments are decreasing"
-#define Q_strings_are_greater sc->pcl_bs
-#define H_strings_are_geq "(string>=? str ...) returns #t if all the string arguments are equal or decreasing"
-#define Q_strings_are_geq sc->pcl_bs
-#define H_strings_are_leq "(string<=? str ...) returns #t if all the string arguments are equal or increasing"
-#define Q_strings_are_leq sc->pcl_bs
-
 static s7_pointer string_equal_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
   check_for_substring_temp(sc, expr);
@@ -10723,11 +10466,6 @@ static s7_pointer check_rest_are_strings(s7_scheme *sc, s7_pointer sym, s7_point
 
 
 /* -------------------------------- string-fill! -------------------------------- */
-
-#define H_string_fill "(string-fill! str chr start end) fills the string str with the character chr"
-#define Q_string_fill s7_make_signature(sc, 5, \
-                          s7_make_signature(sc, 2, sc->is_char_symbol, sc->is_integer_symbol), \
-                          sc->is_string_symbol, sc->is_char_symbol, sc->is_integer_symbol, sc->is_integer_symbol)
 
 /* -------------------------------- string -------------------------------- */
 const char *s7_string(s7_pointer str) {return(string_value(str));}
@@ -10812,9 +10550,6 @@ s7_pointer s7i_string_1(s7_scheme *sc, s7_pointer args, s7_pointer sym)
   }
 }
 
-#define H_string "(string chr...) appends all its character arguments into one string"
-#define Q_string s7_make_circular_signature(sc, 1, 2, sc->is_string_symbol, sc->is_char_symbol)
-
 s7_pointer s7i_string_c1(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer c = car(args), str;
@@ -10879,9 +10614,6 @@ s7_pointer string_to_list(s7_scheme *sc, const char *str, s7_int len)
 
 
 /* -------------------------------- port-closed? -------------------------------- */
-  #define H_is_port_closed "(port-closed? p) returns #t if the port p is closed."
-  #define Q_is_port_closed s7_make_signature(sc, 2, sc->is_boolean_symbol, \
-                              s7_make_signature(sc, 3, sc->is_input_port_symbol, sc->is_output_port_symbol, sc->not_symbol))
 
 static bool is_port_closed_b_7p(s7_scheme *sc, s7_pointer port)
 {
@@ -10896,8 +10628,6 @@ static bool is_port_closed_b_7p(s7_scheme *sc, s7_pointer port)
 /* -------------------------------- port-string -------------------------------- */
 static s7_pointer g_port_string(s7_scheme *sc, s7_pointer args)
 {
-  #define H_port_string "(port-string port) returns the port data as a string"
-  #define Q_port_string s7_make_signature(sc, 2, sc->is_string_symbol, s7_make_signature(sc, 2, sc->is_input_port_symbol, sc->is_output_port_symbol))
 
   const s7_pointer port = car(args);
   if ((!is_input_port(port)) && (!is_output_port(port)))
@@ -10983,9 +10713,6 @@ static s7_pointer g_set_port_string(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- port-position -------------------------------- */
 static s7_pointer g_port_position(s7_scheme *sc, s7_pointer args)
 {
-  #define H_port_position "(port-position input-port) returns the current location (in bytes) \
-in the port's data where the next read will take place."
-  #define Q_port_position s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_input_port_symbol)
 
   const s7_pointer port = car(args);
   if (!is_input_port(port))
@@ -11035,8 +10762,6 @@ static s7_pointer g_set_port_position(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- port-file -------------------------------- */
 static s7_pointer g_port_file(s7_scheme *sc, s7_pointer args)
 {
-  #define H_port_file "(port-file port) returns the FILE* pointer associated with the port, wrapped in a c-pointer object"
-  #define Q_port_file s7_make_signature(sc, 2, sc->is_c_pointer_symbol, s7_make_signature(sc, 2, sc->is_input_port_symbol, sc->is_output_port_symbol))
 
   const s7_pointer port = car(args);
   if ((!is_input_port(port)) && (!is_output_port(port)))
@@ -11052,8 +10777,6 @@ static s7_pointer g_port_file(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- port-line-number -------------------------------- */
-#define H_port_line_number "(port-line-number input-file-port) returns the current read line number of port"
-#define Q_port_line_number s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_input_port_symbol)
 
 static s7_pointer g_set_port_line_number(s7_scheme *sc, s7_pointer args)
 {
@@ -11076,9 +10799,6 @@ static s7_pointer g_set_port_line_number(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- port-filename -------------------------------- */
-  #define H_port_filename "(port-filename file-port) returns the filename associated with port"
-  #define Q_port_filename s7_make_signature(sc, 2, sc->is_string_symbol, s7_make_signature(sc, 2, sc->is_input_port_symbol, sc->is_output_port_symbol))
-
 
 /* -------------------------------- pair-line-number -------------------------------- */
 static s7_pointer pair_line_number_p_p(s7_scheme *sc, s7_pointer p)
@@ -11088,15 +10808,9 @@ static s7_pointer pair_line_number_p_p(s7_scheme *sc, s7_pointer p)
   return((has_location(p)) ? make_integer(sc, pair_line_number(p)) : sc->F);
 }
 
-#define H_pair_line_number "(pair-line-number pair) returns the line number at which it read 'pair', or #f if no such number is available"
-#define Q_pair_line_number s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_integer_symbol, sc->not_symbol), sc->is_pair_symbol)
-
-
 /* -------------------------------- pair-filename -------------------------------- */
 static s7_pointer g_pair_filename(s7_scheme *sc, s7_pointer args)
 {
-  #define H_pair_filename "(pair-filename pair) returns the name of the file containing 'pair'"
-  #define Q_pair_filename s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_string_symbol, sc->not_symbol), sc->is_pair_symbol)
 
   const s7_pointer p = car(args);
   if (is_pair(p))
@@ -11110,20 +10824,10 @@ static s7_pointer g_pair_filename(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- input-port? -------------------------------- */
 static bool is_input_port_b(s7_pointer p)          {return(is_input_port(p));}
 
-  #define H_is_input_port "(input-port? p) returns #t if p is an input port"
-  #define Q_is_input_port sc->pl_bt
-
-
 /* -------------------------------- output-port? -------------------------------- */
 static bool is_output_port_b(s7_pointer p)          {return(is_output_port(p));}
 
-  #define H_is_output_port "(output-port? p) returns #t if p is an output port"
-  #define Q_is_output_port sc->pl_bt
-
-
 /* -------------------------------- current-input-port -------------------------------- */
-#define H_current_input_port "(current-input-port) returns the current input port"
-#define Q_current_input_port s7_make_signature(sc, 1, sc->is_input_port_symbol)
 
 static int32_t port_stack_find(s7_scheme *sc, bool find_loader)
 {
@@ -11153,8 +10857,6 @@ s7_pointer s7i_loader_port(s7_scheme *sc)
 
 static s7_pointer g_set_current_input_port(s7_scheme *sc, s7_pointer args)
 {
-  #define H_set_current_input_port "(set-current-input-port port) sets the current-input port to port and returns the previous value of the input port"
-  #define Q_set_current_input_port s7_make_signature(sc, 2, sc->is_input_port_symbol, sc->is_input_port_symbol)
 
   const s7_pointer port = car(args);
   if ((is_input_port(port)) &&
@@ -11181,8 +10883,6 @@ s7_pointer s7_set_current_input_port(s7_scheme *sc, s7_pointer port)
 
 
 /* -------------------------------- current-output-port -------------------------------- */
-#define H_current_output_port "(current-output-port) returns the current output port"
-#define Q_current_output_port s7_make_signature(sc, 1, s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
 s7_pointer s7_current_output_port(s7_scheme *sc) {return(current_output_port(sc));}
 
 s7_pointer s7_set_current_output_port(s7_scheme *sc, s7_pointer port)
@@ -11195,10 +10895,6 @@ s7_pointer s7_set_current_output_port(s7_scheme *sc, s7_pointer port)
 
 static s7_pointer g_set_current_output_port(s7_scheme *sc, s7_pointer args)
 {
-  #define H_set_current_output_port "(set-current-output-port port) sets the current-output port to port and returns the previous value of the output port"
-  #define Q_set_current_output_port s7_make_signature(sc, 2, \
-                                      s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol), \
-                                      s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
   const s7_pointer port = car(args);
   const s7_pointer old_port = current_output_port(sc);
   if (((is_output_port(port)) &&
@@ -11214,8 +10910,6 @@ static s7_pointer g_set_current_output_port(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- current-error-port -------------------------------- */
-#define H_current_error_port "(current-error-port) returns the current error port"
-#define Q_current_error_port s7_make_signature(sc, 1, s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
 s7_pointer s7_current_error_port(s7_scheme *sc) {return(current_error_port(sc));}
 
 s7_pointer s7_set_current_error_port(s7_scheme *sc, s7_pointer port)
@@ -11227,10 +10921,6 @@ s7_pointer s7_set_current_error_port(s7_scheme *sc, s7_pointer port)
 
 static s7_pointer g_set_current_error_port(s7_scheme *sc, s7_pointer args)
 {
-  #define H_set_current_error_port "(set-current-error-port port) sets the current-error port to port and returns the previous value of the error port"
-  #define Q_set_current_error_port s7_make_signature(sc, 2, \
-                                     s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol), \
-                                     s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
   const s7_pointer port = car(args);
   const s7_pointer old_port = current_error_port(sc);
   if (((is_output_port(port)) &&
@@ -11337,8 +11027,6 @@ void s7_close_input_port(s7_scheme *sc, s7_pointer port) {port_close(port)(sc, p
 /* -------------------------------- close-input-port -------------------------------- */
 static s7_pointer g_close_input_port(s7_scheme *sc, s7_pointer args)
 {
-  #define H_close_input_port "(close-input-port port) closes the port"
-  #define Q_close_input_port s7_make_signature(sc, 2, sc->is_unspecified_symbol, sc->is_input_port_symbol)
 
   const s7_pointer port = car(args);
   if (!is_input_port(port))
@@ -11381,8 +11069,6 @@ bool s7_flush_output_port(s7_scheme *sc, s7_pointer port)
 
 static s7_pointer g_flush_output_port(s7_scheme *sc, s7_pointer args)
 {
-  #define H_flush_output_port "(flush-output-port port) flushes the file port (that is, it writes any accumulated output to the output file)"
-  #define Q_flush_output_port s7_make_signature(sc, 2, sc->T, s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
 
   const s7_pointer port = (is_null(args)) ? current_output_port(sc) : car(args);
   if (!is_output_port(port))
@@ -11451,8 +11137,6 @@ void s7_close_output_port(s7_scheme *sc, s7_pointer port)
 
 static s7_pointer g_close_output_port(s7_scheme *sc, s7_pointer args)
 {
-  #define H_close_output_port "(close-output-port port) closes the port"
-  #define Q_close_output_port s7_make_signature(sc, 2, sc->is_unspecified_symbol, s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
 
   const s7_pointer port = car(args);
   if (!is_output_port(port))
@@ -11897,8 +11581,6 @@ s7_pointer s7_open_input_string(s7_scheme *sc, const char *input_string)
 
 static s7_pointer g_open_input_string(s7_scheme *sc, s7_pointer args)
 {
-  #define H_open_input_string "(open-input-string str) opens an input port reading str"
-  #define Q_open_input_string s7_make_signature(sc, 2, sc->is_input_port_symbol, sc->is_string_symbol)
   s7_pointer input_string = car(args);
   if (!is_string(input_string))
     return(sole_arg_method_or_bust(sc, input_string, sc->open_input_string_symbol, args, sc->type_names[T_STRING]));
@@ -11941,10 +11623,6 @@ s7_pointer s7_open_output_string(s7_scheme *sc)
   return(port);
 }
 
-#define H_open_output_string "(open-output-string) opens an output string port"
-#define Q_open_output_string s7_make_signature(sc, 1, sc->is_output_port_symbol)
-
-
 /* -------------------------------- get-output-string -------------------------------- */
 const char *s7_get_output_string(s7_scheme *sc, s7_pointer port)
 {
@@ -11975,10 +11653,6 @@ static inline void check_get_output_string_port(s7_scheme *sc, s7_pointer port)
 
 static s7_pointer g_get_output_string(s7_scheme *sc, s7_pointer args)
 {
-  #define H_get_output_string "(get-output-string port (clear-port #f)) returns the output accumulated in port.  \
-If the optional 'clear-port' is #t, the current string is flushed."
-  #define Q_get_output_string s7_make_signature(sc, 3, sc->is_string_symbol, \
-                                 s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol), sc->is_boolean_symbol)
   s7_pointer port;
   bool clear_port = false;
   port = car(args);
@@ -12126,8 +11800,6 @@ static s7_pointer input_scheme_function_wrapper(s7_scheme *sc, s7_read_t read_ch
 
 static s7_pointer g_open_input_function(s7_scheme *sc, s7_pointer args)
 {
-  #define H_open_input_function "(open-input-function func) opens an input function port"
-  #define Q_open_input_function s7_make_signature(sc, 2, sc->is_input_port_symbol, s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_macro_symbol))
 
   const s7_pointer func = car(args);
   if (!is_any_procedure(func)) /* is_procedure is too lenient: we need to flag (open-input-function (block)) for example */
@@ -12182,8 +11854,6 @@ static void output_scheme_function_wrapper(s7_scheme *sc, uint8_t c, s7_pointer 
 
 static s7_pointer g_open_output_function(s7_scheme *sc, s7_pointer args)
 {
-  #define H_open_output_function "(open-output-function func) opens an output function port"
-  #define Q_open_output_function s7_make_signature(sc, 2, sc->is_output_port_symbol, s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_macro_symbol))
 
   const s7_pointer func = car(args);
   if (!is_any_procedure(func))
@@ -12227,24 +11897,6 @@ s7_pointer s7i_an_input_port_string_obj(void) {return(an_input_port_string);}
 s7_pointer s7i_an_open_input_port_string_obj(void) {return(an_open_input_port_string);}
 
 /* their H_/Q_ doc/signature macros stay here: defun() in init_s7 references them below */
-#define H_read_char "(read-char (port (current-input-port))) returns the next character in the input port"
-#define Q_read_char s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_char_symbol, sc->is_eof_object_symbol), sc->is_input_port_symbol)
-#define H_peek_char "(peek-char (port (current-input-port))) returns the next character in the input port, but does not remove it from the input stream"
-#define Q_peek_char s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_char_symbol, sc->is_eof_object_symbol), sc->is_input_port_symbol)
-#define H_read_byte "(read-byte (port (current-input-port))): reads a byte from the input port"
-#define Q_read_byte s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_byte_symbol, sc->is_eof_object_symbol), sc->is_input_port_symbol)
-#define H_read_line "(read-line port (with-eol #f)) returns the next line from port, or #<eof>. \
-	If 'with-eol' is not #f, read-line includes the trailing end-of-line character."
-#define Q_read_line s7_make_signature(sc, 3, \
-                        s7_make_signature(sc, 2, sc->is_string_symbol, sc->is_eof_object_symbol), \
-                        sc->is_input_port_symbol, sc->is_boolean_symbol)
-#define H_read_string "(read-string k port) reads k characters from port into a new string and returns it."
-#define Q_read_string s7_make_signature(sc, 3, \
-                        s7_make_signature(sc, 2, sc->is_string_symbol, sc->is_eof_object_symbol), \
-                        sc->is_integer_symbol, sc->is_input_port_symbol)
-#define H_read "(read (port (current-input-port))) returns the next object in the input port, or #<eof> at the end"
-#define Q_read s7_make_signature(sc, 2, sc->T, sc->is_input_port_symbol)
-
 
 /* -------------------------------- write-char -------------------------------- */
 void port_write_unicode_char(s7_scheme *sc, uint32_t c, s7_pointer port)
@@ -12328,8 +11980,6 @@ static s7_pointer call_with_input(s7_scheme *sc, s7_pointer port, s7_pointer arg
 
 static s7_pointer g_call_with_input_string(s7_scheme *sc, s7_pointer args)
 {
-  #define H_call_with_input_string "(call-with-input-string str proc) opens a string port for str and applies proc to it"
-  #define Q_call_with_input_string sc->pl_sf
   /* (call-with-input-string "44" (lambda (p) (+ 1 (read p)))) -> 45 */
 
   const s7_pointer str = car(args), proc = cadr(args);
@@ -12349,8 +11999,6 @@ static s7_pointer g_call_with_input_string(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- call-with-input-file -------------------------------- */
 static s7_pointer g_call_with_input_file(s7_scheme *sc, s7_pointer args)
 {
-  #define H_call_with_input_file "(call-with-input-file filename proc) opens filename and calls proc with the input port as its argument"
-  #define Q_call_with_input_file sc->pl_sf
 
   const s7_pointer str = car(args), proc = cadr(args);
   if (!is_string(str))
@@ -12393,8 +12041,6 @@ static s7_int procedure_required_args(s7_scheme *sc, s7_pointer x)
 
 static s7_pointer g_with_input_from_string(s7_scheme *sc, s7_pointer args)
 {
-  #define H_with_input_from_string "(with-input-from-string str thunk) opens str as the temporary current-input-port and calls thunk"
-  #define Q_with_input_from_string sc->pl_sf
 
   const s7_pointer str = car(args), proc = cadr(args);
   if (!is_string(str))
@@ -12435,8 +12081,6 @@ static s7_pointer g_with_input_from_string(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- with-input-from-file -------------------------------- */
 static s7_pointer g_with_input_from_file(s7_scheme *sc, s7_pointer args)
 {
-  #define H_with_input_from_file "(with-input-from-file filename thunk) opens filename as the temporary current-input-port and calls thunk"
-  #define Q_with_input_from_file sc->pl_sf
 
   const s7_pointer str = car(args), proc = cadr(args);
   if (!is_string(str))
@@ -12630,8 +12274,6 @@ static s7_pointer titr_pos(s7_scheme *sc, s7_pointer iter, const char *func, int
 
 
 /* -------------------------------- iterator? -------------------------------- */
-  #define H_is_iterator "(iterator? obj) returns #t if obj is an iterator."
-  #define Q_is_iterator sc->pl_bt
 
 static bool is_iterator_b_7p(s7_scheme *sc, s7_pointer obj) {return(g_is_iterator(sc, set_plist_1(sc, obj)) != sc->F);}
 
@@ -13016,13 +12658,6 @@ s7_pointer s7_make_iterator(s7_scheme *sc, s7_pointer seq)
 
 static s7_pointer g_make_iterator(s7_scheme *sc, s7_pointer args)
 {
-  #define H_make_iterator "(make-iterator sequence carrier) returns an iterator object that returns the next value \
-in the sequence each time it is called.  When it reaches the end, it returns (*s7* 'iterator-at-end-value), #<eof> by default.  In some cases, \
-the iterator either returns two values in a cons (if the sequence is a hash-table, the cons has the key and value), \
-in others the iterator normally returns an s7_cell created for the value (for example, a float-vector stores data as \
-doubles, but for each value, the iterator returns an s7 object).  To avoid all this allocation, 'carrier' can be a cons \
-or #t; in the latter case s7 chooses an appropriate value."
-  #define Q_make_iterator s7_make_signature(sc, 3, sc->is_iterator_symbol, sc->is_sequence_symbol, s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->is_pair_symbol))
 
   /* we need to call s7_make_iterator before fixing up the optional second arg in case let->method */
   const s7_pointer seq = car(args);
@@ -13103,8 +12738,6 @@ or #t; in the latter case s7 chooses an appropriate value."
 /* -------------------------------- iterate -------------------------------- */
 static s7_pointer g_iterate(s7_scheme *sc, s7_pointer args)
 {
-  #define H_iterate "(iterate obj) returns the next element from the iterator obj, or (*s7* 'iterator-at-end-value), #<eof> by default."
-  #define Q_iterate s7_make_signature(sc, 2, sc->T, sc->is_iterator_symbol)
   s7_pointer iter = car(args);
   if (!is_iterator(iter))
     return(sole_arg_method_or_bust(sc, iter, sc->iterate_symbol, args, sc->type_names[T_ITERATOR]));
@@ -13130,8 +12763,6 @@ static bool op_implicit_iterate(s7_scheme *sc)
 
 
 /* -------------------------------- iterator-at-end? -------------------------------- */
-  #define H_iterator_is_at_end "(iterator-at-end? iter) returns #t if the iterator has reached the end of its sequence."
-  #define Q_iterator_is_at_end s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->is_iterator_symbol)
 
 bool iterator_is_at_end_b_7p(s7_scheme *sc, s7_pointer obj)
 {
@@ -13141,14 +12772,8 @@ bool iterator_is_at_end_b_7p(s7_scheme *sc, s7_pointer obj)
 }
 
 /* -------------------------------- iterator-sequence -------------------------------- */
-  #define H_iterator_sequence "(iterator-sequence iterator) returns the sequence that iterator is traversing."
-  #define Q_iterator_sequence s7_make_signature(sc, 2, sc->is_sequence_symbol, sc->is_iterator_symbol)
 
 /* iterator-length and iterator-position run up against the function iterator */
-
-#define H_cyclic_sequences "(cyclic-sequences obj) returns a list of elements that are cyclic."
-#define Q_cyclic_sequences s7_make_signature(sc, 2, sc->is_proper_list_symbol, sc->T)
-
 
 /* pair_append: general pair utility used by eval and the writer */
 s7_pointer pair_append(s7_scheme *sc, s7_pointer a, s7_pointer b)
@@ -13365,10 +12990,6 @@ s7_pointer s7_object_to_string(s7_scheme *sc, s7_pointer obj, bool use_write) /*
 
 static s7_pointer g_object_to_string(s7_scheme *sc, s7_pointer args)
 {
-  #define H_object_to_string "(object->string obj (write #t) (max-len (*s7* 'most-positive-fixnum))) returns a string representation of obj."
-  #define Q_object_to_string s7_make_signature(sc, 4, \
-                               sc->is_string_symbol, sc->T, \
-                               s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->is_keyword_symbol), sc->is_integer_symbol)
   use_write_t choice;
   const s7_pointer obj = car(args);
   s7_int pending_max = S7_INT64_MAX;
@@ -13467,8 +13088,6 @@ static s7_pointer display_chooser(s7_scheme *sc, s7_pointer func, int32_t args, 
 /* -------------------------------- call-with-output-string -------------------------------- */
 static s7_pointer g_call_with_output_string(s7_scheme *sc, s7_pointer args)
 {
-  #define H_call_with_output_string "(call-with-output-string proc) opens a string port applies proc to it, then returns the collected output"
-  #define Q_call_with_output_string s7_make_signature(sc, 2, sc->is_string_symbol, s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_macro_symbol))
 
   const s7_pointer proc = car(args);
   if ((!is_any_procedure(proc)) ||        /* this disallows goto/continuation */
@@ -13487,8 +13106,6 @@ static s7_pointer g_call_with_output_string(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- call-with-output-file -------------------------------- */
 static s7_pointer g_call_with_output_file(s7_scheme *sc, s7_pointer args)
 {
-  #define H_call_with_output_file "(call-with-output-file filename proc) opens filename and calls proc with the output port as its argument"
-  #define Q_call_with_output_file sc->pl_sf
 
   const s7_pointer file = car(args), proc = cadr(args);
   if (!is_string(file))
@@ -13508,9 +13125,6 @@ static s7_pointer g_call_with_output_file(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- with-output-to-string -------------------------------- */
 static s7_pointer g_with_output_to_string(s7_scheme *sc, s7_pointer args)
 {
-  #define H_with_output_to_string "(with-output-to-string thunk) opens a string as a temporary current-output-port, \
-calls thunk, then returns the collected output"
-  #define Q_with_output_to_string s7_make_signature(sc, 2, sc->is_string_symbol, s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_macro_symbol))
 
   const s7_pointer proc = car(args);
   if (!is_thunk(sc, proc))
@@ -13540,8 +13154,6 @@ calls thunk, then returns the collected output"
 /* -------------------------------- with-output-to-file -------------------------------- */
 static s7_pointer g_with_output_to_file(s7_scheme *sc, s7_pointer args)
 {
-  #define H_with_output_to_file "(with-output-to-file filename thunk) opens filename as the temporary current-output-port and calls thunk"
-  #define Q_with_output_to_file sc->pl_sf
 
   const s7_pointer file = car(args), proc = cadr(args);
   if (!is_string(file))
@@ -13619,21 +13231,13 @@ s7_pointer s7_set_cdr(s7_pointer p, s7_pointer q) {set_cdr(p, q); return(q);}
 /* migrated to s7_liii_tree.c */
 
 /* -------------------------------- pair? -------------------------------- */
-#define H_is_pair "(pair? obj) returns #t if obj is a pair (a non-empty list)"
-#define Q_is_pair sc->pl_bt
 
 /* -------------------------------- list? -------------------------------- */
 bool s7_is_list(s7_scheme *sc, s7_pointer p) {return(is_list(p));}
 
 static bool is_list_b(s7_pointer p) {return((is_pair(p)) || (type(p) == T_NIL));}
 
-#define H_is_list "(list? obj) returns #t if obj is a pair or null"
-#define Q_is_list sc->pl_bt
-
 /* -------------------------------- proper-list? -------------------------------- */
-
-#define H_is_proper_list "(proper-list? x) returns #t is x is a list that is neither circular nor dotted."
-#define Q_is_proper_list sc->pl_bt
 
 bool is_proper_list_1(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) && (is_null(cdr(p))));}
 bool is_proper_list_2(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) && (is_pair(cdr(p))) && (is_null(cddr(p))));}
@@ -13664,181 +13268,81 @@ bool is_proper_list_4(s7_scheme *unused_sc, s7_pointer p) {return(proper_list_le
 
 s7_pointer s7_make_list(s7_scheme *sc, s7_int len, s7_pointer init) {return(make_list(sc, len, init));}
 
-#define H_make_list "(make-list length (initial-element #f)) returns a list of 'length' elements whose value is 'initial-element'."
-#define Q_make_list s7_make_signature(sc, 3, sc->is_proper_list_symbol, sc->is_integer_symbol, sc->T)
-
 /* -------------------------------- list-ref -------------------------------- */
 
 s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indices);
-
-#define H_list_ref "(list-ref lst i ...) returns the i-th element (0-based) of the list"
-#define Q_list_ref s7_make_circular_signature(sc, 2, 3, sc->T, sc->is_pair_symbol, sc->is_integer_symbol)
 
 /* -------------------------------- list-set! -------------------------------- */
 
 /* g_list_set and g_list_set_i are now defined in s7_liii_list.c */
 
-#define H_list_set "(list-set! lst i ... val) sets the i-th element (0-based) of the list to val"
-#define Q_list_set s7_make_circular_signature(sc, 3, 4, sc->T, sc->is_pair_symbol, sc->is_integer_symbol, sc->is_integer_or_any_at_end_symbol)
-
 /* -------------------------------- list-tail -------------------------------- */
 
-#define H_list_tail "(list-tail lst i) returns the list from the i-th element on"
-#define Q_list_tail s7_make_signature(sc, 3, sc->T, sc->is_pair_symbol, sc->is_integer_symbol) /* #t: (list-tail '(1 . 2) 1) -> 2 */
-
 /* -------------------------------- cons -------------------------------- */
-#define H_cons "(cons a b) returns a pair containing a and b"
-#define Q_cons s7_make_signature(sc, 3, sc->is_pair_symbol, sc->T, sc->T)
 
 /* -------- car -------- */
 
-#define H_car "(car pair) returns the first element of the pair"
-#define Q_car sc->pl_p
-
-#define H_set_car "(set-car! pair val) sets the pair's first element to val"
-#define Q_set_car s7_make_signature(sc, 3, sc->T, sc->is_pair_symbol, sc->T)
-
 /* -------- cdr -------- */
-#define H_cdr "(cdr pair) returns the second element of the pair"
-#define Q_cdr sc->pl_p
-
-#define H_set_cdr "(set-cdr! pair val) sets the pair's second element to val"
-#define Q_set_cdr s7_make_signature(sc, 3, sc->T, sc->is_pair_symbol, sc->T)
 
 /* -------- caar --------*/
-#define H_caar "(caar lst) returns (car (car lst)): (caar '((1 2))) -> 1"
-#define Q_caar sc->pl_p
 
 /* -------- cadr --------*/
-#define H_cadr "(cadr lst) returns (car (cdr lst)): (cadr '(1 2 3)) -> 2"
-#define Q_cadr sc->pl_p
 
 /* -------- cdar -------- */
-#define H_cdar "(cdar lst) returns (cdr (car lst)): (cdar '((1 2 3))) -> '(2 3)"
-#define Q_cdar sc->pl_p
 
 /* -------- cddr -------- */
-#define H_cddr "(cddr lst) returns (cdr (cdr lst)): (cddr '(1 2 3 4)) -> '(3 4)"
-#define Q_cddr sc->pl_p
 
 /* -------- caaar -------- */
 
-#define H_caaar "(caaar lst) returns (car (car (car lst))): (caaar '(((1 2)))) -> 1"
-#define Q_caaar sc->pl_p
-
 /* -------- caadr -------- */
 
-#define H_caadr "(caadr lst) returns (car (car (cdr lst))): (caadr '(1 (2 3))) -> 2"
-#define Q_caadr sc->pl_p
-
 /* -------- cadar -------- */
-#define H_cadar "(cadar lst) returns (car (cdr (car lst))): (cadar '((1 2 3))) -> 2"
-#define Q_cadar sc->pl_p
 
 /* -------- cdaar -------- */
 
-#define H_cdaar "(cdaar lst) returns (cdr (car (car lst))): (cdaar '(((1 2 3)))) -> '(2 3)"
-#define Q_cdaar sc->pl_p
-
 /* -------- caddr -------- */
-#define H_caddr "(caddr lst) returns (car (cdr (cdr lst))): (caddr '(1 2 3 4)) -> 3"
-#define Q_caddr sc->pl_p
 
 /* -------- cdddr -------- */
 
-#define H_cdddr "(cdddr lst) returns (cdr (cdr (cdr lst))): (cdddr '(1 2 3 4)) -> '(4)"
-#define Q_cdddr sc->pl_p
-
 /* -------- cdadr -------- */
-
-#define H_cdadr "(cdadr lst) returns (cdr (car (cdr lst))): (cdadr '(1 (2 3 4))) -> '(3 4)"
-#define Q_cdadr sc->pl_p
 
 /* -------- cddar -------- */
 
-#define H_cddar "(cddar lst) returns (cdr (cdr (car lst))): (cddar '((1 2 3 4))) -> '(3 4)"
-#define Q_cddar sc->pl_p
-
 /* -------- caaaar -------- */
-#define H_caaaar "(caaaar lst) returns (car (car (car (car lst)))): (caaaar '((((1 2))))) -> 1"
-#define Q_caaaar sc->pl_p
 
 /* -------- caaadr -------- */
-#define H_caaadr "(caaadr lst) returns (car (car (car (cdr lst)))): (caaadr '(1 ((2 3)))) -> 2"
-#define Q_caaadr sc->pl_p
 
 /* -------- caadar -------- */
-#define H_caadar "(caadar lst) returns (car (car (cdr (car lst)))): (caadar '((1 (2 3)))) -> 2"
-#define Q_caadar sc->pl_p
 
 /* -------- cadaar -------- */
-#define H_cadaar "(cadaar lst) returns (car (cdr (car (car lst)))): (cadaar '(((1 2 3)))) -> 2"
-#define Q_cadaar sc->pl_p
 
 /* -------- caaddr -------- */
 
-#define H_caaddr "(caaddr lst) returns (car (car (cdr (cdr lst)))): (caaddr '(1 2 (3 4))) -> 3"
-#define Q_caaddr sc->pl_p
-
 /* -------- cadddr -------- */
-
-#define H_cadddr "(cadddr lst) returns (car (cdr (cdr (cdr lst)))): (cadddr '(1 2 3 4 5)) -> 4"
-#define Q_cadddr sc->pl_p
 
 /* -------- cadadr -------- */
 
-#define H_cadadr "(cadadr lst) returns (car (cdr (car (cdr lst)))): (cadadr '(1 (2 3 4))) -> 3"
-#define Q_cadadr sc->pl_p
-
 /* -------- caddar -------- */
 
-#define H_caddar "(caddar lst) returns (car (cdr (cdr (car lst)))): (caddar '((1 2 3 4))) -> 3"
-#define Q_caddar sc->pl_p
-
 /* -------- cdaaar -------- */
-#define H_cdaaar "(cdaaar lst) returns (cdr (car (car (car lst)))): (cdaaar '((((1 2 3))))) -> '(2 3)"
-#define Q_cdaaar sc->pl_p
 
 /* -------- cdaadr -------- */
-#define H_cdaadr "(cdaadr lst) returns (cdr (car (car (cdr lst)))): (cdaadr '(1 ((2 3 4)))) -> '(3 4)"
-#define Q_cdaadr sc->pl_p
 
 /* -------- cdadar -------- */
-#define H_cdadar "(cdadar lst) returns (cdr (car (cdr (car lst)))): (cdadar '((1 (2 3 4)))) -> '(3 4)"
-#define Q_cdadar sc->pl_p
 
 /* -------- cddaar -------- */
-#define H_cddaar "(cddaar lst) returns (cdr (cdr (car (car lst)))): (cddaar '(((1 2 3 4)))) -> '(3 4)"
-#define Q_cddaar sc->pl_p
 
 /* -------- cdaddr -------- */
-#define H_cdaddr "(cdaddr lst) returns (cdr (car (cdr (cdr lst)))): (cdaddr '(1 2 (3 4 5))) -> '(4 5)"
-#define Q_cdaddr sc->pl_p
 
 /* -------- cddddr -------- */
 
-#define H_cddddr "(cddddr lst) returns (cdr (cdr (cdr (cdr lst)))): (cddddr '(1 2 3 4 5)) -> '(5)"
-#define Q_cddddr sc->pl_p
-
 /* -------- cddadr -------- */
-
-#define H_cddadr "(cddadr lst) returns (cdr (cdr (car (cdr lst)))): (cddadr '(1 (2 3 4 5))) -> '(4 5)"
-#define Q_cddadr sc->pl_p
 
 /* -------- cdddar -------- */
 
-#define H_cdddar "(cdddar lst) returns (cdr (cdr (cdr (car lst)))): (cdddar '((1 2 3 4 5))) -> '(4 5)"
-#define Q_cdddar sc->pl_p
-
 /* -------------------------------- assoc assv assq -------------------------------- */
 
-#define H_assq "(assq obj alist) returns the key-value pair associated (via eq?) with the key obj in the association list alist"
-#define Q_assq s7_make_signature(sc, 3, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T, sc->is_list_symbol)
-
 /* bridge for g_assq migration */
-
-#define H_assv "(assv obj alist) returns the key-value pair associated (via eqv?) with the key obj in the association list alist"
-#define Q_assv Q_assq
 
 /* bridge for g_assv migration */
 
@@ -13908,18 +13412,8 @@ s7_pfunc s7_optimize(s7_scheme *sc, s7_pointer expr);
 s7_pfunc s7_optimize_nv(s7_scheme *sc, s7_pointer expr);
 s7_pfunc s7_cell_optimize(s7_scheme *sc, s7_pointer expr, bool nv);
 s7_float_function s7_float_optimize(s7_scheme *sc, s7_pointer expr);
-#define H_assoc "(assoc obj alist func) returns the key-value pair associated (via equal?) with the key obj in the association list alist.\
-If 'func' is a function of 2 arguments, it is used for the comparison instead of 'equal?"
-#define Q_assoc s7_make_signature(sc, 4, \
-                    s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_boolean_symbol), \
-                    sc->T, sc->is_list_symbol, sc->is_procedure_symbol)
-#define H_member "(member obj list func) looks for obj in list and returns the list from that point if it is found, otherwise #f. \
-member uses equal?  If 'func' is a function of 2 arguments, it is used for the comparison instead of 'equal?"
-#define Q_member s7_make_signature(sc, 4, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T, sc->is_list_symbol, sc->is_procedure_symbol)
 
 /* ---------------- member, memv, memq ---------------- */
-#define H_memq "(memq obj list) looks for obj in list and returns the list from that point if it is found, otherwise #f. memq uses eq?"
-#define Q_memq sc->pl_tl
 
 /* I think (memq 'c '(a b . c)) should return #f because otherwise (memq () ...) would return the () at the end */
 /* if memq's list is a quoted list, it won't be changing, so we can tell ahead of time that it is a proper list, and what its length is */
@@ -13927,9 +13421,6 @@ member uses equal?  If 'func' is a function of 2 arguments, it is used for the c
 s7_pointer s7i_memq_2_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer lst) {return(memq_2_p_pp(sc, obj, lst));}
 
 s7_pointer s7i_memq_4_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer lst) {return(memq_4_p_pp(sc, obj, lst));}
-
-#define H_memv "(memv obj list) looks for obj in list and returns the list from that point if it is found, otherwise #f. memv uses eqv?"
-#define Q_memv sc->pl_tl
 
 /* bridge for g_memv migration */
 
@@ -13943,8 +13434,6 @@ s7_pointer s7i_memv_number(s7_scheme *sc, s7_pointer obj, s7_pointer lst) {retur
 s7_pointer s7i_member(s7_scheme *sc, s7_pointer obj, s7_pointer lst) {return(member(sc, obj, lst));}
 
 /* -------------------------------- list -------------------------------- */
-#define H_list "(list ...) returns its arguments in a list"
-#define Q_list s7_make_circular_signature(sc, 1, 2, sc->is_proper_list_symbol, sc->T)
 
 /* if the GC sees a free cell here, protect it in the caller, not here, but sometimes the GC is called here! */
 
@@ -14049,10 +13538,6 @@ s7_complex s7_complex_vector_set(s7_pointer vec, s7_int index, s7_complex value)
 /* -------------------------------- subvector subvector? subvector-vector subvector-position -------------------------------- */
 static bool s7_is_subvector(s7_pointer vec) {return((is_any_vector(vec)) && (is_subvector(vec)));}
 
-#define H_subvector "(subvector original-vector (start 0) (end original-vector-len) new-dimensions) returns \
-a vector that points to the same elements as the original-vector but with different starting point, end point, and dimensional info."
-#define Q_subvector s7_make_signature(sc, 5, sc->is_subvector_symbol, sc->is_vector_symbol, sc->is_integer_symbol, sc->is_integer_symbol, sc->is_pair_symbol)
-
 /* -------------------------------- vector-ref -------------------------------- */
 
 /* -------- s7i_ bridges for vector p_p migration to s7_liii_vector.c -------- */
@@ -14097,8 +13582,6 @@ static s7_pointer vector_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t arg
 
 
 /* -------------------------------- vector-set! -------------------------------- */
-#define H_vector_set "(vector-set! v i ... value) sets the i-th element of vector v to value."
-#define Q_vector_set s7_make_circular_signature(sc, 3, 4, sc->T, sc->is_vector_symbol, sc->is_integer_symbol, sc->is_integer_or_any_at_end_symbol)
 
 static s7_pointer vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
 {
@@ -14265,19 +13748,7 @@ s7_pointer s7i_make_vector_1(s7_scheme *sc, s7_pointer args, s7_pointer caller)
   }
 }
 
-#define H_make_vector "(make-vector len (value #<unspecified>) type) returns a vector of len elements initialized to value. \
-To create a multidimensional vector, put the dimension bounds in a list (this is to avoid ambiguities such as \
-(make-vector 1 2) where it's not clear whether the '2' is an initial value or a dimension size).  (make-vector '(2 3) 1.0) \
-returns a 2 dimensional vector of 6 total elements, all initialized to 1.0. The 'type argument can set the element type. \
-It is a function that checks the new value, returning #f if the value is not acceptable: (make-vector 8 1/2 rational?)."
-#define Q_make_vector s7_make_signature(sc, 4, sc->is_vector_symbol, \
-				  s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->T, \
-				  s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_boolean_symbol)) /* actually #t here not boolean? */
-
 /* -------------------------------- make-float-vector -------------------------------- */
-#define H_make_float_vector "(make-float-vector len (init 0.0)) returns a float-vector."
-#define Q_make_float_vector s7_make_signature(sc, 3, \
-                              sc->is_float_vector_symbol, s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_real_symbol)
 
 static s7_pointer make_float_vector_p_pp(s7_scheme *sc, s7_pointer len, s7_pointer fill)
 {
@@ -14293,14 +13764,8 @@ static s7_pointer make_float_vector_p_pp(s7_scheme *sc, s7_pointer len, s7_point
 
 
 /* -------------------------------- make-complex-vector -------------------------------- */
-#define H_make_complex_vector "(make-complex-vector len (init 0.0)) returns a complex-vector."
-#define Q_make_complex_vector s7_make_signature(sc, 3, \
-                              sc->is_complex_vector_symbol, s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_complex_symbol)
 
 /* -------------------------------- make-int-vector -------------------------------- */
-#define H_make_int_vector "(make-int-vector len (init 0)) returns an int-vector."
-#define Q_make_int_vector s7_make_signature(sc, 3, sc->is_int_vector_symbol, \
-                             s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_integer_symbol)
 
 static s7_pointer make_int_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init)
 {
@@ -14312,9 +13777,6 @@ static s7_pointer make_int_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init)
 
 
 /* -------------------------------- make-byte-vector -------------------------------- */
-#define H_make_byte_vector "(make-byte-vector len (byte 0)) makes a byte-vector of length len filled with byte."
-#define Q_make_byte_vector s7_make_signature(sc, 3, sc->is_byte_vector_symbol, \
-                             s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_byte_symbol)
 
 static s7_pointer make_byte_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init)
 {
@@ -14761,10 +14223,6 @@ static s7_pointer univect_set(s7_scheme *sc, s7_pointer args, s7_pointer caller,
 
 
 /* -------------------------------- complex-vector-ref -------------------------------- */
-#define H_complex_vector_ref "(complex-vector-ref v ...) returns an element of the complex-vector v."
-#define Q_complex_vector_ref s7_make_circular_signature(sc, 2, 3, \
-                             s7_make_signature(sc, 2, sc->is_complex_symbol, sc->is_complex_vector_symbol), \
-                             sc->is_complex_vector_symbol, sc->is_integer_symbol)
 s7_pointer s7i_univect_ref_complex(s7_scheme *sc, s7_pointer args)
 {
   return(univect_ref(sc, args, sc->complex_vector_ref_symbol, T_COMPLEX_VECTOR));
@@ -14813,9 +14271,6 @@ static s7_pointer complex_vector_ref_chooser(s7_scheme *sc, s7_pointer func, int
 
 
 /* -------------------------------- complex-vector-set! -------------------------------- */
-#define H_complex_vector_set "(complex-vector-set! v i ... value) sets the i-th element of the complex-vector v to value."
-#define Q_complex_vector_set s7_make_circular_signature(sc, 3, 4, \
-                             sc->is_complex_symbol, sc->is_complex_vector_symbol, sc->is_integer_symbol, sc->is_integer_or_number_at_end_symbol)
 s7_pointer s7i_univect_set_complex(s7_scheme *sc, s7_pointer args)
 {
   return(univect_set(sc, args, sc->complex_vector_set_symbol, T_COMPLEX_VECTOR));
@@ -14875,10 +14330,6 @@ static s7_pointer complex_vector_set_chooser(s7_scheme *sc, s7_pointer func, int
 
 
 /* -------------------------------- float-vector-ref -------------------------------- */
-#define H_float_vector_ref "(float-vector-ref v ...) returns an element of the float-vector v."
-#define Q_float_vector_ref s7_make_circular_signature(sc, 2, 3, \
-                             s7_make_signature(sc, 2, sc->is_float_symbol, sc->is_float_vector_symbol), \
-                             sc->is_float_vector_symbol, sc->is_integer_symbol)
 s7_pointer s7i_univect_ref_float(s7_scheme *sc, s7_pointer args)
 {
   return(univect_ref(sc, args, sc->float_vector_ref_symbol, T_FLOAT_VECTOR));
@@ -14950,9 +14401,6 @@ static s7_pointer float_vector_ref_chooser(s7_scheme *sc, s7_pointer func, int32
 
 
 /* -------------------------------- float-vector-set! -------------------------------- */
-#define H_float_vector_set "(float-vector-set! v i ... value) sets the i-th element of the float-vector v to value."
-#define Q_float_vector_set s7_make_circular_signature(sc, 3, 4, \
-                             sc->is_real_symbol, sc->is_float_vector_symbol, sc->is_integer_symbol, sc->is_integer_or_real_at_end_symbol)
 s7_pointer s7i_univect_set_float(s7_scheme *sc, s7_pointer args)
 {
   return(univect_set(sc, args, sc->float_vector_set_symbol, T_FLOAT_VECTOR));
@@ -15021,10 +14469,6 @@ static s7_pointer float_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_point
 }
 
 /* -------------------------------- int-vector-ref -------------------------------- */
-#define H_int_vector_ref "(int-vector-ref v ...) returns an element of the int-vector v."
-#define Q_int_vector_ref s7_make_circular_signature(sc, 2, 3, \
-                           s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_int_vector_symbol), \
-                           sc->is_int_vector_symbol, sc->is_integer_symbol)
 s7_pointer s7i_univect_ref_int(s7_scheme *sc, s7_pointer args)
 {
   return(univect_ref(sc, args, sc->int_vector_ref_symbol, T_INT_VECTOR));
@@ -15085,8 +14529,6 @@ static s7_pointer int_vector_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t
 
 
 /* -------------------------------- int-vector-set! -------------------------------- */
-#define H_int_vector_set "(int-vector-set! v i ... value) sets the i-th element of the int-vector v to value."
-#define Q_int_vector_set s7_make_circular_signature(sc, 2, 3, sc->is_integer_symbol, sc->is_int_vector_symbol, sc->is_integer_symbol)
 s7_pointer s7i_univect_set_int(s7_scheme *sc, s7_pointer args)
 {
   return(univect_set(sc, args, sc->int_vector_set_symbol, T_INT_VECTOR));
@@ -15161,10 +14603,6 @@ static s7_pointer int_vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t
 
 
 /* -------------------------------- byte-vector-ref -------------------------------- */
-#define H_byte_vector_ref "(byte-vector-ref vect index) returns the byte at the index-th element of the byte-vector vect"
-#define Q_byte_vector_ref s7_make_circular_signature(sc, 2, 3, \
-                            s7_make_signature(sc, 2, sc->is_byte_symbol, sc->is_byte_vector_symbol), \
-                            sc->is_byte_vector_symbol, sc->is_integer_symbol)
 s7_pointer s7i_univect_ref_byte(s7_scheme *sc, s7_pointer args)
 {
   return(univect_ref(sc, args, sc->byte_vector_ref_symbol, T_BYTE_VECTOR));
@@ -15195,8 +14633,6 @@ static s7_pointer byte_vector_ref_chooser(s7_scheme *sc, s7_pointer func, int32_
 
 
 /* -------------------------------- byte-vector-set -------------------------------- */
-#define H_byte_vector_set "(byte-vector-set! vect index byte) sets the index-th element of the byte-vector vect to the integer byte"
-#define Q_byte_vector_set s7_make_circular_signature(sc, 2, 3, sc->is_byte_symbol, sc->is_byte_vector_symbol, sc->is_integer_symbol)
 s7_pointer s7i_univect_set_byte(s7_scheme *sc, s7_pointer args)
 {
   return(univect_set(sc, args, sc->byte_vector_set_symbol, T_BYTE_VECTOR));
@@ -15371,9 +14807,6 @@ s7_pointer s7_make_typed_function_with_environment(s7_scheme *sc, const char *na
 /* -------------------------------- procedure? -------------------------------- */
 bool s7_is_procedure(s7_pointer obj) {return(is_procedure(obj));}
 
-#define H_is_procedure "(procedure? obj) returns #t if obj is a procedure"
-#define Q_is_procedure sc->pl_bt
-
 #if !DISABLE_DEPRECATED
 s7_pointer s7_closure_body(s7_scheme *sc, s7_pointer clo) {return((has_closure_let(clo)) ? closure_body(clo) : sc->nil);}
 s7_pointer s7_closure_let(s7_scheme *sc, s7_pointer clo)  {return((has_closure_let(clo)) ? closure_let(clo)  : sc->rootlet);}
@@ -15387,10 +14820,6 @@ s7_pointer s7_lambda_parameters(s7_scheme *sc, s7_pointer clo) {return((has_clos
 /* -------------------------------- procedure-arglist -------------------------------- */
 static s7_pointer g_procedure_arglist(s7_scheme *sc, s7_pointer args)
 {
-  #define H_procedure_arglist "(procedure-arglist func) returns func's arglist"
-  #define Q_procedure_arglist s7_make_signature(sc, 2, \
-                               s7_make_signature(sc, 2, sc->is_list_symbol, sc->is_symbol_symbol), \
-                               s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_macro_symbol))
   s7_pointer func = car(args);
   if (has_closure_let(func)) return(s7_copy(sc, set_plist_1(sc, closure_pars(func))));  /* closure_pars can be a symbol: (define (f1 . a) a) */
   if_method_exists_return_value(sc, func, sc->procedure_arglist_symbol, set_plist_1(sc, func));
@@ -15418,8 +14847,6 @@ s7_pointer procedure_type_to_symbol(s7_scheme *sc, int32_t type)
 
 s7_pointer g_procedure_source(s7_scheme *sc, s7_pointer args)
 {
-  #define H_procedure_source "(procedure-source func) tries to return the definition of func"
-  #define Q_procedure_source s7_make_signature(sc, 2, sc->is_list_symbol, s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_macro_symbol))
   /* make it look like a scheme-level lambda */
   s7_pointer func = car(args);
 
@@ -15461,13 +14888,6 @@ static s7_pointer let_to_function(s7_scheme *sc, s7_pointer let)
 
 static s7_pointer g_function(s7_scheme *sc, s7_pointer args) /* does the env parameter make any sense? */
 {
-  #define H_function "(*function* let field) returns the current function.  (*function*) is like __func__ in C. \
-If 'let is specified, *function* looks for the current function in the environment 'e.  If 'field (a symbol) is given \
-a function-specific value is returned.  The fields are 'name (the name of the current function), 'signature, 'arity,\
- 'documentation, 'value (the function itself), 'line and 'file (the function's definition location), 'funclet, 'source, \
-and 'arglist. (define (func x y) (*function* (curlet) 'arglist)) (func 1 2): '(x y)"
-
-  #define Q_function s7_make_signature(sc, 3, sc->T, has_let_signature(sc), sc->is_symbol_symbol)
 
   s7_pointer let, sym = NULL;
   if (is_null(args))                /* (*function*) is akin to __func__ in C */
@@ -15525,11 +14945,6 @@ and 'arglist. (define (func x y) (*function* (curlet) 'arglist)) (func 1 2): '(x
 
 /* -------------------------------- funclet -------------------------------- */
 s7_pointer s7_funclet(s7_scheme *sc, s7_pointer func) {return((has_closure_let(func)) ? closure_let(func) : sc->rootlet);} /* c_function_let(func)?? */
-
-  #define H_funclet "(funclet func) tries to return a function's definition environment"
-  #define Q_funclet s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_let_symbol, sc->is_null_symbol), \
-				      s7_make_signature(sc, 3, sc->is_procedure_symbol, sc->is_macro_symbol, sc->is_symbol_symbol))
-
 
 /* -------------------------------- s7_define_function and friends --------------------------------
  *
@@ -15753,9 +15168,6 @@ s7_pointer s7_define_expansion(s7_scheme *sc, const char *name, s7_function fnc,
 bool s7_is_macro(s7_scheme *sc, s7_pointer mac) {return(is_any_macro(mac));}
 static bool is_macro_b(s7_pointer mac) {return(is_any_macro(mac));}
 
-  #define H_is_macro "(macro? arg) returns #t if 'arg' is a macro or a bacro"
-  #define Q_is_macro sc->pl_bt
-
 static bool closure_is_aritable(s7_scheme *sc, s7_pointer x, s7_pointer x_args, int32_t args);
 
 s7_pointer s7_macroexpand(s7_scheme *sc, s7_pointer mac, s7_pointer args)
@@ -15804,8 +15216,6 @@ const char *s7_documentation(s7_scheme *sc, s7_pointer obj)
 
 static s7_pointer g_documentation(s7_scheme *sc, s7_pointer args)
 {
-  #define H_documentation "(documentation obj) returns obj's documentation string"
-  #define Q_documentation s7_make_signature(sc, 2, sc->is_string_symbol, sc->T) /* should (documentation 1) be an error? */
 
   s7_pointer obj = car(args);
   if (is_symbol(obj))
@@ -15866,10 +15276,6 @@ const char *s7_help(s7_scheme *sc, s7_pointer obj)
   return(NULL);
 }
 
-  #define H_help "(help obj) returns obj's documentation"
-  #define Q_help s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_string_symbol, sc->not_symbol), sc->T)
-
-
 /* -------------------------------- signature -------------------------------- */
 void init_signatures(s7_scheme *sc)
 {
@@ -15887,8 +15293,6 @@ void init_signatures(s7_scheme *sc)
 
 s7_pointer g_signature(s7_scheme *sc, s7_pointer args)
 {
-  #define H_signature "(signature obj) returns obj's signature"
-  #define Q_signature s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T)
 
   s7_pointer obj = car(args);
   switch (type(obj))
@@ -16002,8 +15406,6 @@ static void op_unwind_input(s7_scheme *sc)
 
 
 /* -------------------------------- c-object? -------------------------------- */
-  #define H_is_c_object "(c-object? obj) returns #t is obj is a c-object."
-  #define Q_is_c_object sc->pl_bt
 
 no_return void apply_error_nr(s7_scheme *sc, s7_pointer obj, s7_pointer args)
 {
@@ -16014,10 +15416,6 @@ no_return void apply_error_nr(s7_scheme *sc, s7_pointer obj, s7_pointer args)
 		       set_ulist_1(sc, obj, args))); /* was current_code(sc) which is unreliable */
 }
 
-#define H_c_object_type "(c-object-type obj) returns the c_object's type tag."
-#define Q_c_object_type s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_c_object_symbol)
-#define H_c_object_let "(c-object-let obj) returns the c_object's local let, if any."
-#define Q_c_object_let s7_make_signature(sc, 2, sc->is_let_symbol, sc->is_c_object_symbol)
 s7_pointer g_c_object_set_let(s7_scheme *sc, s7_pointer args);
 s7_pointer g_c_object_set(s7_scheme *sc, s7_pointer args);
 s7_pointer fx_implicit_c_object_ref_a(s7_scheme *sc, s7_pointer args);
@@ -16093,15 +15491,9 @@ bool s7_is_dilambda(s7_pointer func)
   return(false);
 }
 
-#define H_is_dilambda "(dilambda? obj) returns #t if obj is a procedure with setter."
-#define Q_is_dilambda sc->pl_bt
-
-
 /* -------------------------------- dilambda -------------------------------- */
 static s7_pointer g_dilambda(s7_scheme *sc, s7_pointer args)
 {
-  #define H_dilambda "(dilambda getter setter) sets getter's setter to be setter."
-  #define Q_dilambda s7_make_signature(sc, 3, sc->is_procedure_symbol, sc->is_procedure_symbol, sc->is_procedure_symbol)
 
   const s7_pointer getter = car(args), setter = cadr(args);
   if (!is_any_procedure(getter))
@@ -16225,10 +15617,6 @@ s7_pointer s7_arity(s7_scheme *sc, s7_pointer obj)
   return(sc->F);
 }
 
-  #define H_arity "(arity obj) the min and max number of args that obj can be applied to.  Returns #f if the object is not applicable."
-  #define Q_arity s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T)
-
-
 /* -------------------------------- aritable? -------------------------------- */
 static bool closure_is_aritable(s7_scheme *sc, s7_pointer clo, s7_pointer clo_args, int32_t args)
 {
@@ -16291,8 +15679,6 @@ bool s7_is_aritable(s7_scheme *sc, s7_pointer clo, s7_int args)
 
 static s7_pointer g_is_aritable(s7_scheme *sc, s7_pointer args)
 {
-  #define H_is_aritable "(aritable? obj num-args) returns #t if 'obj can be applied to 'num-args arguments."
-  #define Q_is_aritable s7_make_signature(sc, 3, sc->is_boolean_symbol, sc->T, sc->is_integer_symbol)
 
   s7_pointer num_args = cadr(args);
   s7_int num;
@@ -16328,8 +15714,6 @@ static int32_t arity_to_int(s7_scheme *sc, s7_pointer clo)
 
 
 /* -------------------------------- sequence? -------------------------------- */
-#define H_is_sequence "(sequence? obj) returns #t if obj is a sequence (vector, string, pair, etc)"
-#define Q_is_sequence sc->pl_bt
 
 static bool is_sequence_b(s7_pointer seq) {return(is_simple_sequence(seq));}
 
@@ -16506,8 +15890,6 @@ s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer let)
 
 static s7_pointer g_setter(s7_scheme *sc, s7_pointer args)
 {
-  #define H_setter "(setter obj let) returns the setter associated with obj"
-  #define Q_setter s7_make_signature(sc, 3, s7_make_signature(sc, 2, sc->not_symbol, sc->is_procedure_symbol), sc->T, has_let_signature(sc))
   return(setter_p_pp(sc, car(args), (is_pair(cdr(args))) ? cadr(args) : sc->curlet));
 }
 
@@ -17053,17 +16435,7 @@ s7_pointer append_p_ppp(s7_scheme *sc, s7_pointer p1, s7_pointer p2, s7_pointer 
 s7_pointer append_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr);
 s7_pointer s7i_vector_append(s7_scheme *sc, s7_pointer args, uint8_t typ, s7_pointer caller);
 
-#define H_reverse "(reverse lst) returns a list with the elements of lst in reverse order.  reverse \
-also accepts a string or vector argument."
-#define Q_reverse s7_make_signature(sc, 2, sc->is_sequence_symbol, sc->is_sequence_symbol)
-  #define H_reverse_in_place "(reverse! lst) reverses lst in place"
-  #define Q_reverse_in_place Q_reverse
-  #define H_fill "(fill! obj val (start 0) end) fills obj with val"
-  #define Q_fill s7_make_circular_signature(sc, 3, 4, sc->T, sc->is_sequence_symbol, sc->T, sc->is_integer_symbol)
 #define g_fill s7_fill
-  #define H_append "(append ...) returns its argument sequences appended into one sequence"
-  #define Q_append s7_make_circular_signature(sc, 0, 1, sc->T)
-
 
 /* -------------------------------- object->let -------------------------------- */
 s7_pointer object_to_list(s7_scheme *sc, s7_pointer obj);
@@ -17172,9 +16544,6 @@ s7_pointer hash_table_to_let(s7_scheme *sc, s7_pointer table)
   return(let);
 }
 
-#define H_object_to_let "(object->let obj) returns a let (namespace) describing obj."
-#define Q_object_to_let s7_make_signature(sc, 2, sc->is_let_symbol, sc->T)
-
 /* bridge functions for s7_scheme_predicate.c migration (round 2) */
 s7_pointer s7i_cyclic_sequences_p_p(s7_scheme *sc, s7_pointer p) {return(cyclic_sequences_p_p(sc, p));}
 s7_pointer s7i_object_to_let_p_p(s7_scheme *sc, s7_pointer p) {return(object_to_let_p_p(sc, p));}
@@ -17278,8 +16647,6 @@ s7_pointer dynamic_unwind(s7_scheme *sc, s7_pointer func, s7_pointer args)
 
 static s7_pointer g_dynamic_unwind(s7_scheme *sc, s7_pointer args) /* not fool-proof!! */
 {
-  #define H_dynamic_unwind "(dynamic-unwind func arg) pushes func and arg on the stack, then (func arg) is called when the stack unwinds."
-  #define Q_dynamic_unwind s7_make_signature(sc, 4, sc->is_procedure_symbol, sc->is_procedure_symbol, sc->T, sc->is_boolean_symbol)
 
   const s7_pointer func = car(args);
   const s7_pointer dw_call = (is_pair(cddr(args))) ? caddr(args) : sc->F;
@@ -17298,10 +16665,6 @@ static s7_pointer g_dynamic_unwind(s7_scheme *sc, s7_pointer args) /* not fool-p
 /* -------------------------------- catch -------------------------------- */
 static s7_pointer g_catch(s7_scheme *sc, s7_pointer args)
 {
-  #define H_catch "(catch tag thunk handler) evaluates thunk; if an error occurs that matches the tag (#t matches all), the handler is called"
-  #define Q_catch s7_make_signature(sc, 4, sc->values_symbol, \
-                    s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->is_boolean_symbol), \
-                    sc->is_procedure_symbol, sc->is_procedure_symbol)
   s7_pointer proc, err;
 
   /* Guile sets up the catch before looking for arg errors: (catch #t log (lambda args "hiho")) -> "hiho"
@@ -17501,8 +16864,6 @@ It has the additional local variables: error-type, error-data, error-code, error
   #define H_owlet "(owlet) returns the environment at the point of the last error. \
 It has the additional local variables: error-type, error-data, error-code, error-line, and error-file."
 #endif
-  #define Q_owlet s7_make_signature(sc, 1, sc->is_let_symbol)
-
 
 /* -------- catch handlers -------- (don't free the catcher) */
 static void load_catch_cstack(s7_scheme *sc, s7_pointer catcher)
@@ -17870,9 +17231,6 @@ void init_catchers(void)
 /* -------------------------------- throw -------------------------------- */
 static s7_pointer g_throw(s7_scheme *sc, s7_pointer args)
 {
-  #define H_throw "(throw tag . info) is like (error ...) but it does not affect owlet. \
-It looks for an existing catch with a matching tag, and jumps to it if found.  Otherwise it raises an error."
-  #define Q_throw s7_make_circular_signature(sc, 1, 2, sc->values_symbol, sc->T)
 
   const s7_pointer type = car(args), info = cdr(args);
   gc_protect_via_stack(sc, args);
@@ -17921,10 +17279,6 @@ void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...) /* len = max size
 }
 
 /* g_error is now implemented in s7_scheme_base.c */
-#define H_error "(error type ...) signals an error.  The 'type' can be used with catch to trap \
-particular errors.  If the error is not caught, s7 treats the second argument as a format control string, \
-and applies it to the rest of the arguments."
-#define Q_error s7_make_circular_signature(sc, 1, 2, sc->values_symbol, sc->T)
 
 static char *truncate_string(char *form, s7_int len, use_write_t use_write)
 {
@@ -18126,8 +17480,6 @@ s7_pointer s7_hook_set_functions(s7_scheme *sc, s7_pointer hook, s7_pointer func
 
 static s7_pointer g_hook_functions(s7_scheme *sc, s7_pointer args)
 {
-  #define H_hook_functions "(hook-functions hook) gets or sets the list of functions associated with the hook"
-  #define Q_hook_functions s7_make_signature(sc, 2, sc->is_list_symbol, sc->is_procedure_symbol)
   s7_pointer hook = car(args), slot;
   if (!is_any_closure(hook)) /* closure* -> closure if no args */
     error_nr(sc, sc->wrong_type_arg_symbol,
@@ -18254,8 +17606,6 @@ static no_return void apply_list_error_nr(s7_scheme *sc, s7_pointer lst)
 
 static s7_pointer g_apply(s7_scheme *sc, s7_pointer args)
 {
-  #define H_apply "(apply func ...) applies func to the rest of the arguments"
-  #define Q_apply s7_make_circular_signature(sc, 2, 3, sc->values_symbol, s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_sequence_symbol), sc->T)
 
   /* can apply always be replaced with apply values? (apply + '(1 2 3)) is the same as (+ (apply values '(1 2 3)))
    * not if apply* in disguise, I think: (apply + 1 2 ()) -> 3, (apply + 1 2 (apply values ())) -> error
@@ -18705,16 +18055,6 @@ s7_pointer s7_eval_with_location(s7_scheme *sc, s7_pointer code, s7_pointer let,
 
 static s7_pointer g_eval(s7_scheme *sc, s7_pointer args)
 {
-  #define H_eval "(eval code (let (curlet))) evaluates code in the environment let. 'let' \
-defaults to the curlet; to evaluate something in the top-level environment instead, \
-pass (rootlet):\n\
-\n\
-  (define x 32) \n\
-  (let ((x 3))\n\
-    (eval 'x (rootlet)))\n\
-\n\
-  returns 32"
-  #define Q_eval s7_make_signature(sc, 3, sc->values_symbol, sc->T, has_let_signature(sc))
 
   if (is_pair(cdr(args)))
     {
@@ -18872,10 +18212,6 @@ void init_typers(s7_scheme *sc)
 
 s7_pointer s7_type_of(s7_scheme *sc, s7_pointer arg) {return(sc->type_to_typers[type(arg)]);}
 
-#define H_type_of "(type-of obj) returns a symbol describing obj's type: (type-of 1): 'integer?"
-#define Q_type_of s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->not_symbol), sc->T)
-
-
 /* -------------------------------- exit emergency-exit -------------------------------- */
 void s7_quit(s7_scheme *sc)
 {
@@ -18892,8 +18228,6 @@ void s7_quit(s7_scheme *sc)
 
 static s7_pointer g_emergency_exit(s7_scheme *sc, s7_pointer args)
 {
-  #define H_emergency_exit "(emergency-exit (obj #t)) exits s7 immediately. 'obj', the value passed to libc's _exit, can be an integer or #t=success (0) or #f=fail (1)."
-  #define Q_emergency_exit s7_make_signature(sc, 2, sc->T, sc->T)
 
   s7_pointer obj;
   if (is_null(args)) _exit(EXIT_SUCCESS);  /* r7rs spec says use _exit here (which does not call any functions registered with atexit or on_exit */
@@ -18919,9 +18253,6 @@ gc_list_t *call_c_object_frees(s7_scheme *sc)
 
 static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
 {
-  #define H_exit "(exit obj cobj) exits s7. 'obj', the value passed to libc's exit, can be an integer or #t=success (0) or #f=fail (1). \
-'cobj' is a boolean (defaults to #f), #t causes exit to call all active c-object gc_free functions."
-  #define Q_exit s7_make_signature(sc, 3, sc->T, sc->T, sc->is_boolean_symbol)
 
   /* calling s7_eval_c_string in an atexit function seems to be problematic -- it works, but args can be changed? */
   /* r7rs.pdf says exit checks the stack for dynamic-winds and runs the "after" functions, if any,
@@ -21501,9 +20832,6 @@ static inline bool for_each_arg_is_null(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_for_each(s7_scheme *sc, s7_pointer args)
 {
-  #define H_for_each "(for-each proc object . objects) applies proc to each element of the objects traversed in parallel. \
-Each object can be a list, string, vector, hash-table, or any other sequence."
-  #define Q_for_each s7_make_circular_signature(sc, 2, 3, sc->is_unspecified_symbol, sc->is_procedure_symbol, sc->is_sequence_symbol)
 
   const s7_pointer clo = car(args);
   const s7_int len = proper_list_length(cdr(args));
@@ -21967,9 +21295,6 @@ static s7_pointer g_map_closure_2(s7_scheme *sc, s7_pointer clo, s7_pointer seq1
 
 static s7_pointer g_map(s7_scheme *sc, s7_pointer args)
 {
-  #define H_map "(map proc object . objects) applies proc to a list made up of the next element of each of its arguments, returning \
-a list of the results.  Its arguments can be lists, vectors, strings, hash-tables, or any applicable objects."
-  #define Q_map s7_make_circular_signature(sc, 2, 3, sc->is_proper_list_symbol, sc->is_procedure_symbol, sc->is_sequence_symbol)
 
   /* (apply f (map <safe f> ...)) e.g. f=append -> use safe_list for map output list here? also for (<safe-func> (map...))
    *   but less savings if mapped func would have used the same safe_list?
@@ -22833,8 +22158,6 @@ s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- values -------------------------------- */
 static s7_pointer g_values(s7_scheme *sc, s7_pointer args)
 {
-  #define H_values "(values obj ...) splices its arguments into whatever list holds it (its 'continuation')"
-  #define Q_values s7_make_circular_signature(sc, 1, 2, sc->values_symbol, sc->T)
 
   if (is_null(args))         /* ((lambda () (let ((x 1)) (set! x (boolean? (values)))))) */
     return(sc->no_value);
@@ -22891,8 +22214,6 @@ static s7_pointer splice_out_values(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_list_values(s7_scheme *sc, s7_pointer args)
 {
-  #define H_list_values "(list-values ...) returns its arguments in a list (internal to quasiquote)"
-  #define Q_list_values s7_make_circular_signature(sc, 1, 2, sc->is_list_symbol, sc->T)
 
   /* list-values can't be replaced by list(-n) because (list-values (values)) -> () and anything can be #<no-values> (see s7test) */
   /* but (list-values <circular-list>) will complain or get into an infinite recursion in copy_tree, so it should not use copy_tree */
@@ -22964,8 +22285,6 @@ static s7_pointer list_values_chooser(s7_scheme *sc, s7_pointer func, int32_t un
 /* -------------------------------- apply-values -------------------------------- */
 static s7_pointer g_apply_values(s7_scheme *sc, s7_pointer args)
 {
-  #define H_apply_values "(apply-values var) applies values to var.  This is an internal function."
-  #define Q_apply_values s7_make_signature(sc, 2, sc->T, sc->is_list_symbol)
   s7_pointer arg;     /* apply-values takes 1 arg: ,@a -> (apply-values a) */
   if (is_null(args)) return(sc->no_value);
   arg = car(args);
@@ -45042,7 +44361,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 static s7_pointer g_reader_cond(s7_scheme *sc, s7_pointer args) /* (reader-cond clause . clauses) */
 {
-  #define H_reader_cond "(reader-cond clauses) is a read-time cond."
   for (s7_pointer clauses = args; is_pair(clauses); clauses = cdr(clauses))
     {
       const s7_pointer clause = car(clauses);
@@ -46733,53 +46051,10 @@ static void init_setters(s7_scheme *sc)
 			s7_make_safe_function(sc, "#<set-hook-functions>", g_hook_set_functions, 2, 0, false, "hook-functions setter"));
 }
 
+#include "s7_builtin_metadata.h"
+
 static void init_syntax(s7_scheme *sc)
 {
-  #define H_quote             "(quote obj) returns obj unevaluated.  'obj is an abbreviation for (quote obj)."
-  #define H_if                "(if expr true-stuff optional-false-stuff) evaluates expr, then if it is true, evaluates true-stuff; otherwise, \
-if optional-false-stuff exists, it is evaluated."
-  #define H_when              "(when expr ...) evaluates expr, and if it is true, evaluates each form in its body, returning the value of the last"
-  #define H_unless            "(unless expr ...) evaluates expr, and if it is false, evaluates each form in its body, returning the value of the last"
-  #define H_begin             "(begin ...) evaluates each form in its body, returning the value of the last one"
-  #define H_set               "(set! variable value) sets the value of variable to value."
-  #define H_let               "(let ((var val)...) ...) binds each variable to its initial value, then evaluates its body,\
-returning the value of the last form.  The let variables are local to it, and are not available for use until all have been initialized."
-  #define H_let_star          "(let* ((var val)...) ...) binds each variable to its initial value, then evaluates its body, \
-returning the value of the last form.  The let* variables are local to it, and are available immediately."
-  #define H_letrec            "(letrec ((var (lambda ...)))...) is like let, but var can refer to itself in its value \
-(i.e. you can define local recursive functions)"
-  #define H_letrec_star       "(letrec* ((var val))...) is like letrec, but successive bindings are handled as in let*"
-  #define H_cond              "(cond (expr clause...)...) is like if..then.  Each expr is evaluated in order, and if one is not #f, \
-the associated clauses are evaluated, whereupon cond returns."
-  #define H_and               "(and expr expr ...) evaluates each of its arguments in order, quitting (and returning #f) \
-as soon as one of them returns #f.  If all are non-#f, it returns the last value."
-  #define H_or                "(or expr expr ...) evaluates each of its arguments in order, quitting as soon as one of them is not #f.  \
-If all are #f, or returns #f."
-  #define H_case              "(case val ((key...) clause...)...) looks for val in the various lists of keys, and if a \
-match is found (via eqv?), the associated clauses are evaluated, and case returns."
-  #define H_do                "(do (vars...) (loop control and return value) ...) is a do-loop."
-  #define H_lambda            "(lambda args ...) returns a function."
-  #define H_lambda_star       "(lambda* args ...) returns a function; the args list can have default values, \
-the parameters themselves can be accessed via keywords."
-  #define H_define            "(define var val) assigns val to the variable (symbol) var.  (define (func args) ...) is \
-shorthand for (define func (lambda args ...))"
-  #define H_define_star       "(define* (func args) ...) defines a function with optional/keyword arguments."
-  #define H_define_constant   "(define-constant var val) defines var to be a constant (it can't be set or bound), with the value val."
-  #define H_define_macro      "(define-macro (mac args) ...) defines mac to be a macro."
-  #define H_define_macro_star "(define-macro* (mac args) ...) defines mac to be a macro with optional/keyword arguments."
-  #define H_macro             "(macro args ...) defines an unnamed macro."
-  #define H_macro_star        "(macro* args ...) defines an unnamed macro with optional/keyword arguments."
-  #define H_define_expansion  "(define-expansion (mac args) ...) defines mac to be a read-time macro."
-  #define H_define_expansion_star "(define-expansion* (mac args) ...) defines mac to be a read-time macro*."
-  #define H_define_bacro      "(define-bacro (mac args) ...) defines mac to be a bacro."
-  #define H_define_bacro_star "(define-bacro* (mac args) ...) defines mac to be a bacro with optional/keyword arguments."
-  #define H_bacro             "(bacro args ...) defines an unnamed bacro."
-  #define H_bacro_star        "(bacro* args ...) defines an unnamed bacro with optional/keyword arguments."
-  #define H_with_baffle       "(with-baffle ...) evaluates its body in a context that blocks re-entry via call/cc."
-  #define H_macroexpand       "(macroexpand macro-call) returns the result of the expansion phase of evaluating the macro call."
-  #define H_with_let          "(with-let let ...) evaluates its body in the environment let."
-  #define H_let_temporarily   "(let-temporarily ((var value)...) . body) sets each var to its new value, evals body, \
-then returns each var to its original value."
 
   sc->quote_symbol =             syntax(sc, "quote",                   OP_QUOTE,             int_one,  int_one,    H_quote);
   copy_initial_value(sc, sc->quote_symbol);
@@ -46939,24 +46214,12 @@ void init_rootlet(s7_scheme *sc)
   sc->is_string_symbol =          bool_defun("string?",	         is_string,	     0, T_STRING,       mark_simple_vector, true);
   sc->is_list_symbol =            bool_defun("list?",	         is_list,	     0, T_FREE,         mark_vector_1,      false);
   sc->is_pair_symbol =            bool_defun("pair?",	         is_pair,	     0, T_PAIR,         mark_vector_1,      false);
-  #define H_is_vector "(vector? obj) returns #t if obj is a vector"
-  #define Q_is_vector sc->pl_bt
   sc->is_vector_symbol =          bool_defun("vector?",	         is_vector,	     0, T_FREE,         mark_vector_1,      false);
-  #define H_is_float_vector "(float-vector? obj) returns #t if obj is an homogeneous float vector"
-  #define Q_is_float_vector sc->pl_bt
   sc->is_float_vector_symbol =    bool_defun("float-vector?",    is_float_vector,    0, T_FLOAT_VECTOR, mark_simple_vector, true);
-  #define H_is_complex_vector "(complex-vector? obj) returns #t if obj is an homogeneous complex vector"
-  #define Q_is_complex_vector sc->pl_bt
   sc->is_complex_vector_symbol =  bool_defun("complex-vector?",  is_complex_vector,  0, T_COMPLEX_VECTOR, mark_simple_vector, true);
-  #define H_is_int_vector "(int-vector? obj) returns #t if obj is an homogeneous s7_int vector"
-  #define Q_is_int_vector sc->pl_bt
   sc->is_int_vector_symbol =      bool_defun("int-vector?",      is_int_vector,	     0, T_INT_VECTOR,   mark_simple_vector, true);
-  #define H_is_byte_vector "(byte-vector? obj) returns #t if obj is a byte-vector"
-  #define Q_is_byte_vector sc->pl_bt
   sc->is_byte_vector_symbol =     bool_defun("byte-vector?",     is_byte_vector,     0, T_BYTE_VECTOR,  mark_simple_vector, true);
 
-  #define H_is_hash_table "(hash-table? obj) returns #t if obj is a hash-table"
-  #define Q_is_hash_table sc->pl_bt
   sc->is_hash_table_symbol =      bool_defun("hash-table?",      is_hash_table,      0, T_HASH_TABLE,   mark_vector_1,      false);
   sc->is_continuation_symbol =    bool_defun("continuation?",    is_continuation,    0, T_CONTINUATION, mark_vector_1,      false);
   sc->is_procedure_symbol =       bool_defun("procedure?",       is_procedure,	     0, T_FREE,         mark_vector_1,      false);
@@ -46968,8 +46231,6 @@ void init_rootlet(s7_scheme *sc)
   sc->is_undefined_symbol =       bool_defun("undefined?",       is_undefined,       0, T_UNDEFINED,    just_mark_vector,   true);
   sc->is_unspecified_symbol =     bool_defun("unspecified?",     is_unspecified,     0, T_UNSPECIFIED,  just_mark_vector,   true);
   sc->is_c_object_symbol =        bool_defun("c-object?",        is_c_object,	     0, T_C_OBJECT,     mark_vector_1,      false);
-  #define H_is_subvector "(subvector? obj) returns #t if obj is a subvector"
-  #define Q_is_subvector sc->pl_bt
   sc->is_subvector_symbol =       bool_defun("subvector?",       is_subvector,	     0, T_FREE,         mark_vector_1,      false);
   sc->is_weak_hash_table_symbol = bool_defun("weak-hash-table?", is_weak_hash_table, 0, T_FREE,         mark_vector_1,      false);
   sc->is_goto_symbol =            bool_defun("goto?",	         is_goto,            0, T_GOTO,         mark_vector_1,      true);
@@ -47276,28 +46537,6 @@ void init_rootlet(s7_scheme *sc)
   s7_define_function(sc, "s7-set-bignum-hooks!", g_set_bignum_hooks, 3, 0, false, "(s7-set-bignum-hooks! type-sym from-str write-fn) registers bignum hooks");
   s7_define_function(sc, "s7-bignum-enabled?", g_is_bignum_enabled, 0, 0, false, "(s7-bignum-enabled?) returns #t if bignum mode is enabled");
 
-  #define H_format "(format [out] str . args) substitutes args into str sending the result to out. Most of \
-s7's format directives are taken from CL: ~% = newline, ~& = newline if the preceding output character was \
-no a newline, ~~ = ~, ~<newline> trims white space, ~* skips an argument, ~^ exits {} iteration if the arg list is exhausted, \
-~nT spaces over to column n, ~A prints a representation of any object, ~S is the same, but puts strings in double quotes, \
-~C prints a character, numbers are handled by ~F, ~E, ~G, ~B, ~O, ~D, and ~X with preceding numbers giving \
-spacing (and spacing character) and precision.  ~{ starts an embedded format directive which is ended by ~}: \n\
-\n\
-  >(format #f \"dashed: ~{~A~^-~}\" '(1 2 3))\n\
-  \"dashed: 1-2-3\"\n\
-\n\
-~P inserts \"s\" if the current it is not 1 or 1.0 (use ~@P for \"ies\" or \"y\").\n\
-~B is number->string in base 2, ~O in base 8, ~D base 10, ~X base 16,\n\
-~E: (format #f \"~E\" 100.1) -&gt; \"1.001000e+02\" (%e in C)\n\
-~F: (format #f \"~F\" 100.1) -&gt; \"100.100000\"   (%f in C)\n\
-~G: (format #f \"~G\" 100.1) -&gt; \"100.1\"        (%g in C)\n\
-\n\
-If the 'out' argument is not an output port (i.e. #f, #t, or ()), the resultant string is returned.  If it \
-is #t, the string is also sent to the current-output-port."
-
-  #define Q_format s7_make_circular_signature(sc, 2, 3, \
-                     sc->is_string_symbol, s7_make_signature(sc, 4, sc->is_output_port_symbol, sc->is_boolean_symbol, sc->is_null_symbol, sc->is_string_symbol), sc->T)
-
   sc->format_symbol =                defun("format",		format,			1, 0, true);
   sc->object_to_let_symbol =         defun("object->let",	object_to_let,	        1, 0, false);
 
@@ -47348,53 +46587,29 @@ is #t, the string is also sent to the current-output-port."
   sc->list_tail_symbol =             defun("list-tail",	        list_tail,		2, 0, false);
   sc->make_list_symbol =             defun("make-list",  	make_list,		1, 1, false); set_is_saver(sc->make_list_symbol);
 
-  #define H_filter "(g_filter pred lst) returns a list of the elements of lst for which (pred element) is not #f"
-  #define Q_filter s7_make_signature(sc, 3, sc->is_list_symbol, sc->is_procedure_symbol, sc->is_list_symbol)
   s7_define_semisafe_typed_function(sc, "g_filter", g_filter, 2, 0, false, H_filter, Q_filter);
 
-  #define H_find "(g_find pred lst) returns the first element of lst for which (pred element) is not #f, or #f if there is no such element"
-  #define Q_find s7_make_signature(sc, 3, sc->T, sc->is_procedure_symbol, sc->is_list_symbol)
   s7_define_semisafe_typed_function(sc, "g_find", g_find, 2, 0, false, H_find, Q_find);
 
-  #define H_any "(g_any pred lst) returns #t if (pred element) is not #f for some element of lst, otherwise #f"
-  #define Q_any s7_make_signature(sc, 3, sc->is_boolean_symbol, sc->is_procedure_symbol, sc->is_list_symbol)
   s7_define_semisafe_typed_function(sc, "g_any", g_any, 2, 0, false, H_any, Q_any);
 
-  #define H_every "(g_every pred lst) returns #t if (pred element) is not #f for every element of lst, otherwise #f"
-  #define Q_every s7_make_signature(sc, 3, sc->is_boolean_symbol, sc->is_procedure_symbol, sc->is_list_symbol)
   s7_define_semisafe_typed_function(sc, "g_every", g_every, 2, 0, false, H_every, Q_every);
 
-  #define H_count "(g_count pred clist1 clist2 ...) returns the number of element tuples for which (pred elem1 elem2 ...) is not #f, stopping at the end of the shortest list"
-  #define Q_count s7_make_circular_signature(sc, 2, 3, sc->is_integer_symbol, sc->is_procedure_symbol, sc->is_list_symbol)
   s7_define_semisafe_typed_function(sc, "g_count", g_count, 2, 0, true, H_count, Q_count);
 
-  #define H_list_index "(g_list_index pred clist1 clist2 ...) returns the index of the first element tuple for which (pred elem1 elem2 ...) is not #f, or #f if there is none, stopping at the end of the shortest list"
-  #define Q_list_index s7_make_circular_signature(sc, 2, 3, sc->T, sc->is_procedure_symbol, sc->is_list_symbol)
   s7_define_semisafe_typed_function(sc, "g_list_index", g_list_index, 2, 0, true, H_list_index, Q_list_index);
 
-  #define H_fold "(g_fold f init lst) folds f over the elements of lst: (f elem acc)"
-  #define Q_fold s7_make_signature(sc, 4, sc->T, sc->is_procedure_symbol, sc->T, sc->is_list_symbol)
   s7_define_semisafe_typed_function(sc, "g_fold", g_fold, 3, 0, false, H_fold, Q_fold);
 
-  #define H_fold_right "(g_fold_right f init lst) folds f from the right over the elements of lst: (f elem acc)"
-  #define Q_fold_right s7_make_signature(sc, 4, sc->T, sc->is_procedure_symbol, sc->T, sc->is_list_symbol)
   s7_define_semisafe_typed_function(sc, "g_fold_right", g_fold_right, 3, 0, false, H_fold_right, Q_fold_right);
 
-  #define H_take "(g_take lst k) returns a list of the first k elements of lst"
-  #define Q_take s7_make_signature(sc, 3, sc->is_list_symbol, sc->is_list_symbol, sc->is_integer_symbol)
   s7_define_semisafe_typed_function(sc, "g_take", g_take, 2, 0, false, H_take, Q_take);
 
   /* take-right can return the non-pair tail of a dotted list, hence the #t return signature */
-  #define H_take_right "(g_take_right lst k) returns the last k elements of lst"
-  #define Q_take_right s7_make_signature(sc, 3, sc->T, sc->is_list_symbol, sc->is_integer_symbol)
   s7_define_semisafe_typed_function(sc, "g_take_right", g_take_right, 2, 0, false, H_take_right, Q_take_right);
 
-  #define H_drop_right "(g_drop_right lst k) returns a list of all but the last k elements of lst"
-  #define Q_drop_right s7_make_signature(sc, 3, sc->is_list_symbol, sc->is_list_symbol, sc->is_integer_symbol)
   s7_define_semisafe_typed_function(sc, "g_drop_right", g_drop_right, 2, 0, false, H_drop_right, Q_drop_right);
 
-  #define H_vector_filter "(g_vector_filter pred vec) returns a vector of the elements of vec for which (pred element) is not #f"
-  #define Q_vector_filter s7_make_signature(sc, 3, sc->is_vector_symbol, sc->is_procedure_symbol, sc->is_vector_symbol)
   s7_define_semisafe_typed_function(sc, "g_vector_filter", g_vector_filter, 2, 0, false, H_vector_filter, Q_vector_filter);
 
   sc->length_symbol =                defun("length",		length,			1, 0, false);
@@ -47421,67 +46636,39 @@ is #t, the string is also sent to the current-output-port."
   sc->vector_fill_symbol = sc->fill_symbol;
   sc->string_fill_symbol = sc->fill_symbol;
 #endif
-  #define H_vector_ref "(vector-ref v ... i) returns the i-th element of vector v."
-  #define Q_vector_ref s7_make_circular_signature(sc, 2, 3, sc->T, sc->is_vector_symbol, sc->is_integer_symbol)
   sc->vector_ref_symbol =            defun("vector-ref",	vector_ref,		2, 0, true);
   sc->vector_set_symbol =            defun("vector-set!",	vector_set,		3, 0, true);
-  #define H_vector_dimension "(vector-dimension vect n) returns the size of the n-th dimension (n is 0-based)"
-  #define Q_vector_dimension s7_make_signature(sc, 3, sc->is_integer_symbol, sc->is_vector_symbol, sc->is_integer_symbol)
   sc->vector_dimension_symbol =      defun("vector-dimension",  vector_dimension,	2, 0, false);
-  #define H_vector_dimensions "(vector-dimensions vect) returns a list of vect's dimensions"
-  #define Q_vector_dimensions s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_vector_symbol)
   sc->vector_dimensions_symbol =     defun("vector-dimensions", vector_dimensions,	1, 0, false);
-  #define H_vector_rank "(vector-rank vect) returns the number of dimensions in vect"
-  #define Q_vector_rank s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_vector_symbol)
   sc->vector_rank_symbol =           defun("vector-rank",       vector_rank,	        1, 0, false);
   sc->make_vector_symbol =           defun("make-vector",	make_vector,		1, 2, false); set_is_saver(sc->make_vector_symbol);
-  #define H_vector "(vector ...) returns a vector whose elements are the arguments"
-  #define Q_vector s7_make_circular_signature(sc, 1, 2, sc->is_vector_symbol, sc->T)
   sc->vector_symbol =                defun("vector",		vector,			0, 0, true);  set_is_saver(sc->vector_symbol);
-  #define H_vector_typer "(vector-typer vect) returns the vector's element type checking function"
-  #define Q_vector_typer s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->not_symbol, sc->is_procedure_symbol), sc->is_vector_symbol)
   sc->vector_typer_symbol =          defun("vector-typer",      vector_typer,	        1, 0, false);
 
   sc->subvector_symbol =             defun("subvector",         subvector,	        1, 3, false); set_is_saver(sc->subvector_symbol);
-  #define H_subvector_position "(subvector-position obj) returns obj's offset"
-  #define Q_subvector_position s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_subvector_symbol)
   sc->subvector_position_symbol =    defun("subvector-position", subvector_position,    1, 0, false);
-  #define H_subvector_vector "(subvector-vector obj) returns the vector underlying the subvector obj"
-  #define Q_subvector_vector s7_make_signature(sc, 2, sc->is_vector_symbol, sc->is_subvector_symbol)
   sc->subvector_vector_symbol =      defun("subvector-vector",  subvector_vector,       1, 0, false);
 
-  #define H_float_vector "(float-vector ...) returns an homogeneous float vector whose elements are the arguments"
-  #define Q_float_vector s7_make_circular_signature(sc, 1, 2, sc->is_float_vector_symbol, sc->is_real_symbol)
   sc->float_vector_symbol =          defun("float-vector",	float_vector,		0, 0, true);
   sc->make_float_vector_symbol =     defun("make-float-vector", make_float_vector,	1, 1, false);
   sc->float_vector_set_symbol =      defun("float-vector-set!", float_vector_set,	3, 0, true);
   sc->float_vector_ref_symbol =      defun("float-vector-ref",  float_vector_ref,	2, 0, true);
 
-  #define H_complex_vector "(complex-vector ...) returns an homogeneous complex vector whose elements are the arguments"
-  #define Q_complex_vector s7_make_circular_signature(sc, 1, 2, sc->is_complex_vector_symbol, sc->is_complex_symbol)
   sc->complex_vector_symbol =        defun("complex-vector",	complex_vector,		0, 0, true);
   sc->make_complex_vector_symbol =   defun("make-complex-vector", make_complex_vector,	1, 1, false);
   sc->complex_vector_set_symbol =    defun("complex-vector-set!", complex_vector_set,	3, 0, true);
   sc->complex_vector_ref_symbol =    defun("complex-vector-ref",  complex_vector_ref,	2, 0, true);
 
-  #define H_int_vector "(int-vector ...) returns an homogeneous s7_int vector whose elements are the arguments"
-  #define Q_int_vector s7_make_circular_signature(sc, 1, 2, sc->is_int_vector_symbol, sc->is_integer_symbol)
   sc->int_vector_symbol =            defun("int-vector",	int_vector,		0, 0, true);
   sc->make_int_vector_symbol =       defun("make-int-vector",	make_int_vector,	1, 1, false);
   sc->int_vector_set_symbol =        defun("int-vector-set!",	int_vector_set,		3, 0, true);
   sc->int_vector_ref_symbol =        defun("int-vector-ref",	int_vector_ref,		2, 0, true);
 
-  #define H_byte_vector "(byte-vector ...) returns a byte-vector whose elements are the arguments"
-  #define Q_byte_vector s7_make_circular_signature(sc, 1, 2, sc->is_byte_vector_symbol, sc->is_byte_symbol)
   sc->byte_vector_symbol =           defun("byte-vector",	byte_vector,		0, 0, true);
   sc->make_byte_vector_symbol =      defun("make-byte-vector",  make_byte_vector,	1, 1, false);
   sc->byte_vector_ref_symbol =       defun("byte-vector-ref",	byte_vector_ref,        2, 0, true);
   sc->byte_vector_set_symbol =       defun("byte-vector-set!",	byte_vector_set,	3, 0, true);
-  #define H_string_to_byte_vector "(string->byte-vector obj) turns a string into a byte-vector."
-  #define Q_string_to_byte_vector s7_make_signature(sc, 2, sc->is_byte_vector_symbol, sc->is_string_symbol)
   sc->string_to_byte_vector_symbol = defun("string->byte-vector", string_to_byte_vector, 1, 0, false);
-  #define H_byte_vector_to_string "(byte-vector->string obj) turns a byte-vector into a string."
-  #define Q_byte_vector_to_string s7_make_signature(sc, 2, sc->is_string_symbol, sc->is_byte_vector_symbol)
   sc->byte_vector_to_string_symbol = defun("byte-vector->string", byte_vector_to_string, 1, 0, false);
 
   sc->hash_table_symbol =            defun("hash-table",	hash_table,		0, 0, true);
@@ -47506,11 +46693,6 @@ is #t, the string is also sent to the current-output-port."
   sc->call_with_exit_symbol =        semisafe_defun("call-with-exit", call_with_exit,   1, 0, false); /* semisafe: see t101-6.scm, apply on stack */
 
   sc->load_symbol =                  semisafe_defun("load",	load,			1, 1, false);
-  #define H_autoload "(autoload symbol file-or-function) adds the symbol to its table of autoloadable symbols. \
-If that symbol is encountered as an unbound variable, s7 either loads the file (following *load-path*), or calls \
-the function.  The function takes one argument, the calling environment.  Presumably the symbol is defined \
-in the file, or by the function."
-  #define Q_autoload s7_make_signature(sc, 3, sc->T, sc->is_symbol_symbol, sc->T)
   sc->autoload_symbol =              defun("autoload",	        autoload,		2, 0, false);
   sc->eval_symbol =                  semisafe_defun("eval",	eval,			1, 1, false); set_func_is_definer(sc->eval_symbol);
   sc->eval_string_symbol =           semisafe_defun("eval-string", eval_string,		1, 1, false); set_func_is_definer(sc->eval_string_symbol);
@@ -47671,8 +46853,6 @@ in the file, or by the function."
 		s7_make_safe_function(sc, "#<set-*cload-directory*>", g_cload_directory_set, 2, 0, false, "*cload-directory* setter"));
 
   /* -------- *autoload* -------- this pretends to be a hash-table or environment, but it's actually a function */
-  #define H_autoloader "(*autoload* sym) returns the autoload info for the symbol sym, or #f."
-  #define Q_autoloader s7_make_signature(sc, 2, sc->T, sc->is_symbol_symbol)
   sc->autoloader_symbol = s7_define_typed_function(sc, "*autoload*", g_autoloader, 1, 0, false, H_autoloader, Q_autoloader);
   c_function_set_setter(global_value(sc->autoloader_symbol), global_value(sc->autoload_symbol)); /* (set! (*autoload* x) y) */
 
