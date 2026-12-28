@@ -141,12 +141,13 @@ jobs:
       - name: run r7rs tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
         run: bin/gf test r7rs/tests/
-      - name: debug minus plus direct run
+      - name: debug minus plus gdb
         if: always()
         shell: bash
         run: |
-          bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/minus-test.scm; echo minus_rc=$?
-          bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/plus-test.scm; echo plus_rc=$?
+          apt-get update -qq && apt-get install -y -qq gdb > /dev/null 2>&1
+          gdb -batch -ex run -ex "bt 25" --args bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/minus-test.scm 2>&1 | tail -45
+          gdb -batch -ex run -ex "bt 25" --args bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/plus-test.scm 2>&1 | tail -45
       - name: run goldfish tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
         run: bin/gf test goldfish/tests/
