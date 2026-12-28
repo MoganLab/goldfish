@@ -141,13 +141,12 @@ jobs:
       - name: run r7rs tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
         run: bin/gf test r7rs/tests/
-      - name: debug gdb exact form
+      - name: debug gdb fx_proc symbol
         if: always()
         shell: bash
         run: |
           apt-get update -qq && apt-get install -y -qq gdb > /dev/null 2>&1
-          echo aW1wb3J0IHN1YnByb2Nlc3MKcmF3PW9wZW4oJ3I3cnMvdGVzdHMvc2NoZW1lL2Jhc2UvbWludXMtdGVzdC5zY20nKS5yZWFkKCkuc3BsaXRsaW5lcygpCmZvcm1zPVtdOyBjdXI9Jyc7IGQ9MApmb3IgbCBpbiByYXc6CiAgICBjdXIrPWwrJ1xuJzsgZCs9bC5jb3VudCgnKCcpLWwuY291bnQoJyknKQogICAgaWYgZD09MCBhbmQgY3VyLnN0cmlwKCk6IGZvcm1zLmFwcGVuZChjdXIpOyBjdXI9JycKZGVmIHJjKHR4dCk6CiAgICBvcGVuKCcvdG1wL3Quc2NtJywndycpLndyaXRlKHR4dCsnXG4nKQogICAgcmV0dXJuIHN1YnByb2Nlc3MucnVuKFsnYmluL2dmJywnLW0nLCdyN3JzJywnLUknLCdyN3JzJywnL3RtcC90LnNjbSddLGNhcHR1cmVfb3V0cHV0PVRydWUpLnJldHVybmNvZGUKcHJpbnQoJ2Z1bGwgcmM6JyxyYygnXG4nLmpvaW4oZm9ybXMpKSkKZm9yIGsgaW4gcmFuZ2UoMSxsZW4oZm9ybXMpKzEpOgogICAgcj1yYygnXG4nLmpvaW4oZm9ybXNbOmtdKSkKICAgIGlmIHIhPTA6CiAgICAgICAgcHJpbnQoJ0ZJUlNUIEJBRCBmb3JtJyxrLCdyYycsciwnZm9ybTonLGZvcm1zW2stMV0pOyBwcmludCgnUFJFVjonLGZvcm1zW21heCgwLGstMyk6a10pOyBicmVhawpsbyxoaT0xLGxlbihmb3JtcykKd2hpbGUgbG88aGk6CiAgICBtaWQ9KGxvK2hpKS8vMgogICAgaWYgcmMoJ1xuJy5qb2luKGZvcm1zWzptaWRdKSkhPTA6IGhpPW1pZAogICAgZWxzZTogbG89bWlkKzEKaz1sbwpmb3IgZXh0cmEgaW4gcmFuZ2UoMSw2KToKICAgIG9wZW4oJy90bXAvdC5zY20nLCd3Jykud3JpdGUoJ1xuJy5qb2luKGZvcm1zWzprXSkrZidcbntleHRyYX1cbicpCiAgICBvcGVuKCcvdG1wL3Quc2NtJywndycpLndyaXRlKCdcbicuam9pbihmb3Jtc1s6a10pKQojIG5vdyBmaW5kIHNpbmdsZSBmb3JtIGlmIGl0IGNyYXNoZXMgc3RhbmRhbG9uZSB3aXRoIGltcG9ydHMKb3BlbignL3RtcC9zaW5nbGUuc2NtJywndycpLndyaXRlKGZvcm1zWzJdKydcbicrZm9ybXNbay0xXSsnXG4nKQpwcmludCgnc3RhbmRhbG9uZSBrIHJjOicscmMoZm9ybXNbMl0rJ1xuJytmb3Jtc1trLTFdKSk= | base64 -d > /tmp/bisect.py && python3 /tmp/bisect.py
-          gdb -batch -ex run -ex 'bt 6' -ex 'frame 3' -ex 'p arg' -ex 'x/8gx arg' -ex 'x/8gx sc->t2_1' -ex 'p sc->t2_2->object.cons' --args bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/minus-test.scm 2>&1 | tail -30
+          gdb -batch -ex 'bt 6' -ex 'frame 3' -ex 'p arg' -ex 'p (void*)opt3(arg,0)' -ex 'p (void*)((void*)arg->object.cons.o3.opt3)->object.cons.o2.opt2' -ex 'info symbol ((void*)arg->object.cons.o3.opt3)->object.cons.o2.opt2' -ex 'p ((void*)arg->object.cons.o3.opt3)->object.cons.car' -ex 'p ((void*)arg->object.cons.o3.opt3)->object.cons.cdr' -ex 'x/6gx sc->t2_1' --args bin/gf -m r7rs -I r7rs r7rs/tests/scheme/base/minus-test.scm 2>&1 | tail -35
       - name: run goldfish tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
         run: bin/gf test goldfish/tests/
