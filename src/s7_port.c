@@ -770,7 +770,7 @@ static void function_write_char(s7_scheme *sc, uint8_t c, s7_pointer port)
   #define OUTPUT_FILE_PORT_LENGTH 2048
 #endif
 
-Inline void inline_file_write_char(s7_scheme *sc, uint8_t c, s7_pointer port)
+void inline_file_write_char(s7_scheme *sc, uint8_t c, s7_pointer port)
 {
   if (port_position(port) == sc->output_file_port_length)
     {

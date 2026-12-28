@@ -73,7 +73,7 @@ void close_output_port(s7_scheme *sc, s7_pointer port);
 void s7_close_output_port(s7_scheme *sc, s7_pointer port);
 s7_pointer g_close_output_port(s7_scheme *sc, s7_pointer args);
 void resize_port_data(s7_scheme *sc, s7_pointer port, s7_int new_size);
-Inline void inline_file_write_char(s7_scheme *sc, uint8_t c, s7_pointer port);
+void inline_file_write_char(s7_scheme *sc, uint8_t c, s7_pointer port);
 void string_write_string_resized(s7_scheme *sc, const char *str, s7_int len, s7_pointer port);
 int32_t s7i_token(s7_scheme *sc);
 block_t *mallocate_port(s7_scheme *sc);
