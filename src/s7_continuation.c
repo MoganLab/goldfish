@@ -682,7 +682,7 @@ s7_pointer g_call_with_exit(s7_scheme *sc, s7_pointer args)   /* (call-with-exit
   return((is_c_function(func)) ? c_function_call(func)(sc, set_plist_1(sc, new_goto)) : s7_apply_function_star(sc, func, set_plist_1(sc, new_goto)));
 }
 
-inline void op_call_with_exit(s7_scheme *sc)
+void op_call_with_exit(s7_scheme *sc)
 {
   s7_pointer args = opt2_pair(sc->code);
   s7_pointer go = make_goto(sc, caar(args));
