@@ -1,37 +1,9 @@
 name: CI on Fedora 43
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'bignum/**'
-      - 'goldfish/**'
-      - 'json/**'
-      - 'library/**'
-      - 'cmark/**'
-      - 'r7rs/**'
-      - 'src/**'
-      - 'tests/**'
-      - 'tui/**'
-      - 'tools/**'
-      - 'xmake/**'
-      - 'xmake.lua'
-      - '.github/workflows/ci-fedora.yml'
-  pull_request:
-    branches: [ main ]
-    paths:
-      - 'bignum/**'
-      - 'goldfish/**'
-      - 'json/**'
-      - 'library/**'
-      - 'cmark/**'
-      - 'r7rs/**'
-      - 'src/**'
-      - 'tests/**'
-      - 'tui/**'
-      - 'tools/**'
-      - 'xmake/**'
-      - 'xmake.lua'
-      - '.github/workflows/ci-fedora.yml'
+  workflow_dispatch:
+  # 已关闭自动触发：Linux CI 已由 ci-debian.yml / ci-debian-13-arm64.yml /
+  # ci-ubuntu-22.04.yml / ci-centos-7.yml 等多个 workflow 覆盖，Fedora 不再
+  # 作为常规门禁，需要时可手动触发本 workflow。
 
 env:
   XMAKE_ROOT: y
