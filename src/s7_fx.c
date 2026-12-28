@@ -38,7 +38,7 @@ static inline s7_pointer fx_inline_lookup_from(s7_scheme *sc, const s7_pointer s
 #define V_lookup(Sc, Symbol, Expr) slot_value(next_slot(next_slot(let_slots(let_outlet(Sc->curlet)))))
 #define o_lookup(Sc, Symbol, Expr) fx_inline_lookup_from(Sc, Symbol, let_outlet(Sc->curlet))
 #define s_lookup(Sc, Sym, Expr) lookup(Sc, Sym)
-#define g_lookup(Sc, Sym, Expr) s7i_fx_lookup_global(Sc, Sym)
+#define g_lookup(Sc, Sym, Expr) fx_lookup_global(Sc, Sym)
 
 
 #include "s7_fx.h"
@@ -105,6 +105,7 @@ s7_pointer s7i_fxb_update_let_with_slot(s7_scheme *sc, s7_pointer let, s7_pointe
 s7_pointer s7i_fxb_update_let_with_two_slots(s7_scheme *sc, s7_pointer let, s7_pointer val1, s7_pointer val2);
 s7_pointer s7i_fxb_update_let_with_three_slots(s7_scheme *sc, s7_pointer let, s7_pointer val1, s7_pointer val2, s7_pointer val3);
 s7_pointer s7i_fx_lookup_global(s7_scheme *sc, s7_pointer sym);
+static inline s7_pointer fx_lookup_global(s7_scheme *sc, s7_pointer sym) { return (is_defined_global(sym)) ? global_value(sym) : s7i_fx_lookup_global(sc, sym); }
 s7_pointer s7i_fx_wrap_integer(s7_scheme *sc, s7_int n);
 double s7i_fx_s7_next_random(s7_pointer r);
 s7_int s7i_fx_let_length(s7_scheme *sc, s7_pointer let);
