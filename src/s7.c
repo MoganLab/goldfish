@@ -50035,9 +50035,9 @@ bool s7i_ar_is_zero(s7_pointer x) { return is_zero(x); }
 no_return void s7i_ar_div_by_zero_2(s7_scheme *sc, s7_pointer caller, s7_pointer x, s7_pointer y) { division_by_zero_error_2_nr(sc, caller, x, y); }
 s7_cell *s7i_lc_alloc_pointer(s7_scheme *sc) { return alloc_pointer(sc); }
 
-static s7_pointer fx_unsafe_s(s7_scheme *sc, s7_pointer arg) {return(lookup_checked(sc, T_Sym(arg)));}
+s7_pointer fx_unsafe_s(s7_scheme *sc, s7_pointer arg) {return(lookup_checked(sc, T_Sym(arg)));}
 
-static s7_pointer fx_c_aa(s7_scheme *sc, s7_pointer arg)
+s7_pointer fx_c_aa(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer result;
   /* check_stack_size(sc); */
@@ -50056,8 +50056,6 @@ static s7_pointer fx_c_aa(s7_scheme *sc, s7_pointer arg)
   return(result);
 }
 
-static s7_pointer fx_unsafe_s(s7_scheme *sc, s7_pointer arg);
-static s7_pointer fx_c_aa(s7_scheme *sc, s7_pointer arg);
 s7_pointer s7i_fx_a_sequence_string(void) { return a_sequence_string; }
 /* s7i_fx_ bridges for s7_fx.c */
 s7_pointer s7i_fx_o_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return o_lookup(sc, sym, expr); }
