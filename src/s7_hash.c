@@ -41,7 +41,7 @@ s7_pointer s7i_hash_wrap_string(s7_scheme *sc, const char *s, s7_int len);
 
 static inline bool s7_hash_is_inf(s7_double x) { return ((x == x) && is_NaN(x - x)); }
 double s7i_hash_creal(s7_complex z);
-s7_pointer numbers_are_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y);
+bool numbers_are_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y);
 s7_int proper_list_length(s7_pointer a);
 s7_pointer g_num_eq(s7_scheme *sc, s7_pointer args);
 bool s7i_hash_xc_parts_equal_b(s7_pointer x, s7_pointer y);

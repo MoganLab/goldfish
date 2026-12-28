@@ -1,4 +1,4 @@
-set_version ("18.11.88")
+set_version ("18.11.89")
 
 -- mode
 set_allowedmodes("releasedbg", "release", "debug", "profile")
@@ -183,6 +183,7 @@ target ("goldfish") do
     add_files ("src/scheme_char.cpp")
     add_files ("src/s7.c", {languages = "c11"})
     add_files ("src/s7_fx.c", {languages = "c11"})
+    add_files ("src/s7_do.c", {languages = "c11"})
     add_files ("src/s7_arith.c", {languages = "c11"})
     add_files ("src/s7_vector_core.c", {languages = "c11"})
     add_files ("src/s7_number.c", {languages = "c11"})
