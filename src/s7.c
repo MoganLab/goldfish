@@ -173,6 +173,7 @@
 #include "s7_fx.h"
 #include "s7_do.h"
 #include "s7_tc.h"
+#include "s7_eval.h"
 #include "s7_arith.h"
 #include "s7_vector_core.h"
 #include "s7_number.h"
@@ -28509,14 +28510,6 @@ static body_t wrapped_body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer bo
   return(result);
 }
 
-static bool tree_has_definer_or_binder(s7_scheme *sc, s7_pointer tree)
-{
-  for (s7_pointer p = tree; is_pair(p); p = cdr(p))
-    if (tree_has_definer_or_binder(sc, car(p)))
-      return(true);
-  return((is_symbol(tree)) &&
-	 (is_definer_or_binder(tree)));
-}
 
 #define rec_test_clause(p)        opt2_pair(p)
 #define rec_done_clause(p)        opt1_pair(p)
@@ -29963,19 +29956,7 @@ static void check_lambda_star(s7_scheme *sc)
 
 
 /* -------------------------------- case -------------------------------- */
-static inline bool is_undefined_feed_to(s7_scheme *sc, const s7_pointer sym)
-{
-  return((sym == sc->feed_to_symbol) &&
-	 ((symbol_ctr(sc->feed_to_symbol) == 0) || (s7_symbol_value(sc, sc->feed_to_symbol) == sc->undefined)));
-}
 
-static bool is_all_fxable(s7_scheme *sc, s7_pointer exprs)
-{
-  for (s7_pointer p = exprs; is_pair(p); p = cdr(p))
-    if (!is_fxable(sc, car(p)))
-      return(false);
-  return(true);
-}
 
 static s7_pointer check_case(s7_scheme *sc)
 {
