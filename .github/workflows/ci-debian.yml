@@ -139,14 +139,14 @@ jobs:
         run: bin/gf doc --build-json
 
       - name: run r7rs tests
-        if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true'
-        run: |
-          bin/gf test r7rs/tests/
-        continue-on-error: true
+        if: github.event_name == workflow_dispatch || steps.filter.outputs.core == true || steps.filter.outputs.r7rs == true
+        run: bin/gf test r7rs/tests/
       - name: debug minus/plus direct run
+        if: always()
         run: |
-          timeout 15s bin/gf --r7rs r7rs/tests/scheme/base/minus-test.scm; echo minus_rc=$?
-          timeout 15s bin/gf --r7rs r7rs/tests/scheme/base/plus-test.scm; echo plus_rc=$?
+          ulimit -c 0
+          bin/gf --r7rs r7rs/tests/scheme/base/minus-test.scm > minus.out 2>&1; echo minus_rc=$?; tail -20 minus.out
+          bin/gf --r7rs r7rs/tests/scheme/base/plus-test.scm > plus.out 2>&1; echo plus_rc=$?; tail -20 plus.out
       - name: run goldfish tests
         if: github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' || steps.filter.outputs.r7rs == 'true' || steps.filter.outputs.goldfish == 'true'
         run: bin/gf test goldfish/tests/
