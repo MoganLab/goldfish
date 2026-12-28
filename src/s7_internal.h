@@ -213,16 +213,6 @@ s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, u
 #define stack_end_let(Sc)  Sc->stack_end[1]
 #define stack_end_args(Sc) Sc->stack_end[2]
 #define stack_end_op(Sc)   Sc->stack_end[3]
-#if !S7_DEBUGGING
-#define stack_top_args(Sc) Sc->stack_end[-2]
-#define stack_top_code(Sc) Sc->stack_end[-4]
-#define stack_top_let(Sc)  Sc->stack_end[-3]
-#define gc_protected1(Sc)  stack_top_args(Sc)
-#define gc_protected2(Sc)  stack_top_code(Sc)
-#define gc_protected3(Sc)  stack_top_let(Sc)
-#define set_gc_protected2(Sc, Val) (stack_top_code(Sc) = (Val))
-#define set_gc_protected3(Sc, Val) (stack_top_let(Sc) = (Val))
-#endif
 
 /* pop_stack (macro) */
 #if S7_DEBUGGING
@@ -537,37 +527,6 @@ extern s7_pointer a_thunk_string;
 #if S7_DEBUGGING
 #else
 #endif
-/* inline small-int and real fast paths for external TUs (field layout available here) */
-#ifndef S7_MAIN_FILE
-#if !S7_DEBUGGING
-#undef small_int
-#undef is_small_int
-#define small_int(Val) (&small_ints[Val])
-#define is_small_int(n) (((n) & ~(NUM_SMALL_INTS - 1)) == 0)
-#undef make_integer
-#undef make_integer_unchecked
-#undef make_real
-#undef make_real_unchecked
-static inline s7_pointer gf_inline_make_integer(s7_scheme *sc, s7_int n) {
-  if (is_small_int(n)) return small_int(n);
-  s7_pointer c;
-  new_cell(sc, c, T_INTEGER);
-  set_integer(c, n);
-  return c;
-}
-static inline s7_pointer gf_inline_make_real(s7_scheme *sc, s7_double x) {
-  s7_pointer c;
-  new_cell(sc, c, T_REAL);
-  set_real(c, x);
-  return c;
-}
-#define make_integer(Sc, N) gf_inline_make_integer((Sc), (N))
-#define make_integer_unchecked(Sc, N) gf_inline_make_integer((Sc), (N))
-#define make_real(Sc, X) gf_inline_make_real((Sc), (X))
-#define make_real_unchecked(Sc, X) gf_inline_make_real((Sc), (X))
-#endif
-#endif
-
 /* make_integer/make_real fast paths depend on s7.c's static small_ints array;
  * s7_scheme_let.c defines them as s7_make_integer/s7_make_real wrappers. */
 #if S7_DEBUGGING
