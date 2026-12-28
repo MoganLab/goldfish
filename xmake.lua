@@ -189,6 +189,7 @@ target ("goldfish") do
     add_files ("src/scheme_char.cpp")
     add_files ("src/s7_apply.c", {languages = "c11"})
     add_files ("src/s7.c", {languages = "c11"})
+    add_files ("src/s7_number_reader.c", {languages = "c11"})
     add_files ("src/s7_fx.c", {languages = "c11"})
     add_files ("src/s7_do.c", {languages = "c11"})
     add_files ("src/s7_safe.c", {languages = "c11"})
