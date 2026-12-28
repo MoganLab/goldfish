@@ -173,7 +173,10 @@
 #include "s7_fx.h"
 #include "s7_safe.h"
 #include "s7_apply.h"
-#define H_quasiquote "(quasiquote arg) is the same as `arg"
+#define H_quasiquote "(quasiquote arg) is the same as `arg.  If arg is a list, it can contain \
+comma (\"unquote\") and comma-atsign (\"apply values\") to pre-evaluate portions of the list. \
+unquoted expressions are evaluated and plugged into the list, apply-values evaluates the expression \
+and splices the resultant list into the outer list. `(1 ,(+ 1 1) ,@(list 3 4)) -> (1 2 3 4)."
 #define H_qq_append "<list*: CL list* (I think) for quasiquote internal use"
 #define Q_qq_append s7_make_signature(sc, 3, sc->is_list_symbol, sc->is_list_symbol, sc->T)
 
@@ -49215,8 +49218,6 @@ s7_pointer s7i_hash_mutable_method_or_bust_ppp(s7_scheme *sc, s7_pointer obj, s7
 bool s7i_hash_is_proper_list_3(s7_scheme *sc, s7_pointer p) { return is_proper_list_3(sc, p); }
 s7_pointer s7i_hash_wrap_integer(s7_scheme *sc, s7_int x) { return wrap_integer(sc, x); }
 s7_pointer s7i_hash_wrap_string(s7_scheme *sc, const char *s, s7_int len) { return wrap_string(sc, s, len); }
-bool s7i_sort_p_to_b(opt_info *o) { return p_to_b(o); }
-bool s7i_sort_gt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y) { return gt_b_7pp(sc, x, y); }
 int32_t s7i_sort_scheme_strcmp(s7_pointer a, s7_pointer b) { return scheme_strcmp(a, b); }
 void s7i_sort_clear_all_optimizations(s7_scheme *sc, s7_pointer p) { clear_all_optimizations(sc, p); }
 bool s7i_sort_arglist_has_rest(s7_scheme *sc, s7_pointer args) { return arglist_has_rest(sc, args); }
@@ -49329,15 +49330,6 @@ s7_pointer fx_c_aa(s7_scheme *sc, s7_pointer arg)
 
 s7_pointer s7i_fx_a_sequence_string(void) { return a_sequence_string; }
 /* s7i_fx_ bridges for s7_fx.c */
-s7_pointer s7i_fx_o_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return o_lookup(sc, sym, expr); }
-s7_pointer s7i_fx_t_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return t_lookup(sc, sym, expr); }
-s7_pointer s7i_fx_u_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return u_lookup(sc, sym, expr); }
-s7_pointer s7i_fx_v_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return v_lookup(sc, sym, expr); }
-s7_pointer s7i_fx_T_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return T_lookup(sc, sym, expr); }
-s7_pointer s7i_fx_U_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return U_lookup(sc, sym, expr); }
-s7_pointer s7i_fx_V_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return V_lookup(sc, sym, expr); }
-s7_pointer s7i_fx_s_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return s_lookup(sc, sym, expr); }
-s7_pointer s7i_fx_g_lookup(s7_scheme *sc, s7_pointer sym, s7_pointer expr) { return g_lookup(sc, sym, expr); }
 s7_pointer s7i_fx_lookup_global(s7_scheme *sc, s7_pointer sym) { return lookup_global(sc, sym); }
 s7_pointer s7i_fx_wrap_integer(s7_scheme *sc, s7_int n) { return wrap_integer(sc, n); }
 s7_int s7i_fx_let_length(s7_scheme *sc, s7_pointer let) { return let_length(sc, let); }
@@ -49357,17 +49349,12 @@ s7_pointer s7i_fx_gc_protected2(s7_scheme *sc) { return gc_protected2(sc); }
 s7_pointer s7i_fx_gc_protected3(s7_scheme *sc) { return gc_protected3(sc); }
 void s7i_fx_set_gc_protected2(s7_scheme *sc, s7_pointer p) { set_gc_protected2(sc, p); }
 void s7i_fx_set_gc_protected3(s7_scheme *sc, s7_pointer p) { set_gc_protected3(sc, p); }
-s7_pointer s7i_fxb_method_or_bust_pp(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer x1, s7_pointer x2, s7_pointer typ, int32_t num) { return method_or_bust_pp(sc, obj, method, x1, x2, typ, num); }
 bool s7i_fxb_num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y) { return num_eq_b_7pp(sc, x, y); }
-s7_pointer s7i_fxb_g_num_eq(s7_scheme *sc, s7_pointer args) { return g_num_eq(sc, args); }
 s7_pointer s7i_fxb_g_add_xf(s7_scheme *sc, s7_pointer x, s7_double y, int32_t loc) { return g_add_xf(sc, x, y, loc); }
 s7_pointer s7i_fxb_g_add_x1_1(s7_scheme *sc, s7_pointer x, int32_t pos) { return g_add_x1_1(sc, x, pos); }
-s7_pointer s7i_fxb_add_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) { return add_p_pp(sc, x, y); }
 s7_pointer s7i_fxb_minus_c1(s7_scheme *sc, s7_pointer x) { return minus_c1(sc, x); }
-s7_pointer s7i_fxb_subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) { return subtract_p_pp(sc, x, y); }
 s7_pointer s7i_fxb_g_subtract_2f(s7_scheme *sc, s7_pointer args) { return g_subtract_2f(sc, args); }
 int32_t s7i_fxb_closure_length(s7_scheme *sc, s7_pointer clo) { return closure_length(sc, clo); }
-s7_pointer s7i_fxb_multiply_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) { return multiply_p_pp(sc, x, y); }
 s7_pointer s7i_fxb_g_mul_xf(s7_scheme *sc, s7_pointer x, s7_double y, int32_t num) { return g_mul_xf(sc, x, y, num); }
 s7_pointer s7i_fxb_g_mul_xi(s7_scheme *sc, s7_pointer x, s7_int n, int32_t loc) { return g_mul_xi(sc, x, n, loc); }
 s7_pointer s7i_fxb_multiply_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x, s7_int y) { return multiply_if_overflow_to_real_wrapped(sc, x, y); }
@@ -49381,7 +49368,6 @@ s7_pointer s7i_fxb_g_less_xi(s7_scheme *sc, s7_pointer args) { return g_less_xi(
 s7_pointer s7i_fxb_g_geq_xf(s7_scheme *sc, s7_pointer args) { return g_geq_xf(sc, args); }
 s7_pointer s7i_fxb_g_geq_xi(s7_scheme *sc, s7_pointer args) { return g_geq_xi(sc, args); }
 s7_pointer s7i_fxb_x_hash_table_ref_ss(s7_scheme *sc, s7_pointer table, s7_pointer key) { return x_hash_table_ref_ss(sc, table, key); }
-s7_pointer s7i_fxb_mutable_method_or_bust_ppp(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer typ, int32_t num) { return mutable_method_or_bust_ppp(sc, obj, method, x1, x2, x3, typ, num); }
 s7_pointer s7i_fxb_find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol) { return find_method_with_let(sc, let, symbol); }
 bool s7i_fxb_geq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y) { return geq_b_7pp(sc, x, y); }
 s7_pointer s7i_fxb_multiply_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y) { return multiply_p_pp_wrapped(sc, x, y); }
