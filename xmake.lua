@@ -13,6 +13,12 @@ set_project("Goldfish Scheme")
 -- repo
 add_repositories("goldfish-repo xmake")
 
+option("lto")
+    set_description("Enable link-time optimization (LTO)")
+    set_default(false)
+    set_values(false, true)
+option_end()
+
 option("reproducible")
     set_description("Enable reproducible build (default on for Windows)")
     set_default(true)
@@ -268,6 +274,9 @@ target ("goldfish") do
     add_defines("WITH_R7RS=1")
     if is_mode("debug") then
         add_defines("S7_DEBUGGING")
+    end
+    if has_config("lto") then
+        set_policy("build.optimization.lto", true)
     end
     if system_curl and is_mode("release") then
         -- Debian 13 安装包体积优化：-Os + function/data sections + --gc-sections + LTO，
