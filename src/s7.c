@@ -204,6 +204,14 @@ bool is_equivalent_1(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *c
 #include "s7_reader.h"
 #include "s7_error.h"
 #include "s7_init.h"
+/* Forward declarations shared with modules split out of s7.c */
+s7_pointer c_object_length(s7_scheme *sc, s7_pointer obj);
+void init_length_functions(void);
+s7_pointer pair_length(s7_scheme *sc, s7_pointer a);
+s7_pointer str_length(s7_scheme *sc, s7_pointer str);
+s7_pointer copy_p_p(s7_scheme *sc, s7_pointer source);
+s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args);
+s7_pointer g_length(s7_scheme *sc, s7_pointer args);
 const char *s7_type_names[] =
   {"free", "pair", "nil", "unused", "undefined", "unspecified", "eof_object", "boolean", "character", "syntax", "symbol",
    "integer", "ratio", "real", "complex", "exact_complex", "big_integer", "big_ratio", "big_real", "big_complex",
