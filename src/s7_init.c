@@ -27,6 +27,9 @@
 #include "s7_liii_hash_table.h"
 #include "s7_liii_tree.h"
 #include "s7_init.h"
+#if S7_DEBUGGING
+extern bool t_ext_p[NUM_TYPES], t_exs_p[NUM_TYPES];
+#endif
 #if !MS_WINDOWS
 extern pthread_mutex_t init_lock;
 #endif
@@ -39,7 +42,7 @@ void add_saved_pointer(s7_scheme *sc, void *p);
 void init_block_lists(s7_scheme *sc);
 void init_equals(void);
 void init_length_functions(void);
-void init_types(void);
+static void init_types(void);
 gc_list_t *call_c_object_frees(s7_scheme *sc);
 void init_mark_functions(void);
 void init_hash_maps(void);
@@ -68,9 +71,9 @@ void init_standard_ports(s7_scheme *sc);
 void init_rootlet(s7_scheme *sc);
 void init_open_input_function_choices(s7_scheme *sc);
 void init_choosers(s7_scheme *sc);
-void init_typers(s7_scheme *sc);
+static void init_typers(s7_scheme *sc);
 void init_opt_functions(s7_scheme *sc);
-void init_signatures(s7_scheme *sc);
+static void init_signatures(s7_scheme *sc);
 
 void gc_list_free(gc_list_t *g);
 void big_block_free(s7_scheme *sc, block_t *block);
@@ -921,4 +924,188 @@ void s7_repl(s7_scheme *sc)
 #endif /* S7_DEBUGGING */
 #endif /* WITH_NOTCURSES */
 #endif /* WITH_C_LOADER */
+}
+
+static void init_types(void)
+{
+  for (int32_t i = 0; i < NUM_TYPES; i++)
+    {
+      t_any_closure_p[i] = false;
+      t_any_macro_p[i] = false;
+      t_applicable_p[i] = false;
+      t_has_closure_let[i] = false;
+      t_immutable_p[i] = true;
+      t_macro_setter_p[i] = false;
+      t_mappable_p[i] = false;
+      t_number_p[i] = false;
+      t_procedure_p[i] = false;
+      t_rational_p[i] = false;
+      t_real_p[i] = false;
+      t_sequence_p[i] = false;
+      t_simple_p[i] = false;
+      t_small_real_p[i] = false;
+      t_structure_p[i] = false;
+      t_vector_p[i] = false;
+#if S7_DEBUGGING
+      t_ext_p[i] = false;
+      t_exs_p[i] = false;
+#endif
+    }
+  {
+    const int32_t nums[5] = {T_INTEGER, T_RATIO, T_REAL, T_COMPLEX, T_EXACT_COMPLEX};
+    for (int32_t i = 0; i < 5; i++) t_number_p[nums[i]] = true;
+  }
+
+  t_rational_p[T_INTEGER] = true;
+  t_rational_p[T_RATIO] = true;
+
+  t_small_real_p[T_INTEGER] = true;
+  t_small_real_p[T_RATIO] = true;
+  t_small_real_p[T_REAL] = true;
+
+  t_real_p[T_INTEGER] = true;
+  t_real_p[T_RATIO] = true;
+  t_real_p[T_REAL] = true;
+
+  {
+    const int32_t recs[8] = {T_PAIR, T_VECTOR, T_HASH_TABLE, T_SLOT, T_LET, T_ITERATOR, T_C_OBJECT, T_C_POINTER};
+    for (int32_t i = 0; i < 8; i++) t_structure_p[recs[i]] = true;
+  }
+  {
+    const int32_t seqs[11] = {
+      T_NIL, T_PAIR, T_STRING, T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR, T_HASH_TABLE, T_LET, T_C_OBJECT};
+    /* this assumes the object has a length method? */
+    for (int32_t i = 0; i < 11; i++) t_sequence_p[seqs[i]] = true;
+  }
+  {
+    const int32_t maps[18] = {
+      T_PAIR, T_STRING, T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR, T_HASH_TABLE,
+      T_LET, T_C_OBJECT, T_ITERATOR, T_C_MACRO, T_MACRO, T_MACRO_STAR, T_BACRO, T_BACRO_STAR, T_CLOSURE, T_CLOSURE_STAR};
+    for (int32_t i = 0; i < 18; i++) t_mappable_p[maps[i]] = true;
+  }
+  {
+    const int32_t appls[24] = {
+      T_PAIR, T_STRING, T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR,
+      T_HASH_TABLE, T_ITERATOR, T_LET, T_C_OBJECT, T_C_MACRO, T_MACRO, T_MACRO_STAR, T_BACRO, T_BACRO_STAR,
+      T_SYNTAX, T_C_FUNCTION, T_C_FUNCTION_STAR, T_C_RST_NO_REQ_FUNCTION,
+      T_CLOSURE, T_CLOSURE_STAR, T_GOTO, T_CONTINUATION};
+    for (int32_t i = 0; i < 24; i++) t_applicable_p[appls[i]] = true;
+  }
+  {
+    const int32_t immuts[15] = {
+      T_PAIR, T_UNDEFINED, T_SYMBOL, T_STRING, T_C_OBJECT, T_C_POINTER, T_VECTOR, T_FLOAT_VECTOR, T_INT_VECTOR,
+      T_BYTE_VECTOR, T_COMPLEX_VECTOR, T_HASH_TABLE, T_LET, T_SLOT, T_RANDOM_STATE};
+    for (int32_t i = 0; i < 15; i++) t_immutable_p[immuts[i]] = false;
+    /* T_ITERATOR, T_INPUT_PORT, T_OUTPUT_PORT ?? */
+  }
+  {
+    const int32_t vecs[5] = {T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR};
+    for (int32_t i = 0; i < 5; i++) t_vector_p[vecs[i]] = true;
+  }
+  {
+    const int32_t procs[7] = {T_C_FUNCTION, T_C_FUNCTION_STAR, T_C_RST_NO_REQ_FUNCTION, T_CLOSURE, T_CLOSURE_STAR, T_GOTO, T_CONTINUATION};
+    for (int32_t i = 0; i < 7; i++) t_procedure_p[procs[i]] = true;
+  }
+  for (int32_t i = T_CLOSURE; i < NUM_TYPES; i++) t_macro_setter_p[i] = true;
+  t_macro_setter_p[T_SYMBOL] = true; /* (slot setter); apparently T_LET and T_C_OBJECT are not possible here */
+
+  t_any_macro_p[T_C_MACRO] = true;
+  t_any_macro_p[T_MACRO] = true;
+  t_any_macro_p[T_MACRO_STAR] = true;
+  t_any_macro_p[T_BACRO] = true;
+  t_any_macro_p[T_BACRO_STAR] = true;
+
+  t_any_closure_p[T_CLOSURE] = true;
+  t_any_closure_p[T_CLOSURE_STAR] = true;
+
+  t_has_closure_let[T_MACRO] = true;
+  t_has_closure_let[T_MACRO_STAR] = true;
+  t_has_closure_let[T_BACRO] = true;
+  t_has_closure_let[T_BACRO_STAR] = true;
+  t_has_closure_let[T_CLOSURE] = true;
+  t_has_closure_let[T_CLOSURE_STAR] = true;
+
+  /* not T_UNDEFINED here: only #<undefined> itself will work with eq? */
+  /* T_LET needs let_equal in member et al, 29-Nov-22.  Also not sure about ports. */
+  {
+    const int32_t simps[12] = {T_NIL, T_EOF, T_BOOLEAN, T_CHARACTER, T_SYMBOL, T_SYNTAX,
+			       T_C_MACRO, T_C_FUNCTION, T_C_FUNCTION_STAR, T_C_RST_NO_REQ_FUNCTION, T_INPUT_PORT, T_OUTPUT_PORT};
+    for (int32_t i = 0; i < 12; i++) t_simple_p[simps[i]] = true;
+  }
+#if S7_DEBUGGING
+  t_ext_p[T_UNUSED] = true;
+  t_ext_p[T_SLOT] = true;
+  t_ext_p[T_STACK] = true;
+  t_ext_p[T_DYNAMIC_WIND] = true;
+  t_ext_p[T_CATCH] = true;
+  t_ext_p[T_COUNTER] = true;
+  /* these cases are errors (null pointer, T_FREE checked by check_nref called by check_ref_exs) */
+  t_exs_p[T_STACK] = true;
+  t_exs_p[T_DYNAMIC_WIND] = true;
+  t_exs_p[T_CATCH] = true;
+  t_exs_p[T_COUNTER] = true;
+#endif
+}
+static void init_signatures(s7_scheme *sc)
+{
+  sc->string_signature =       s7_make_signature(sc, 3, sc->is_char_symbol, sc->is_string_symbol, sc->is_integer_symbol);
+  sc->byte_vector_signature =  s7_make_circular_signature(sc, 2, 3, sc->is_byte_symbol, sc->is_byte_vector_symbol, sc->is_integer_symbol);
+  sc->vector_signature =       s7_make_circular_signature(sc, 2, 3, sc->T, sc->is_vector_symbol, sc->is_integer_symbol);
+  sc->float_vector_signature = s7_make_circular_signature(sc, 2, 3, sc->is_float_symbol, sc->is_float_vector_symbol, sc->is_integer_symbol);
+  sc->complex_vector_signature = s7_make_circular_signature(sc, 2, 3, sc->is_complex_symbol, sc->is_complex_vector_symbol, sc->is_integer_symbol);
+  sc->int_vector_signature =   s7_make_circular_signature(sc, 2, 3, sc->is_integer_symbol, sc->is_int_vector_symbol, sc->is_integer_symbol);
+  sc->c_object_signature =     s7_make_circular_signature(sc, 2, 3, sc->T, sc->is_c_object_symbol, sc->T);
+  sc->let_signature =          s7_make_circular_signature(sc, 2, 3, sc->T, sc->is_let_symbol, sc->is_symbol_symbol);
+  sc->hash_table_signature =   s7_make_circular_signature(sc, 2, 3, sc->T, sc->is_hash_table_symbol, sc->T);
+  sc->pair_signature =         s7_make_circular_signature(sc, 2, 3, sc->T, sc->is_pair_symbol, sc->is_integer_symbol);
+}
+static void init_typers(s7_scheme *sc)
+{
+  sc->type_to_typers[T_BACRO] =               sc->is_macro_symbol;
+  sc->type_to_typers[T_BACRO_STAR] =          sc->is_macro_symbol;
+  sc->type_to_typers[T_BOOLEAN] =             sc->is_boolean_symbol;
+  sc->type_to_typers[T_BYTE_VECTOR] =         sc->is_byte_vector_symbol;
+  sc->type_to_typers[T_CATCH] =               sc->F;
+  sc->type_to_typers[T_CHARACTER] =           sc->is_char_symbol;
+  sc->type_to_typers[T_CLOSURE] =             sc->is_procedure_symbol;
+  sc->type_to_typers[T_CLOSURE_STAR] =        sc->is_procedure_symbol;
+  sc->type_to_typers[T_COMPLEX] =             sc->is_complex_symbol;
+  sc->type_to_typers[T_CONTINUATION] =        sc->is_continuation_symbol;
+  sc->type_to_typers[T_COUNTER] =             sc->F;
+  sc->type_to_typers[T_FREE] =                sc->error_symbol;
+  sc->type_to_typers[T_C_FUNCTION] =          sc->is_procedure_symbol;
+  sc->type_to_typers[T_C_FUNCTION_STAR] =     sc->is_procedure_symbol;
+  sc->type_to_typers[T_C_MACRO] =             sc->is_macro_symbol;
+  sc->type_to_typers[T_C_OBJECT] =            sc->is_c_object_symbol;
+  sc->type_to_typers[T_C_POINTER] =           sc->is_c_pointer_symbol;
+  sc->type_to_typers[T_C_RST_NO_REQ_FUNCTION] = sc->is_procedure_symbol;
+  sc->type_to_typers[T_DYNAMIC_WIND] =        sc->F;
+  sc->type_to_typers[T_EOF] =                 sc->is_eof_object_symbol;
+  sc->type_to_typers[T_FLOAT_VECTOR] =        sc->is_float_vector_symbol;
+  sc->type_to_typers[T_COMPLEX_VECTOR] =      sc->is_complex_vector_symbol;
+  sc->type_to_typers[T_FREE] =                sc->F;
+  sc->type_to_typers[T_GOTO] =                sc->is_goto_symbol;
+  sc->type_to_typers[T_HASH_TABLE] =          sc->is_hash_table_symbol;
+  sc->type_to_typers[T_INPUT_PORT] =          sc->is_input_port_symbol;
+  sc->type_to_typers[T_INTEGER] =             sc->is_integer_symbol;
+  sc->type_to_typers[T_INT_VECTOR] =          sc->is_int_vector_symbol;
+  sc->type_to_typers[T_ITERATOR] =            sc->is_iterator_symbol;
+  sc->type_to_typers[T_LET] =                 sc->is_let_symbol;
+  sc->type_to_typers[T_MACRO] =               sc->is_macro_symbol;
+  sc->type_to_typers[T_MACRO_STAR] =          sc->is_macro_symbol;
+  sc->type_to_typers[T_NIL] =                 sc->is_null_symbol;
+  sc->type_to_typers[T_OUTPUT_PORT] =         sc->is_output_port_symbol;
+  sc->type_to_typers[T_PAIR] =                sc->is_pair_symbol;
+  sc->type_to_typers[T_RANDOM_STATE] =        sc->is_random_state_symbol;
+  sc->type_to_typers[T_RATIO] =               sc->is_rational_symbol;
+  sc->type_to_typers[T_REAL] =                sc->is_float_symbol;
+  sc->type_to_typers[T_SLOT] =                sc->F;
+  sc->type_to_typers[T_STACK] =               sc->F;
+  sc->type_to_typers[T_STRING] =              sc->is_string_symbol;
+  sc->type_to_typers[T_SYMBOL] =              sc->is_symbol_symbol;      /* and keyword? */
+  sc->type_to_typers[T_SYNTAX] =              sc->is_syntax_symbol;
+  sc->type_to_typers[T_UNDEFINED] =           sc->is_undefined_symbol;
+  sc->type_to_typers[T_UNSPECIFIED] =         sc->is_unspecified_symbol;
+  sc->type_to_typers[T_UNUSED] =              sc->F;
+  sc->type_to_typers[T_VECTOR] =              sc->is_vector_symbol;
 }
