@@ -7956,7 +7956,6 @@ s7_pointer string_to_list(s7_scheme *sc, const char *str, s7_int len)
 #define op_with_io_1(Sc) (((s7_function)(opt1(Sc->code, OPT1_ANY)))(Sc, Sc->nil))
 /* Port and I/O functions moved to src/s7_port.c */
 
-
 /* -------------------------------- iterators -------------------------------- */
 #if S7_DEBUGGING
 static s7_pointer titr_let(s7_scheme *sc, s7_pointer iter, const char *func, int32_t line)

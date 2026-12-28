@@ -114,13 +114,13 @@ s7_pointer call_file_in(s7_scheme *sc, s7_pointer unused_args);
 s7_pointer call_file_out(s7_scheme *sc, s7_pointer unused_args);
 s7_pointer c_function_name_to_symbol(s7_scheme *sc, s7_pointer func);
 void op_with_io_1_method(s7_scheme *sc);
-s7_pointer op_lambda(s7_scheme *sc, s7_pointer code);
 bool op_with_io_op(s7_scheme *sc);
 void op_with_output_to_string(s7_scheme *sc);
 void op_call_with_output_string(s7_scheme *sc);
-extern const port_functions_t output_string_functions;
-
+s7_pointer op_lambda(s7_scheme *sc, s7_pointer code);
 s7_pointer eval(s7_scheme *sc, opcode_t first_op);
+
+extern const port_functions_t output_string_functions;
 
 #ifdef __cplusplus
 }

@@ -20,11 +20,11 @@
 #include "s7_reader.h"
 #include "s7_scheme_file.h"
 #include "s7_symbol.h"
-
 #include "s7_scheme_base.h"
 #include "s7_scheme_read.h"
 #include "s7_scheme_write.h"
 #include "s7_port.h"
+extern s7_pointer a_normal_procedure_string, an_open_input_port_string, an_input_port_string, it_is_negative_string, an_output_port_or_f_string, an_open_output_port_string, an_output_port_string;
 #include "s7_internal_helpers.h"
 
 /* -------------------------------- input-port? (C API) -------------------------------- */
@@ -144,7 +144,6 @@ s7_pointer g_port_filename(s7_scheme *sc, s7_pointer args)
 #define nil_string (s7i_nil_string())
 #define op_with_io_1(Sc) (((s7_function)(opt1(Sc->code, OPT1_ANY)))(Sc, Sc->nil))
 #define push_stack_no_args_direct(Sc, Op) push_stack(Sc, Op, Sc->unused, Sc->code)
-
 static void resize_string_port_data(s7_scheme *sc, s7_pointer port, s7_int new_size);
 static int32_t port_stack_find(s7_scheme *sc, bool find_loader);
 static void close_closed_port(s7_scheme *sc, s7_pointer port);
@@ -282,6 +281,7 @@ s7_pointer g_set_port_string(s7_scheme *sc, s7_pointer args)
     wrong_type_error_nr(sc, wrap_string(sc, "set! port-string", 16), 2, str, sc->type_names[T_STRING]);
   if (is_input_port(port))
     set_input_port_string(sc, port, str);
+  else set_output_port_string(sc, port, str);
   return(str);
 }
 
@@ -453,6 +453,7 @@ s7_pointer s7_set_current_input_port(s7_scheme *sc, s7_pointer port)
         sc->input_port_stack[i] = port;
       else sc->standard_input = port;
     }
+  else set_current_input_port(sc, port);
   return(old_port);
 }
 
@@ -752,6 +753,7 @@ static void string_write_char(s7_scheme *sc, uint8_t c, s7_pointer port)
 {
   if (port_position(port) < port_data_size(port))
     port_data(port)[port_position(port)++] = c;
+  else string_write_char_resized(sc, c, port);
 }
 
 static void stdout_write_char(s7_scheme *sc, uint8_t c, s7_pointer port) {fputc(c, stdout);}
@@ -850,6 +852,7 @@ static void string_write_string(s7_scheme *sc, const char *str, s7_int len, s7_p
       /* memcpy is much faster than the equivalent while loop, and faster than using the 4-bytes-at-a-time shuffle */
       port_position(port) += len;
     }
+  else string_write_string_resized(sc, str, len, port);
 }
 
 static void file_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer port)
@@ -928,6 +931,8 @@ static void stderr_display(s7_scheme *sc, const char *str, s7_pointer port) {if 
 
 
 /* -------- skip-to-newline / white space / name readers moved to s7_scheme_read.c -------- */
+token_t file_read_semicolon(s7_scheme *sc, s7_pointer port);
+token_t string_read_semicolon(s7_scheme *sc, s7_pointer port);
 int32_t s7i_token(s7_scheme *sc) {return(token(sc));}
 
 
@@ -1606,6 +1611,7 @@ s7_pointer g_with_input_from_string(s7_scheme *sc, s7_pointer args)
 		   set_elist_4(sc, wrap_string(sc, "~A requires ~D argument~P, but with-input-from-string's second argument should be a thunk", 89),
 			       proc, req_args, req_args));
 	}
+      else return(method_or_bust(sc, proc, sc->with_input_from_string_symbol, args, a_thunk_string, 2));
     }
   /* since the arguments are evaluated before we get here, we can get some confusing situations:
    *   (with-input-from-string "#x2.1" (read))
@@ -1634,6 +1640,7 @@ s7_pointer g_with_input_from_file(s7_scheme *sc, s7_pointer args)
 		   set_elist_4(sc, wrap_string(sc, "~A requires ~D argument~P, but with-input-from-file's second argument should be a thunk", 87),
 			       proc, req_args, req_args));
 	}
+      else return(method_or_bust(sc, proc, sc->with_input_from_file_symbol, args, a_thunk_string, 2));
     }
   return(with_input(sc, open_input_file_1(sc, string_value(str), "r", "with-input-from-file"), args));
 }
@@ -1714,6 +1721,7 @@ void op_with_io_1_method(s7_scheme *sc)
   else
     if (is_symbol(car(sc->code)))           /* might be e.g. #_call-with-input-string so use c_function_name */
       wrong_type_error_nr(sc, car(sc->code), 1, let, sc->type_names[T_STRING]);
+    else wrong_type_error_nr(sc, wrap_string(sc, c_function_name(car(sc->code)), c_function_name_length(car(sc->code))), 1, let, sc->type_names[T_STRING]);
 }
 
 bool op_with_io_op(s7_scheme *sc)
@@ -1747,3 +1755,4 @@ void op_call_with_output_string(s7_scheme *sc)
   push_stack(sc, OP_GET_OUTPUT_STRING, sc->unused, port);
   sc->code = opt2_pair(sc->code);
 }
+
