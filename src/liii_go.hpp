@@ -82,38 +82,34 @@ void gfvalue_destroy_deep (GFValue& root);
 // 修改 ready 并唤醒 cv（wake_mtx 为叶锁，持有它时绝不获取 channel 锁）。
 struct SelectWaiter {
   enum State {
-    Pending    = 0,
-    Committing = 1,
-    Selected   = 2,
-    Cancelled  = 3,
+    Pending   = 0,
+    Committing= 1,
+    Selected  = 2,
+    Cancelled = 3,
   };
 
-  std::mutex               wake_mtx;
-  std::condition_variable  cv;
-  std::atomic<bool>        ready{false};
-  std::atomic<int>         state{Pending};
-  int                      winner_kind= -1;   // 0=recv, 1=send（仅在 Selected 后由读取方读取）
-  int                      winner_index= -1;
-  int                      winner_status= 0;  // 对应 RecvStatus / SendStatus 底层值（0=Ok, 1=Closed）
+  std::mutex              wake_mtx;
+  std::condition_variable cv;
+  std::atomic<bool>       ready{false};
+  std::atomic<int>        state{Pending};
+  int                     winner_kind  = -1; // 0=recv, 1=send（仅在 Selected 后由读取方读取）
+  int                     winner_index = -1;
+  int                     winner_status= 0; // 对应 RecvStatus / SendStatus 底层值（0=Ok, 1=Closed）
 
   // CAS Pending → Committing：成功者独占本次 select 的提交权，在持有
   // channel 锁内完成数据搬运并写好 winner_* 后调用 finish_commit。
   bool try_begin_commit () {
     int expected= Pending;
-    return state.compare_exchange_strong (expected, Committing,
-                                          std::memory_order_acq_rel,
-                                          std::memory_order_acquire);
+    return state.compare_exchange_strong (expected, Committing, std::memory_order_acq_rel, std::memory_order_acquire);
   }
 
   // 自身探测未匹配到对端时释放 Committing 令牌，重新允许后续配对。
-  void release_claim () {
-    state.store (Pending, std::memory_order_release);
-  }
+  void release_claim () { state.store (Pending, std::memory_order_release); }
 
   void finish_commit (int kind, int index, int status_val) {
-    winner_kind   = kind;
-    winner_index  = index;
-    winner_status = status_val;
+    winner_kind  = kind;
+    winner_index = index;
+    winner_status= status_val;
     state.store (Selected, std::memory_order_release);
     wake_and_notify ();
   }
@@ -122,17 +118,13 @@ struct SelectWaiter {
   // 调用方需通过 try_finish / state 等待并读取 Selected 结果而非直接报超时。
   bool cancel () {
     int expected= Pending;
-    return state.compare_exchange_strong (expected, Cancelled,
-                                          std::memory_order_acq_rel,
-                                          std::memory_order_acquire);
+    return state.compare_exchange_strong (expected, Cancelled, std::memory_order_acq_rel, std::memory_order_acquire);
   }
 
   // 仅由持有 Committing 令牌的 select_impl 线程在超时/非阻塞退出时调用。
   void cancel_claimed () {
     int expected= Committing;
-    state.compare_exchange_strong (expected, Cancelled,
-                                   std::memory_order_release,
-                                   std::memory_order_relaxed);
+    state.compare_exchange_strong (expected, Cancelled, std::memory_order_release, std::memory_order_relaxed);
   }
 
   void wake_and_notify () {
