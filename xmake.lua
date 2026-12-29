@@ -188,6 +188,7 @@ target ("goldfish") do
     add_files ("src/scheme_base.cpp")
     add_files ("src/scheme_char.cpp")
     add_files ("src/s7_apply.c", {languages = "c11"})
+    add_files ("src/s7_tvec_ops.c", {languages = "c11"})
     add_files ("src/s7.c", {languages = "c11"})
     add_files ("src/s7_string.c", {languages = "c11"})
     add_files ("src/s7_iterator_core.c", {languages = "c11"})
