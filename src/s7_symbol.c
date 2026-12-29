@@ -10,6 +10,10 @@
 
 #include "s7_internal.h"
 #include "s7_symbol.h"
+#define make_symbol_with_strlen(Sc, Name) make_symbol(Sc, Name, safe_strlen(Name))
+s7_pointer copy_tree_with_type(s7_scheme *sc, s7_pointer tree);
+s7_pointer copy_tree(s7_scheme *sc, s7_pointer tree);
+void add_saved_pointer(s7_scheme *sc, void *p);
 void *s7i_sym_permalloc(s7_scheme *sc, s7_int bytes);
 void s7i_sym_add_saved_pointer(s7_scheme *sc, void *p);
 void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
@@ -463,4 +467,123 @@ s7_pointer s7_symbol_set_initial_value(s7_scheme *sc, s7_pointer symbol, s7_poin
       if (in_heap(value)) s7i_sym_add_semipermanent_object(sc, value);
     }
   return(initial_value(symbol));
+}
+
+/* Functions migrated from src/s7.c */
+s7_pointer copy_body(s7_scheme *sc, s7_pointer p)
+{
+  sc->w = p;
+  if (tree_is_cyclic(sc, p)) /* don't wrap this in is_safety_checked */
+    error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "copy: tree is cyclic: ~S", 24), p));
+  s7i_check_free_heap_size(sc, tree_len(sc, p) * 2);
+  return((sc->safety > no_safety) ? copy_tree_with_type(sc, p) : copy_tree(sc, p));
+}
+
+s7_pointer copy_closure(s7_scheme *sc, s7_pointer fnc)
+{
+  /* copy the source tree annotating (for eventual optimization), return a thing of the same type as fnc */
+  s7_pointer new_fnc;
+  const s7_pointer body = copy_body(sc, closure_body(fnc));
+  if ((is_any_macro(fnc)) && (has_pair_macro(fnc)))
+    {
+      set_pair_macro(body, pair_macro(closure_body(fnc)));
+      set_has_pair_macro(fnc);
+    }
+  new_cell(sc, new_fnc, full_type(fnc) & (~T_COLLECTED)); /* I'm paranoid about that is_collected bit */
+  closure_set_pars(new_fnc, closure_pars(fnc));
+  closure_set_body(new_fnc, body);
+  closure_set_setter_or_map_list(new_fnc, closure_setter_or_map_list(fnc));
+  closure_set_arity(new_fnc, closure_arity(fnc));
+  closure_set_let(new_fnc, closure_let(fnc));
+  return(new_fnc);
+}
+
+s7_pointer is_defined_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  if (args == 2)
+    {
+      const s7_pointer arg2 = caddr(expr);
+      if ((is_pair(arg2)) && (is_null(cdr(arg2))))
+	{
+	  if (car(arg2) == sc->rootlet_symbol)
+	    return(sc->is_defined_in_rootlet);
+	  if (car(arg2) == sc->unlet_symbol)
+	    {
+	      set_fn_direct(arg2, g_unlet_disabled);
+	      return(sc->is_defined_in_unlet);
+	    }}}
+  return(func);
+}
+
+bool s7_is_defined(s7_scheme *sc, const char *name)
+{
+  s7_pointer symbol = s7_symbol_table_find_name(sc, name);
+  if (!symbol) return(false);
+  return(is_bound_symbol(sc, symbol));
+}
+
+bool is_defined_b_7p(s7_scheme *sc, s7_pointer sym)
+{
+  if (!is_symbol(sym)) return(method_or_bust(sc, sym, sc->is_defined_symbol, set_plist_1(sc, sym), sc->type_names[T_SYMBOL], 1) != sc->F);
+  return(is_bound_symbol(sc, sym));
+}
+
+bool is_defined_b_7pp(s7_scheme *sc, s7_pointer sym, s7_pointer let) {return(g_is_defined(sc, set_plist_2(sc, sym, let)) != sc->F);}
+
+void s7_define(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value) /* assumes let is a let */
+{
+  s7_pointer slot;
+  if (T_Let(let) == sc->rootlet) let = sc->shadow_rootlet; /* if symbol is a gensym should we issue a warning? */
+  slot = symbol_to_local_slot(sc, symbol, let);            /* x can be #<undefined> */
+  if (is_slot(slot))
+    slot_set_value_with_hook(slot, value);
+  else
+    {
+      s7_make_slot(sc, let, symbol, value); /* I think this means C code can override "constant" defs */
+      /* if let is rootlet, s7_make_slot makes a semipermanent_slot */
+      if ((let == sc->shadow_rootlet) &&
+	  (!is_slot(global_slot(symbol))))
+	set_global_slot(symbol, local_slot(symbol));
+    }
+}
+
+s7_pointer s7_define_variable(s7_scheme *sc, const char *name, s7_pointer value)
+{
+  s7_pointer sym = make_symbol_with_strlen(sc, name);
+  s7_define(sc, sc->rootlet, sym, value);
+  return(sym);
+}
+
+s7_pointer s7_define_variable_with_documentation(s7_scheme *sc, const char *name, s7_pointer value, const char *help)
+{
+  s7_pointer sym = s7_define_variable(sc, name, value);
+  symbol_set_has_help(sym);
+  symbol_set_help(sym, copy_string(help));
+  add_saved_pointer(sc, symbol_help(sym));
+  return(sym);
+}
+
+s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer let, const char *name, s7_pointer value)
+{
+  const s7_pointer sym = make_symbol_with_strlen(sc, name);
+  s7_define(sc, T_Let(let), sym, value);
+  set_immutable(sym);
+  set_possibly_constant(sym);
+  set_immutable(global_slot(sym)); /* might also be #<undefined> */
+  set_immutable_slot(local_slot(sym));
+  return(sym);
+}
+
+s7_pointer s7_define_constant(s7_scheme *sc, const char *name, s7_pointer value)
+{
+  return(s7_define_constant_with_environment(sc, sc->rootlet, name, value));
+}
+
+s7_pointer s7_define_constant_with_documentation(s7_scheme *sc, const char *name, s7_pointer value, const char *help)
+{
+  s7_pointer sym = s7_define_constant(sc, name, value);
+  symbol_set_has_help(sym);
+  symbol_set_help(sym, copy_string(help));
+  add_saved_pointer(sc, symbol_help(sym));
+  return(value); /* inconsistent with variable above, but consistent with define_function? */
 }
