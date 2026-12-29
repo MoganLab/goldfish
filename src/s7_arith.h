@@ -35,4 +35,30 @@ s7_pointer modulo_p_pi(s7_scheme *sc, s7_pointer x, s7_int y);
 
 s7_int modulo_i_ii_unchecked(s7_int i1, s7_int i2);
 
+
+/* Functions migrated from src/s7.c */
+s7_double s7_real_part(s7_pointer x);
+s7_double s7_imag_part(s7_pointer x);
+s7_int numerator_i_7p(s7_scheme *sc, s7_pointer x);
+s7_int denominator_i_7p(s7_scheme *sc, s7_pointer x);
+bool is_byte(s7_pointer x);
+bool is_float_b(s7_pointer x);
+bool is_nan_b_7p(s7_scheme *sc, s7_pointer x);
+bool is_zero(s7_pointer x);
+bool is_positive(s7_scheme *sc, s7_pointer x);
+bool is_negative(s7_scheme *sc, s7_pointer x);
+int32_t integer_length(s7_int a);
+s7_int integer_length_i_i(s7_int x);
+void init_uppers(void);
+int digitp(int c);
+void init_chars(void);
+s7_pointer s7_make_character(s7_scheme *sc, uint32_t c);
+bool s7_is_character(s7_pointer c);
+uint32_t s7_character(s7_pointer c);
+s7_pointer char_equal_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
+s7_pointer char_less_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr);
+s7_pointer char_greater_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr);
+s7_pointer char_position_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
+s7_pointer g_integer_length(s7_scheme *sc, s7_pointer args);
+s7_pointer g_integer_decode_float(s7_scheme *sc, s7_pointer args);
 #endif /* S7_ARITH_H */
