@@ -31,10 +31,6 @@
 #include "s7_continuation.h"
 
 extern bool t_ext_p[], t_exs_p[];
-#ifdef display
-#undef display
-#endif
-const char *display(s7_pointer obj);
 no_return void sole_arg_out_of_range_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer descr);
 void s7_show_stack(s7_scheme *sc);
 block_t *mallocate(s7_scheme *sc, s7_int bytes);
@@ -43,7 +39,6 @@ s7_pointer object_to_string_truncated(s7_scheme *sc, s7_pointer p);
 #if S7_DEBUGGING
 #define is_h_optimized(p) ((is_optimized(p)) && (op_has_hop(p)) && (optimize_op(p) < first_unhoppable_op) && (optimize_op(p) > OP_GC_PROTECT))
 #define display_truncated(Obj) string_value(object_to_string_truncated(cur_sc, Obj))
-#define display(Obj) (display)(Obj)
 #endif
 s7_pointer wrap_integer(s7_scheme *sc, s7_int x);
 s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init);
@@ -263,6 +258,10 @@ s7_pointer make_profile_info(s7_scheme *sc)
 
 /* ========================================================================
  * internal debugging apparatus (moved from src/s7.c)
+
+#if S7_DEBUGGING
+#define display(Obj) string_value(s7_object_to_string(cur_sc, (Obj), false))
+#endif
  * ======================================================================== */
 
 #if S7_DEBUGGING
@@ -1826,6 +1825,8 @@ bool s7i_is_op_stack_active(s7_scheme *sc)
 }
 #endif
 #endif
+
+#undef display
 
 /* ========================================================================
  * gdbinit annotated stacktrace (moved from src/s7.c)

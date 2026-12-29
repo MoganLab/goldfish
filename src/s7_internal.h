@@ -586,8 +586,7 @@ extern s7_pointer a_thunk_string;
 
 /* ---- extern globals from s7.c for s7_scheme_let.c ---- */
 extern bool t_any_macro_p[NUM_TYPES], t_any_closure_p[NUM_TYPES], t_has_closure_let[NUM_TYPES], t_applicable_p[NUM_TYPES];
-extern s7_pointer too_many_arguments_string, a_boolean_string, a_let_string, a_non_constant_symbol_string,
-  a_procedure_or_a_macro_string, a_symbol_string, immutable_error_string;
+extern s7_pointer nil_string;
 
 /* sl_no_field and friends (starlet field ids), copied from s7.c */
 
@@ -755,22 +754,32 @@ s7_d_7piid_t s7_d_7piid_function(s7_pointer f);
 void s7_set_p_dd_function(s7_scheme *sc, s7_pointer f, s7_p_dd_t df);
 s7_p_dd_t s7_p_dd_function(s7_pointer f);
 
-
-s7_pointer wrap_integer(s7_scheme *sc, s7_int x);
-
-s7_int let_length(s7_scheme *sc, s7_pointer let);
-
-s7_pointer find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol);
+s7_pointer s7i_nil_string(void);
 #endif /* S7_INTERNAL_H */
 
-extern s7_pointer too_many_arguments_string, not_enough_arguments_string, cant_bind_immutable_string, a_boolean_string, a_byte_vector_string, a_format_port_string, a_let_string, a_list_string, a_non_constant_symbol_string, a_non_negative_integer_string, a_normal_procedure_string, a_normal_real_string, a_number_string, a_procedure_string, a_procedure_or_a_macro_string, a_proper_list_string, a_random_state_object_string, a_rational_string, a_sequence_string, a_symbol_string, a_thunk_string, a_valid_radix_string, an_association_list_string, an_eq_func_string, an_input_file_port_string, an_input_port_string, an_input_string_port_string, an_open_input_port_string, an_open_output_port_string, an_output_port_or_f_string, an_output_file_port_string, an_output_port_string, an_output_string_port_string, an_unsigned_byte_string, caaar_a_list_string, caadr_a_list_string, caar_a_list_string, cadar_a_list_string, caddr_a_list_string, cadr_a_list_string, car_a_list_string, cdaar_a_list_string, cdadr_a_list_string, cdar_a_list_string, cddar_a_list_string, cdddr_a_list_string, cddr_a_list_string, cdr_a_list_string, immutable_error_string, it_is_infinite_string, it_is_nan_string, it_is_negative_string, it_is_too_large_string, it_is_too_small_string, parameter_set_twice_string, result_is_too_large_string, something_applicable_string, too_many_indices_string, intermediate_too_large_string;
+extern s7_pointer sc, is;
 
-block_t *inline_mallocate(s7_scheme *sc, s7_int bytes);
+s7_pointer wrap_integer(s7_scheme *sc, s7_int x);
+block_t *reallocate(s7_scheme *sc, block_t *old_blk, size_t bytes);
 char *permalloc(s7_scheme *sc, size_t len);
 s7_cell *alloc_pointer(s7_scheme *sc);
+s7_pointer block_to_string(s7_scheme *sc, block_t *block, s7_int len);
+s7_pointer inline_make_let(s7_scheme *sc, s7_pointer old_let);
 
-extern s7_pointer nil_string, format_string_1, format_string_2, format_string_3, format_string_4, keyword_value_missing_string;
+
+/* string core cross-TU globals and helpers */
+extern s7_pointer too_many_arguments_string, a_boolean_string, a_let_string, a_non_constant_symbol_string,
+  a_procedure_or_a_macro_string, a_symbol_string, immutable_error_string;
+
+/* sl_no_field and friends (starlet field ids), copied from s7.c */
+
+/* ---- function declarations (defined in s7.c) for s7_scheme_let.c ---- */
+s7_pointer add_slot_at_end(s7_scheme *sc, s7_uint id, s7_pointer last_slot, s7_pointer symbol, s7_pointer value);
+s7_pointer add_slot_checked_at_end(s7_scheme *sc, s7_uint id, s7_pointer last_slot, s7_pointer symbol, s7_pointer value);
 extern uint8_t uppers[256];
 #if !HAVE_COMPLEX_NUMBERS
 extern s7_pointer no_complex_numbers_string;
 #endif
+
+extern s7_pointer too_many_arguments_string, not_enough_arguments_string, cant_bind_immutable_string, a_boolean_string, a_byte_vector_string, a_format_port_string, a_let_string, a_list_string, a_non_constant_symbol_string, a_non_negative_integer_string, a_normal_procedure_string, a_normal_real_string, a_number_string, a_procedure_string, a_procedure_or_a_macro_string, a_proper_list_string, a_random_state_object_string, a_rational_string, a_sequence_string, a_symbol_string, a_thunk_string, a_valid_radix_string, an_association_list_string, an_eq_func_string, an_input_file_port_string, an_input_port_string, an_input_string_port_string, an_open_input_port_string, an_open_output_port_string, an_output_port_or_f_string, an_output_file_port_string, an_output_port_string, an_output_string_port_string, an_unsigned_byte_string, caaar_a_list_string, caadr_a_list_string, caar_a_list_string, cadar_a_list_string, caddr_a_list_string, cadr_a_list_string, car_a_list_string, cdaar_a_list_string, cdadr_a_list_string, cdar_a_list_string, cddar_a_list_string, cdddr_a_list_string, cddr_a_list_string, cdr_a_list_string, immutable_error_string, it_is_infinite_string, it_is_nan_string, it_is_negative_string, it_is_too_large_string, it_is_too_small_string, parameter_set_twice_string, result_is_too_large_string, something_applicable_string, too_many_indices_string, intermediate_too_large_string;
+extern s7_pointer nil_string, format_string_1, format_string_2, format_string_3, format_string_4, keyword_value_missing_string;

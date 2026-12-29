@@ -11,6 +11,9 @@
 
 #define NUM_STRING_WRAPPERS 8
 
+const uint8_t *s7i_uppers_ptr(void);
+const char *s7_string(s7_pointer str);
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -108,3 +111,5 @@ s7_int let_length(s7_scheme *sc, s7_pointer let);
 s7_pointer find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol);
 
 #endif /* S7_STRING_H */
+
+/* shared optimizer / init helpers */
