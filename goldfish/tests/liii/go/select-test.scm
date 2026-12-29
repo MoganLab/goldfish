@@ -351,4 +351,45 @@
 (check (> fair-mix-recv-count 40) => #t)
 (check (> fair-mix-send-count 40) => #t)
 
+;; 20. select 发送复合载荷（list / 嵌套 vector）必须完整交付，且原对象不被破坏
+
+(define compound-payload (list 1 2 (list 3 4) (vector 5 6)))
+
+(define ch-compound (make-chan 1))
+(check (select ((chan-send! ch-compound compound-payload) 'sent)
+               (else 'full)
+       ) ;select
+  =>
+  'sent
+) ;check
+(check (chan-recv! ch-compound 1000 'timeout) => compound-payload)
+(check compound-payload => '(1 2 (3 4) #(5 6)))
+
+(define compound-vec (vector (list 10 20) (vector 30 40)))
+
+(define ch-compound-vec (make-chan 1))
+(select ((chan-send! ch-compound-vec compound-vec) 'sent)
+        (else 'full)
+) ;select
+(check (chan-recv! ch-compound-vec 1000 'timeout) => compound-vec)
+
+;; 21. select 多个 send 分支：未命中的分支不交付载荷，接收后再用同一表达式发送仍完整
+
+(define ch-multi-s1 (make-chan 1))
+
+(define ch-multi-s2 (make-chan 1))
+(chan-send! ch-multi-s1 'occupy)
+(chan-send! ch-multi-s2 'occupy)
+
+(define multi-send-payload '(alpha (1 2) (beta 3)))
+
+;; 只有 ch-multi-s2 腾出空间后 select 才能发送成功
+(chan-recv! ch-multi-s2)
+(select ((chan-send! ch-multi-s1 multi-send-payload) 's1)
+        ((chan-send! ch-multi-s2 multi-send-payload) 's2)
+        (timeout 1000 'timeout)
+) ;select
+(check (chan-recv! ch-multi-s2 1000 'timeout) => multi-send-payload)
+(check (chan-recv! ch-multi-s1 100) => 'occupy)
+
 (check-report)

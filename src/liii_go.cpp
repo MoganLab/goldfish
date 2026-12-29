@@ -1022,14 +1022,14 @@ GoldfishChannel::is_closed () const {
 // 前置：调用方持有 mtx。唤醒所有登记的可读等待者（只通知，不搬运数据）。
 void
 GoldfishChannel::notify_select_recv_ready () {
-  while (!select_recv_waiters.empty ()) {
-    SelectWaiter* w= select_recv_waiters.front ();
-    select_recv_waiters.pop_front ();
-    {
-      std::lock_guard<std::mutex> lk (w->mtx);
-      w->ready= true;
+  // 保留登记项直到持有方 select_remove_waiter 摘除：唤醒的 select 可能
+  // 尚未完成操作（竞争失败或与其他 select 配对），后续就绪仍需再唤醒它。
+  for (auto* e : select_recv_entries) {
+    if (e->w && !e->completed) {
+      std::lock_guard<std::mutex> lk (e->w->mtx);
+      e->w->ready= true;
+      e->w->cv.notify_one ();
     }
-    w->cv.notify_one ();
   }
   // 同时触发 fiber watcher（一次性）
   while (!watch_recv_entries.empty ()) {
@@ -1042,20 +1042,23 @@ GoldfishChannel::notify_select_recv_ready () {
 // 前置：调用方持有 mtx。唤醒所有登记的可写等待者。
 void
 GoldfishChannel::notify_select_send_ready () {
-  while (!select_send_waiters.empty ()) {
-    SelectWaiter* w= select_send_waiters.front ();
-    select_send_waiters.pop_front ();
-    {
-      std::lock_guard<std::mutex> lk (w->mtx);
-      w->ready= true;
+  for (auto* e : select_send_entries) {
+    if (e->w && !e->completed) {
+      std::lock_guard<std::mutex> lk (e->w->mtx);
+      e->w->ready= true;
+      e->w->cv.notify_one ();
     }
-    w->cv.notify_one ();
   }
-  while (!watch_send_entries.empty ()) {
-    auto e= std::move (watch_send_entries.front ());
-    watch_send_entries.pop_front ();
-    gfvalue_destroy_deep (e.payload); // 未被交接的载荷不再传递，防深层析构递归
-    e.gate->fire (e.id);
+  // fiber 发送 watcher：只通知其重试，不摘除、不销毁载荷。若载荷已被其他
+  // 接收方取走，try_recv_unlocked 已将其移出队列并记入 completed_sends；
+  // 重试时若载荷仍在，send_or_watch 会按 (gate,id) 去重重新登记。
+  std::vector<std::pair<std::shared_ptr<GoGate>, int64_t>> send_gates;
+  send_gates.reserve (watch_send_entries.size ());
+  for (const auto& e : watch_send_entries) {
+    send_gates.push_back ({e.gate, e.id});
+  }
+  for (const auto& g : send_gates) {
+    g.first->fire (g.second);
   }
 }
 
@@ -1067,6 +1070,21 @@ GoldfishChannel::SendStatus
 GoldfishChannel::try_send_unlocked (GFValue& val) {
   if (closed) return SendStatus::Closed;
   if (capacity == 0) {
+    // 优先与已登记的 select 接收者配对：直接把载荷交给接收方并唤醒它，
+    // 这样两端都是 select 的无缓冲通道也能完成 rendezvous。
+    while (!select_recv_entries.empty ()) {
+      SelectRecvReg* sr= select_recv_entries.front ();
+      select_recv_entries.pop_front ();
+      if (sr->completed || !sr->out) continue;
+      *sr->out     = std::move (val);
+      sr->completed= true;
+      if (sr->w) {
+        std::lock_guard<std::mutex> lk (sr->w->mtx);
+        sr->w->ready= true;
+        sr->w->cv.notify_one ();
+      }
+      return SendStatus::Ok;
+    }
     if (!waiting_receivers.empty ()) {
       RendezvousReceiver* r= waiting_receivers.front ();
       waiting_receivers.pop_front ();
@@ -1101,6 +1119,21 @@ GoldfishChannel::try_send_unlocked (GFValue& val) {
 GoldfishChannel::RecvStatus
 GoldfishChannel::try_recv_unlocked (GFValue& out) {
   if (capacity == 0) {
+    if (closed) return RecvStatus::Closed;
+    // 与已挂起的 select 发送者直接配对（对端同样以 completed 标记确认完成）。
+    for (auto it= select_send_entries.begin (); it != select_send_entries.end (); ++it) {
+      SelectSendReg* ss= *it;
+      if (ss->completed || !ss->val) continue;
+      out          = std::move (*ss->val);
+      ss->completed= true;
+      select_send_entries.erase (it);
+      if (ss->w) {
+        std::lock_guard<std::mutex> lk (ss->w->mtx);
+        ss->w->ready= true;
+        ss->w->cv.notify_one ();
+      }
+      return RecvStatus::Ok;
+    }
     if (!waiting_senders.empty ()) {
       RendezvousSender* s= waiting_senders.front ();
       waiting_senders.pop_front ();
@@ -1135,21 +1168,30 @@ GoldfishChannel::try_recv_unlocked (GFValue& out) {
 }
 
 GoldfishChannel::SendStatus
-GoldfishChannel::select_try_send_or_wait (GFValue& val, SelectWaiter* w) {
+GoldfishChannel::select_try_send_or_wait (SelectSendReg* reg) {
   std::unique_lock<std::mutex> lock (mtx);
-  SendStatus                   st= try_send_unlocked (val);
-  if (st == SendStatus::Timeout) {
-    select_send_waiters.push_back (w);
+  SendStatus                   st= reg->completed ? SendStatus::Ok : try_send_unlocked (*reg->val);
+  if (st == SendStatus::Ok && !reg->completed) {
+    reg->completed= true;
+  }
+  else if (st == SendStatus::Timeout) {
+    // 登记后允许其他线程的 select / 普通接收方取走载荷。
+    select_send_entries.push_back (reg);
+    notify_select_recv_ready ();
   }
   return st;
 }
 
 GoldfishChannel::RecvStatus
-GoldfishChannel::select_try_recv_or_wait (GFValue& out, SelectWaiter* w) {
+GoldfishChannel::select_try_recv_or_wait (SelectRecvReg* reg) {
   std::unique_lock<std::mutex> lock (mtx);
-  RecvStatus                   st= try_recv_unlocked (out);
-  if (st == RecvStatus::Timeout) {
-    select_recv_waiters.push_back (w);
+  RecvStatus                   st= reg->completed ? RecvStatus::Ok : try_recv_unlocked (*reg->out);
+  if (st == RecvStatus::Ok && !reg->completed) {
+    reg->completed= true;
+  }
+  else if (st == RecvStatus::Timeout) {
+    select_recv_entries.push_back (reg);
+    notify_select_send_ready ();
   }
   return st;
 }
@@ -1157,14 +1199,14 @@ GoldfishChannel::select_try_recv_or_wait (GFValue& out, SelectWaiter* w) {
 void
 GoldfishChannel::select_remove_waiter (SelectWaiter* w) {
   std::lock_guard<std::mutex> lock (mtx);
-  auto                        rm= [w] (std::deque<SelectWaiter*>& q) {
+  auto                        rm= [w] (auto& q) {
     for (auto it= q.begin (); it != q.end ();) {
-      if (*it == w) it= q.erase (it);
+      if (*it && (*it)->w == w) it= q.erase (it);
       else ++it;
     }
   };
-  rm (select_recv_waiters);
-  rm (select_send_waiters);
+  rm (select_recv_entries);
+  rm (select_send_entries);
 }
 
 GoldfishChannel::RecvStatus
@@ -1513,7 +1555,25 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
     send_cases.push_back ({std::move (ch), std::move (val)});
   }
 
-  SelectWaiter                  w;
+  // 每个分支拥有独立的载荷/接收缓冲与登记项：只有该分支真正完成操作才
+  // 消费缓冲，避免浅拷贝 GFValue 后递归销毁共享子节点损坏已交付的数据。
+  std::vector<GFValue>                        recv_vals (recv_chs.size ());
+  std::vector<GoldfishChannel::SelectRecvReg> recv_regs (recv_chs.size ());
+  for (size_t i= 0; i < recv_chs.size (); ++i) {
+    recv_regs[i].w  = nullptr; // 循环外统一绑定到唯一 waiter
+    recv_regs[i].out= &recv_vals[i];
+  }
+  std::vector<GoldfishChannel::SelectSendReg> send_regs (send_cases.size ());
+  for (size_t i= 0; i < send_cases.size (); ++i) {
+    send_regs[i].val= &send_cases[i].second;
+  }
+
+  SelectWaiter w;
+  for (auto& r : recv_regs)
+    r.w= &w;
+  for (auto& s : send_regs)
+    s.w= &w;
+
   std::vector<GoldfishChannel*> registered;
   const auto deadline= std::chrono::steady_clock::now () + std::chrono::milliseconds (timeout_ms < 0 ? 0 : timeout_ms);
 
@@ -1527,19 +1587,18 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
   // 统一整合 recv 与 send 分支，按伪随机洗牌顺序探测（Go select 规范：多 case 就绪时均匀随机选择）
   enum class CaseKind { Recv, Send };
   struct CaseDesc {
-    CaseKind         kind;
-    size_t           orig_idx;
-    GoldfishChannel* ch;
-    GFValue*         send_val;
+    CaseKind kind;
+    size_t   orig_idx;
+    size_t   reg_idx;
   };
 
   std::vector<CaseDesc> all_cases;
   all_cases.reserve (recv_chs.size () + send_cases.size ());
   for (size_t i= 0; i < recv_chs.size (); ++i) {
-    all_cases.push_back ({CaseKind::Recv, i, recv_chs[i].get (), nullptr});
+    all_cases.push_back ({CaseKind::Recv, i, i});
   }
   for (size_t i= 0; i < send_cases.size (); ++i) {
-    all_cases.push_back ({CaseKind::Send, i, send_cases[i].first.get (), &send_cases[i].second});
+    all_cases.push_back ({CaseKind::Send, i, i});
   }
 
   std::vector<size_t> poll_order (all_cases.size ());
@@ -1564,27 +1623,25 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
     for (size_t idx : poll_order) {
       const auto& c= all_cases[idx];
       if (c.kind == CaseKind::Recv) {
-        GFValue val;
-        auto    st= c.ch->select_try_recv_or_wait (val, &w);
+        auto& r = recv_regs[c.reg_idx];
+        auto  st= recv_chs[c.reg_idx]->select_try_recv_or_wait (&r);
         if (st == GoldfishChannel::RecvStatus::Timeout) {
-          registered.push_back (c.ch);
+          registered.push_back (recv_chs[c.reg_idx].get ());
           continue;
         }
         out.kind = 0;
         out.index= static_cast<int> (c.orig_idx);
-        out.value= (st == GoldfishChannel::RecvStatus::Closed) ? s7_eof_object (sc) : gfvalue_to_s7 (sc, val);
-        gfvalue_destroy_deep (val);
-        done= true;
+        out.value= (st == GoldfishChannel::RecvStatus::Closed) ? s7_eof_object (sc) : gfvalue_to_s7 (sc, *r.out);
+        done     = true;
         break;
       }
       else {
-        GFValue tmp= *c.send_val; // 浅拷贝（shared_ptr），成功时才被消耗
-        auto    st = c.ch->select_try_send_or_wait (tmp, &w);
+        auto& s = send_regs[c.reg_idx];
+        auto  st= send_cases[c.reg_idx].first->select_try_send_or_wait (&s);
         if (st == GoldfishChannel::SendStatus::Timeout) {
-          registered.push_back (c.ch);
+          registered.push_back (send_cases[c.reg_idx].first.get ());
           continue;
         }
-        gfvalue_destroy_deep (tmp);
         if (st == GoldfishChannel::SendStatus::Closed) {
           out.closed_send= true;
         }
@@ -1613,12 +1670,20 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
     }
     deregister_all ();
     if (expired) break; // out.kind 保持 -2 超时
-    // 被唤醒：回到快速路径重试（就绪事件可能被竞争者抢先消费，重试会重新登记）
+    // 被唤醒：回到快速路径重试（已交付的载荷通过 completed 标记跳过）
   }
 
   deregister_all ();
-  for (auto& c : send_cases) {
-    gfvalue_destroy_deep (c.second);
+
+  // 若本轮 recv 已由对端直接写入载荷，但在 select 返回前又因其它原因结束
+  // （不会发生：写入方置 completed 的同时会唤醒本 select，下一轮即命中该分支），
+  // 此处统一迭代释放所有未交付的 send 载荷与临时 recv 缓冲。
+  for (size_t i= 0; i < send_cases.size (); ++i) {
+    if (!send_regs[i].completed) gfvalue_destroy_deep (send_cases[i].second);
+    else send_cases[i].second= GFValue{}; // 载荷已交付，所有权已转移或部分掏空
+  }
+  for (auto& v : recv_vals) {
+    gfvalue_destroy_deep (v);
   }
   return out;
 }
