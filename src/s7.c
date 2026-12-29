@@ -3634,7 +3634,7 @@ s7_pointer copy_tree_with_type(s7_scheme *sc, s7_pointer tree)
 				  (is_unquoted_pair(sc, cdr(tree))) ? COPY_TREE_WITH_TYPE(cdr(tree)) : cdr(tree)));
 }
 
-inline s7_pointer copy_tree(s7_scheme *sc, s7_pointer tree)
+s7_pointer copy_tree(s7_scheme *sc, s7_pointer tree)
 {
 #if WITH_GCC
   #define COPY_TREE(P) ({s7_pointer _p; _p = P; \
@@ -29098,7 +29098,7 @@ static bool apply_closure_star(s7_scheme *sc)
   return(apply_unsafe_closure_star_1(sc));
 }
 
-inline s7_pointer op_safe_closure_star_a1(s7_scheme *sc, s7_pointer code) /* called in eval and below, tlamb */
+s7_pointer op_safe_closure_star_a1(s7_scheme *sc, s7_pointer code) /* called in eval and below, tlamb */
 {
   const s7_pointer func = opt1_lambda(code);
   const s7_pointer val = fx_call(sc, cdr(code));
@@ -29228,7 +29228,7 @@ static bool op_safe_closure_star_na_2(s7_scheme *sc, s7_pointer code)
   return(call_lambda_star(sc, code, arglist));  /* clears safe_list_in_use */
 }
 
-inline bool op_safe_closure_star_na(s7_scheme *sc, s7_pointer code) /* called once in eval, clo */
+bool op_safe_closure_star_na(s7_scheme *sc, s7_pointer code) /* called once in eval, clo */
 {
   s7_pointer arglist = safe_list_if_possible(sc, opt3_arglen(cdr(code)));
   sc->args = arglist;
@@ -33337,7 +33337,7 @@ static s7_pointer unbound_last_arg(s7_scheme *sc, s7_pointer head)
   return(val);
 }
 
-inline void eval_last_arg(s7_scheme *sc, s7_pointer head) /* one call, eval 91557 */
+void eval_last_arg(s7_scheme *sc, s7_pointer head) /* one call, eval 91557 */
 {
   /* here we've reached the last arg, it is not a pair */
   if (!is_null(cdr(sc->code)))
