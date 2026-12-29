@@ -314,15 +314,6 @@ void *Realloc(void *ptr, size_t size)
 
 
 /* -------------------------------- mallocate -------------------------------- */
-void add_saved_pointer(s7_scheme *sc, void *p)
-{
-  if (sc->saved_pointers_loc == sc->saved_pointers_size)
-    {
-      sc->saved_pointers_size *= 2;
-      sc->saved_pointers = (void **)Realloc(sc->saved_pointers, sc->saved_pointers_size * sizeof(void *));
-    }
-  sc->saved_pointers[sc->saved_pointers_loc++] = p;
-}
 
 const int32_t intlen_bits[256] =
   {0, 1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
@@ -334,222 +325,21 @@ const int32_t intlen_bits[256] =
    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8};
 
-void memclr(void *s, size_t n)
-{
-  uint8_t *s2;
-#if S7_ALIGNED
-  s2 = (uint8_t *)s;
-#else
-#if (defined(__x86_64__) || defined(__i386__))
-  if (n >= 8)
-    {
-      s7_int *s1 = (s7_int *)s;
-      size_t n8 = n >> 3;
-      do {*s1++ = 0;} while (--n8 > 0); /* LOOP_4 here is slower */
-      n &= 7;
-      s2 = (uint8_t *)s1;
-    }
-  else s2 = (uint8_t *)s;
-#else
-  s2 = (uint8_t *)s;
-#endif
-#endif
-  while (n > 0)
-    {
-      *s2++ = 0;
-      n--;
-    }
-}
 
 
 #if POINTER_32
 #else
-Vectorized void memclr64(void *p, size_t bytes)
-{
-  size_t n = bytes >> 3;
-  s7_int *vals = (s7_int *)p;
-  for (size_t i = 0; i < n; )
-    LOOP_8(vals[i++] = 0);
-}
 #endif
 
-void init_block_lists(s7_scheme *sc)
-{
-  for (int32_t i = 0; i < NUM_BLOCK_LISTS; i++)
-    sc->block_lists[i] = NULL;
-#if S7_DEBUGGING
-  sc->blocks_allocated = 0;
-  for (int32_t i = 0; i < NUM_BLOCK_LISTS; i++)
-    sc->blocks_borrowed[i] = 0;
-#endif
-}
 
-extern inline void liberate(s7_scheme *sc, block_t *blk)
-{
-#if S7_DEBUGGING
-  sc->blocks_freed[block_index(blk)]++;
-#endif
-  if (block_index(blk) != TOP_BLOCK_LIST)
-    {
-      block_next(blk) = (struct block_t *)sc->block_lists[block_index(blk)];
-      sc->block_lists[block_index(blk)] = blk;
-    }
-  else /* biggest blocks (allocated according to each particular size) are freed and placed on the 0-th list */
-    {
-      if (block_data(blk))
-	{
-	  free(block_data(blk));
-	  block_data(blk) = NULL;
-	}
-      block_next(blk) = (struct block_t *)sc->block_lists[BLOCK_LIST];
-      sc->block_lists[BLOCK_LIST] = blk;
-    }
-}
 
-void liberate_block(s7_scheme *sc, block_t *blk)
-{
-#if S7_DEBUGGING
-  sc->blocks_freed[BLOCK_LIST]++;
-#endif
-  block_next(blk) = (struct block_t *)sc->block_lists[BLOCK_LIST]; /* BLOCK_LIST==0 */
-  sc->block_lists[BLOCK_LIST] = blk;
-}
 
-void fill_block_list(s7_scheme *sc)
-{
-  block_t *b = (block_t *)Malloc(BLOCK_MALLOC_SIZE * sizeof(block_t)); /* batch alloc means blocks in this batch can't be freed, only returned to the list */
-#if S7_DEBUGGING
-  sc->blocks_allocated += BLOCK_MALLOC_SIZE;
-#endif
-  add_saved_pointer(sc, b);
-  sc->block_lists[BLOCK_LIST] = b;
-  for (int32_t i = 0; i < BLOCK_MALLOC_SIZE - 1; b++, i++)
-    block_next(b) = (block_t *)(b + 1);
-  block_next(b) = NULL;
-}
 
-extern inline block_t *mallocate_block(s7_scheme *sc)
-{
-  block_t *p;
-  if (!sc->block_lists[BLOCK_LIST])
-    fill_block_list(sc);                /* this is much faster than allocating blocks as needed */
-  p = sc->block_lists[BLOCK_LIST];
-  sc->block_lists[BLOCK_LIST] = (block_t *)(block_next(p));
-  block_set_index(p, BLOCK_LIST);
-  return(p);
-}
 
-extern inline char *permalloc(s7_scheme *sc, size_t len)
-{
-  size_t next_k;
 
-  len = (len + 7) & (~7);            /* 8-byte aligned -- more than half the time, len is already 8-byte aligned */
-  next_k = sc->alloc_string_k + len;
-  if (next_k > ALLOC_STRING_SIZE)
-    {
-      if (len >= ALLOC_MAX_STRING)
-	{
-	  char *result = (char *)Malloc(len);
-	  add_saved_pointer(sc, result);
-	  return(result);
-	}
-      sc->alloc_string_cells = (char *)Malloc(ALLOC_STRING_SIZE); /* get a new block */
-      add_saved_pointer(sc, sc->alloc_string_cells);
-      sc->alloc_string_k = 0;
-      next_k = len;
-    }
-  {
-    char *result = &(sc->alloc_string_cells[sc->alloc_string_k]);
-    sc->alloc_string_k = next_k;
-    return(result);
-  }
-}
 
-block_t *inline_mallocate(s7_scheme *sc, s7_int bytes)
-{
-  block_t *blk;
-  if (bytes > 0)
-    {
-      int32_t index;
-      if (bytes <= 8) /* presetting a version of intlen_bits with 3's gave only a small speed-up */
-	index = 3;
-      else
-	{
-	  if (bytes <= 256)
-	    index = intlen_bits[bytes - 1];
-	  else index = (bytes <= 65536) ? (8 + intlen_bits[(bytes - 1) >> 8]) : TOP_BLOCK_LIST;   /* expansion to (1 << 17) made no difference */
-	}
-      blk = sc->block_lists[index];
-      if (blk)
-	{
-#if S7_DEBUGGING
-	  sc->blocks_mallocated[index]++;
-#endif
-	  sc->block_lists[index] = (block_t *)block_next(blk);
-	}
-      else
-	{
-	  if (index < (TOP_BLOCK_LIST - 1))
-	    {
-	      blk = sc->block_lists[index + 1];
-	      if (blk)
-		{
-		  /* we are "borrowing" a block from the next larger bin -- this saves space but costs a bit of time.
-		   *   in a tauto run repeating every call 1000 times, the old form ends up at 129M and 31.1 secs,
-		   *   whereas the borrowing form ends at 116M and 31.5 secs, but most of my tests show a slight
-		   *   speed-up, probably because grabbing a block here is faster than making a new one.
-		   *   Worst case is tlet: 8 slower in callgrind.
-		   */
-#if S7_DEBUGGING
-		  sc->blocks_mallocated[index + 1]++;
-		  sc->blocks_borrowed[index + 1]++;
-#endif
-		  sc->block_lists[index + 1] = (block_t *)block_next(blk);
-		  block_set_size(blk, bytes);
-		  return(blk);
-		}}
-	  blk = mallocate_block(sc);
-	  block_data(blk) = (index < TOP_BLOCK_LIST) ? (void *)permalloc(sc, (size_t)(1 << index)) : Malloc(bytes);
-	  block_set_index(blk, index);
-#if S7_DEBUGGING
-	  sc->blocks_mallocated[index]++;
-#endif
-	}}
-  else
-    {
-#if S7_DEBUGGING
-      sc->blocks_mallocated[BLOCK_LIST]++;
-#endif
-      blk = mallocate_block(sc);
-    }
-  block_set_size(blk, bytes);
-  return(blk);
-}
 
-block_t *mallocate(s7_scheme *sc, s7_int bytes) {return(inline_mallocate(sc, bytes));}
 
-block_t *callocate(s7_scheme *sc, s7_int bytes)
-{
-  block_t *blk = inline_mallocate(sc, bytes);
-  if ((block_data(blk)) && (block_index(blk) != BLOCK_LIST))
-    {
-      if ((bytes & (~0x3f)) > 0)
-	memclr64((void *)block_data(blk), bytes & (~0x3f));
-      if ((bytes & 0x3f) > 0)
-	memclr((void *)((uint8_t *)block_data(blk) + (bytes & (~0x3f))), bytes & 0x3f);
-    }
-  return(blk);
-}
-
-block_t *reallocate(s7_scheme *sc, block_t *old_blk, size_t bytes)
-{
-  block_t *new_blk = inline_mallocate(sc, bytes);
-  if ((S7_DEBUGGING) && (bytes < (size_t)block_size(old_blk))) fprintf(stderr, "reallocate to smaller block?\n");
-  if (block_data(old_blk))  /* presumably block_data(new_blk) is not null */
-    memcpy((uint8_t *)(block_data(new_blk)), (uint8_t *)(block_data(old_blk)), block_size(old_blk));
-  liberate(sc, old_blk);
-  return(new_blk);
-}
 
 /* we can't export mallocate et al without also exporting block_t or accessors for it
  *   that is, the block_t* pointer returned can't be used as if it were the void* pointer returned by malloc
