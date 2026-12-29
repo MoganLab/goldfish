@@ -190,6 +190,7 @@ target ("goldfish") do
     add_files ("src/s7_apply.c", {languages = "c11"})
     add_files ("src/s7_apply_core.c", {languages = "c11"})
     add_files ("src/s7_case.c", {languages = "c11"})
+    add_files ("src/s7_check_set_cond.c", {languages = "c11"})
     add_files ("src/s7_fx_choose.c", {languages = "c11"})
     add_files ("src/s7_tvec_ops.c", {languages = "c11"})
     add_files ("src/s7.c", {languages = "c11"})
