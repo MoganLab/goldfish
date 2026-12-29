@@ -134,7 +134,6 @@
 
 #define S7_MAIN_FILE
 #include "s7.h"
-
 #include "s7_arith_submul.h"
 #include "s7_arith_add.h"
 #include "s7_internal_helpers.h"
@@ -1031,201 +1030,21 @@ static s7_pointer wrap_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
 
 
 /* ---------------- error handlers ---------------- */
-const char *make_type_name(s7_scheme *sc, const char *name, article_t article)
-{
-  s7_int i;
-  const s7_int slen = safe_strlen(name);
-  const s7_int len = slen + 8;
-  if (len > sc->typnam_len)
-    {
-      if (sc->typnam) free(sc->typnam);
-      sc->typnam = (char *)Malloc(len);
-      sc->typnam_len = len;
-    }
-  if (article == indefinite_article)
-    {
-      i = 1;
-      sc->typnam[0] = 'a';
-      if ((name[0] == 'a') || (name[0] == 'e') || (name[0] == 'i') || (name[0] == 'o') || (name[0] == 'u'))
-	sc->typnam[i++] = 'n';
-      sc->typnam[i++] = ' ';
-    }
-  else i = 0;
-  memcpy((void *)(sc->typnam + i), (const void *)name, slen);
-  sc->typnam[i + slen] = '\0';
-  return(sc->typnam);
-}
-
-const char *type_name_from_type(int32_t typ, article_t article)
-{
-  /* if the type enum never changed, this could just be an array lookup, but it doesn't matter -- this function isn't called much */
-  const bool not_articled = (article == no_article);
-  switch (typ)
-    {
-    case T_BACRO:           return((not_articled) ? "bacro"             : "a bacro");
-    case T_BACRO_STAR:      return((not_articled) ? "bacro*"            : "a bacro*");
-    case T_BOOLEAN:         return("boolean");
-    case T_BYTE_VECTOR:     return((not_articled) ? "byte-vector"       : "a byte-vector");
-    case T_CATCH:           return((not_articled) ? "catch"             : "a catch");
-    case T_CHARACTER:       return((not_articled) ? "character"         : "a character");
-    case T_CLOSURE:         return((not_articled) ? "function"          : "a function");
-    case T_CLOSURE_STAR:    return((not_articled) ? "function*"         : "a function*");
-    case T_COMPLEX:         return((not_articled) ? "complex-number"    : "a complex number");
-    case T_EXACT_COMPLEX:   return((not_articled) ? "exact-complex-number" : "an exact complex number");
-    case T_COMPLEX_VECTOR:  return((not_articled) ? "complex-vector"    : "a complex-vector");
-    case T_CONTINUATION:    return((not_articled) ? "continuation"      : "a continuation");
-    case T_COUNTER:         return((not_articled) ? "internal-counter"  : "an internal counter");
-    case T_C_FUNCTION:      return((not_articled) ? "c-function"        : "a c-function");
-    case T_C_FUNCTION_STAR: return((not_articled) ? "c-function*"       : "a c-function*");
-    case T_C_MACRO:         return((not_articled) ? "c-macro"           : "a c-macro");
-    case T_C_OBJECT:        return((not_articled) ? "c-object"          : "a c_object");
-    case T_C_POINTER:       return((not_articled) ? "c-pointer"         : "a c-pointer");
-    case T_C_RST_NO_REQ_FUNCTION: return((not_articled) ? "c-function"  : "a c-function");
-    case T_DYNAMIC_WIND:    return((not_articled) ? "dynamic-wind"      : "a dynamic-wind");
-    case T_EOF:             return((not_articled) ? "#<eof>"            : "the end-of-file object");
-    case T_FLOAT_VECTOR:    return((not_articled) ? "float-vector"      : "a float-vector");
-    case T_FREE:            return((not_articled) ? "free-cell"         : "a free cell");
-    case T_GOTO:            return((not_articled) ? "goto"              : "a goto (from call-with-exit)");
-    case T_HASH_TABLE:      return((not_articled) ? "hash-table"        : "a hash-table");
-    case T_INPUT_PORT:      return((not_articled) ? "input-port"        : "an input port");
-    case T_INTEGER:         return((not_articled) ? "integer"           : "an integer");
-    case T_INT_VECTOR:      return((not_articled) ? "int-vector"        : "an int-vector");
-    case T_ITERATOR:        return((not_articled) ? "iterator"          : "an iterator");
-    case T_LET:             return((not_articled) ? "let"               : "a let");
-    case T_MACRO:           return((not_articled) ? "macro"             : "a macro");
-    case T_MACRO_STAR:      return((not_articled) ? "macro*"            : "a macro*");
-    case T_NIL:             return("nil");
-    case T_OUTPUT_PORT:     return((not_articled) ? "output-port"       : "an output port");
-    case T_PAIR:            return((not_articled) ? "pair"              : "a pair");
-    case T_RANDOM_STATE:    return((not_articled) ? "random-state"      : "a random-state");
-    case T_RATIO:           return((not_articled) ? "ratio"             : "a ratio");
-    case T_REAL:            return((not_articled) ? "real"              : "a real");
-    case T_SLOT:            return((not_articled) ? "slot"              : "a slot (variable binding)");
-    case T_STACK:           return((not_articled) ? "stack"             : "a stack");
-    case T_STRING:          return((not_articled) ? "string"            : "a string");
-    case T_SYMBOL:          return((not_articled) ? "symbol"            : "a symbol");
-    case T_SYNTAX:          return((not_articled) ? "syntax"            : "syntactic");
-    case T_UNDEFINED:       return((not_articled) ? "undefined"         : "an undefined object");
-    case T_UNSPECIFIED:     return((not_articled) ? "#<unspecified>"    : "the unspecified object");
-    case T_UNUSED:          return((not_articled) ? "#<unused>"         : "the unused object");
-    case T_VECTOR:          return((not_articled) ? "vector"            : "a vector");
-    }
-  return(NULL);
-}
-
-s7_pointer find_let(s7_scheme *sc, s7_pointer obj)
-{
-  if ((S7_DEBUGGING) && (is_let(obj))) {fprintf(stderr, "let passed to find_let: %s\n", display(obj)); if (sc->stop_at_error) abort();}
-  if (has_closure_let(obj)) return(closure_let(obj)); /* some of these are immutable -- they hold the parameter names */
-  switch (type(obj))
-    {
-    case T_C_OBJECT:
-      if (is_let(c_object_let(obj))) return(c_object_let(obj));
-      return(sc->rootlet);
-    case T_C_POINTER:
-      if (is_let(c_pointer_info(obj))) return(c_pointer_info(obj));
-      return(sc->rootlet);
-    case T_C_MACRO: case T_C_FUNCTION_STAR: case T_C_FUNCTION: case T_C_RST_NO_REQ_FUNCTION:
-      return(c_function_let(obj));
-    }
-  return(sc->nil);
-}
-
-s7_pointer s7_function_let(s7_scheme *sc, s7_pointer obj) {return(c_function_let(obj));}
-
-static inline s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let);
-
-s7_pointer find_method(s7_scheme *sc, s7_pointer let, s7_pointer symbol)
-{
-  s7_pointer slot;
-  if (is_global(symbol)) /* this means the symbol has never been bound locally, so how can it be a method? */
-    return(sc->undefined);
-  slot = lookup_slot_from(symbol, let);
-  if (slot != global_slot(symbol))
-    return(slot_value(slot));
-  return(sc->undefined);
-}
-
-s7_pointer find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol)
-{
-  if (!is_let(let)) let = find_let(sc, let);
-  return(find_method(sc, let, symbol));
-}
-
-s7_pointer s7i_find_method_with_let(s7_scheme *sc, s7_pointer obj, s7_pointer method)
-{
-  return(find_method_with_let(sc, obj, method));
-}
-
-bool s7i_has_active_methods(s7_scheme *sc, s7_pointer obj)
-{
-  return(has_active_methods(sc, obj));
-}
-
-s7_pointer find_method_with_c_object(s7_scheme *sc, s7_pointer c_obj, s7_pointer symbol)
-{
-  s7_pointer let = c_object_let(c_obj);
-  return(find_method(sc, (is_let(let)) ? let : sc->rootlet, symbol));
-}
-
-const char *type_name(s7_scheme *sc, s7_pointer arg, article_t article)
-{
-  switch (type_unchecked(arg))
-    {
-    case T_C_OBJECT:    return(make_type_name(sc, string_value(c_object_scheme_name(sc, arg)), article));
-    case T_INPUT_PORT:  return(make_type_name(sc, (is_file_port(arg)) ? "input file port" : ((is_string_port(arg)) ? "input string port" : "input port"), article));
-    case T_OUTPUT_PORT: return(make_type_name(sc, (is_file_port(arg)) ? "output file port" : ((is_string_port(arg)) ? "output string port" : "output port"), article));
-    case T_LET:
-      if (has_active_methods(sc, arg))
-	{
-	  s7_pointer class_name = find_method(sc, arg, sc->class_name_symbol);
-	  if (is_symbol(class_name))
-	    return(make_type_name(sc, symbol_name(class_name), article));
-	}
-    default:
-      {
-	const char *str = type_name_from_type(type_unchecked(arg), article);
-	if (str) return(str);
-      }}
-  return("messed up object");
-}
-
-s7_pointer object_type_name(s7_scheme *sc, s7_pointer obj) /* used only by the error handlers */
-{
-  uint8_t typ;
-  if (has_active_methods(sc, obj))
-    {
-      s7_pointer func = find_method_with_let(sc, obj, sc->class_name_symbol);
-      if (func != sc->undefined)
-	return(s7_apply_function(sc, func, set_plist_1(sc, obj)));
-      if (is_symbol(func))
-	return(symbol_name_cell(func));
-    }
-  typ = type(obj);
-  if (typ < NUM_TYPES)
-    {
-      if (typ == T_C_OBJECT) return(c_object_scheme_name(sc, obj));
-      return(sc->type_names[typ]);
-    }
-  return(wrap_string(sc, "unknown type!", 13));
-}
-
-s7_pointer type_name_string(s7_scheme *sc, s7_pointer arg)
-{
-  if (type(arg) < NUM_TYPES)
-    {
-      s7_pointer p = sc->type_names[type(arg)]; /* these use indefinite_article */
-      if (is_string(p)) return(p);
-    }
-  return(s7_make_string_wrapper(sc, type_name(sc, arg, indefinite_article)));
-}
 
 
-void sole_arg_wrong_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer typ)
-{
-  set_wlist_4(cdr(sc->sole_arg_wrong_type_info), caller, arg, object_type_name(sc, arg), typ);
-  error_nr(sc, sc->wrong_type_arg_symbol, sc->sole_arg_wrong_type_info);
-}
+
+
+s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let);
+
+
+
+
+
+
+
+
+
+
 
 /* Inline */ no_return void wrong_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_int arg_num, s7_pointer arg, s7_pointer typ)
 {
@@ -1238,16 +1057,7 @@ void sole_arg_wrong_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer a
   error_nr(sc, sc->wrong_type_arg_symbol, sc->wrong_type_arg_info);
 }
 
-void s7i_wrong_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_int arg_num, s7_pointer arg, s7_pointer typ)
-{
-  wrong_type_error_nr(sc, caller, arg_num, arg, typ);
-}
 
-void sole_arg_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer typ)
-{
-  set_wlist_4(cdr(sc->sole_arg_wrong_type_info), caller, arg, object_type_name(sc, arg), typ);
-  error_nr(sc, sc->type_error_symbol, sc->sole_arg_wrong_type_info);
-}
 
 /* Inline */ no_return void type_error_nr(s7_scheme *sc, s7_pointer caller, s7_int arg_num, s7_pointer arg, s7_pointer typ)
 {
@@ -1260,104 +1070,23 @@ void sole_arg_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7
   error_nr(sc, sc->type_error_symbol, sc->wrong_type_arg_info);
 }
 
-s7_pointer s7_type_error(s7_scheme *sc, const char *caller, s7_int arg_n, s7_pointer arg, const char *descr)
-{
-  if (arg_n > 0)
-    type_error_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), arg_n, arg, wrap_string(sc, descr, safe_strlen(descr)));
-  sole_arg_type_error_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), arg, wrap_string(sc, descr, safe_strlen(descr)));
-  return(sc->type_error_symbol);
-}
-
-s7_pointer s7_wrong_type_arg_error(s7_scheme *sc, const char *caller, s7_int arg_n, s7_pointer arg, const char *descr)
-{
-  if (arg_n > 0)
-    wrong_type_error_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), arg_n, arg, wrap_string(sc, descr, safe_strlen(descr)));
-  sole_arg_wrong_type_error_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), arg, wrap_string(sc, descr, safe_strlen(descr)));
-  return(sc->wrong_type_arg_symbol);
-}
-
-s7_pointer s7_wrong_type_error(s7_scheme *sc, s7_pointer caller, s7_int arg_n, s7_pointer arg, s7_pointer descr)
-{
-  if (arg_n > 0) wrong_type_error_nr(sc, caller, arg_n, arg, descr);
-  sole_arg_wrong_type_error_nr(sc, caller, arg, descr);
-  return(sc->wrong_type_arg_symbol); /* never happens */
-}
-
-no_return void sole_arg_out_of_range_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer descr)
-{
-  set_wlist_3(cdr(sc->sole_arg_out_of_range_info), caller, arg, descr);
-  error_nr(sc, sc->out_of_range_symbol, sc->sole_arg_out_of_range_info);
-}
-
-no_return void out_of_range_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg_n, s7_pointer arg, s7_pointer descr)
-{
-  set_wlist_4(cdr(sc->out_of_range_info), caller, arg_n, arg, descr);
-  error_nr(sc, sc->out_of_range_symbol, sc->out_of_range_info);
-}
-
-s7_pointer s7_out_of_range_error(s7_scheme *sc, const char *caller, s7_int arg_n, s7_pointer arg, const char *descr)
-{
-  if (arg_n > 0)
-    {
-      set_wlist_4(cdr(sc->out_of_range_info), wrap_string(sc, caller, safe_strlen(caller)),
-		  wrap_integer(sc, arg_n), arg, wrap_string(sc, descr, safe_strlen(descr)));
-      error_nr(sc, sc->out_of_range_symbol, sc->out_of_range_info);
-    }
-  set_wlist_3(cdr(sc->sole_arg_out_of_range_info), wrap_string(sc, caller, safe_strlen(caller)),
-	      arg, wrap_string(sc, descr, safe_strlen(descr)));
-  error_nr(sc, sc->out_of_range_symbol, sc->sole_arg_out_of_range_info);
-  return(sc->out_of_range_symbol);
-}
-
-no_return void wrong_number_of_arguments_error_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer args)
-{
-  error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_2(sc, wrap_string(sc, errmsg, len), args));
-}
-
-s7_pointer s7_wrong_number_of_args_error(s7_scheme *sc, const char *caller, s7_pointer args)
-{
-  error_nr(sc, sc->wrong_number_of_args_symbol,
-	   set_elist_2(sc, wrap_string(sc, caller, safe_strlen(caller)), args)); /* "caller" includes the format directives */
-  return(sc->wrong_number_of_args_symbol);
-}
 
 
-void syntax_error_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer obj)
-{
-  error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, errmsg, len), obj));
-}
 
-no_return void syntax_error_with_caller_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer caller, s7_pointer obj)
-{
-  error_nr(sc, sc->syntax_error_symbol, set_elist_3(sc, wrap_string(sc, errmsg, len), caller, obj));
-}
 
-no_return void syntax_error_with_caller2_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer caller, s7_pointer name, s7_pointer obj)
-{
-  error_nr(sc, sc->syntax_error_symbol, set_elist_4(sc, wrap_string(sc, errmsg, len), caller, name, obj));
-}
+
+
+
+
+
+
+
 
 s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len); /* calls new_symbol */
 #define make_symbol_with_strlen(Sc, Name) make_symbol(Sc, Name, safe_strlen(Name))
 
-static s7_pointer missing_method_class_name(s7_scheme *sc, s7_pointer obj)
-{
-  s7_pointer class_name = find_method(sc, obj, sc->class_name_symbol);
-  if (is_symbol(class_name)) return(class_name);
-  return(sc->is_openlet_symbol);
-}
 
-no_return void missing_method_error_nr(s7_scheme *sc, s7_pointer method, s7_pointer obj)
-{
-  error_nr(sc, sc->missing_method_symbol,
-	   set_elist_4(sc, wrap_string(sc, "~S method is not defined in ~A ~A", 33), method,
-		       (is_c_object(obj)) ? c_object_scheme_name(sc, obj) :
-                         (((is_let(obj)) && (is_openlet(obj))) ? missing_method_class_name(sc, obj) :
-                          s7_make_string_wrapper(sc, type_name(sc, obj, no_article))),
-		       object_to_string_truncated(sc, obj)));
-}
 
-void immutable_object_error_nr(s7_scheme *sc, s7_pointer info) {error_nr(sc, sc->immutable_error_symbol, info);}
 
 
 /* -------- method handlers -------- */
@@ -2105,69 +1834,15 @@ void s7_show_full_stack(s7_scheme *sc);
 
 
 /* -------------------------------- symbols -------------------------------- */
-static inline s7_uint raw_string_hash(const uint8_t *key, s7_int len) /* used in symbols, hash-tables */
-{
-  if (len <= 8)
-    {
-      s7_uint xs[1] = {0};
-      memcpy((void *)xs, (const void *)key, len);
-      return(xs[0]);
-    }
-  else
-    {
-#if 0
-      s7_uint xs[2] = {0, 0};
-      memcpy((void *)xs, (const void *)key, (len > 16) ? 16 : len);
-      return(xs[0] + xs[1]);
-#else
-      /* this seems to be slightly faster.  Using start and end portions is worse. */
-      if (len <= 16)
-	{
-	  s7_uint xs[2] = {0, 0};
-	  memcpy((void *)xs, (const void *)key, len);
-	  return(xs[0] + xs[1]);
-	}
-      else
-	{
-	  s7_uint xs[3] = {0, 0, 0};
-	  memcpy((void *)xs, (const void *)key, (len > 24) ? 24 : len);
-	  return(xs[0] + xs[1] + xs[2]);
-	}
-#endif
-    }
-}
 
-static Inline s7_pointer inline_make_symbol(s7_scheme *sc, const char *name, s7_int len) /* inline out: ca 40=2% in tload */
-{ /* name here might not be null-terminated or aligned */
-  const s7_uint hash = raw_string_hash((const uint8_t *)name, len);
-  const uint32_t location = hash % SYMBOL_TABLE_SIZE;
 
-  if (len <= 8)
-    {
-      for (s7_pointer syms = vector_element(sc->symbol_table, location); is_pair(syms); syms = cdr(syms))
-	if ((hash == pair_raw_hash(syms)) &&
-	    ((s7_uint)len == pair_raw_len(syms)))
-	  return(car(syms));
-    }
-  else /* checking name[len=='\0' and using strcmp if so was not a big win */
-    for (s7_pointer syms = vector_element(sc->symbol_table, location); is_pair(syms); syms = cdr(syms))
-      if ((hash == pair_raw_hash(syms)) &&
-	  ((s7_uint)len == pair_raw_len(syms)) &&
-	  (strings_are_equal_with_length(name, pair_raw_name(syms), len))) /* length here because name might not be null-terminated or aligned */
-	return(car(syms));
-  return(new_symbol(sc, name, len, hash, location));
-}
 
-s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len) {return(inline_make_symbol(sc, name, len));}
-
-s7_pointer s7_make_symbol(s7_scheme *sc, const char *name) {return(inline_make_symbol(sc, name, safe_strlen(name)));}
 
 /* -------------------------------- symbol-table -------------------------------- */
 s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
 
 /* -------------------------------- gensym -------------------------------- */
 
-bool is_gensym_b_p(s7_pointer g) {return((is_symbol(g)) && (is_gensym(g)));}
 
 /* -------------------------------- syntax? -------------------------------- */
 
@@ -2175,14 +1850,9 @@ bool is_gensym_b_p(s7_pointer g) {return((is_symbol(g)) && (is_gensym(g)));}
 /* s7i_is_gensym migrated to s7_scheme_symbol.c (uses is_gensym macro directly) */
 /* s7i_symbol_name_cell migrated to s7_scheme_symbol.c (uses symbol_name_cell macro directly) */
 /* s7i_symbol_name_length migrated to s7_scheme_symbol.c (uses symbol_name_length macro directly) */
-s7_pointer s7i_make_symbol_with_length(s7_scheme *sc, const char *name, s7_int len) {return(make_symbol(sc, name, len));}
-s7_pointer s7i_initial_value(s7_pointer symbol) {return(initial_value(symbol));}
-void s7i_set_initial_value(s7_pointer symbol, s7_pointer value) {set_initial_value(symbol, value);}
-bool s7i_initial_value_is_defined(s7_scheme *sc, s7_pointer symbol) {return(initial_value_is_defined(sc, symbol));}
 
 /* -------------------------------- symbol? -------------------------------- */
 
-s7_pointer s7_name_to_value(s7_scheme *sc, const char *name) {return(s7_symbol_value(sc, make_symbol_with_strlen(sc, name)));}
 /* should this also handle non-symbols such as "+nan.0"? */
 
 
@@ -2190,44 +1860,14 @@ s7_pointer s7_name_to_value(s7_scheme *sc, const char *name) {return(s7_symbol_v
 s7_pointer nil_string; /* permanent "" */
 /* nil_vector is complicated by the many vector types, and s7test assumes it is mutable! and not eq? to other nil_vectors (watch out for add_vector!) */
 
-s7_pointer s7i_nil_string(void) {return(nil_string);}
 
-s7_pointer s7i_set_plist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2) {return(set_plist_2(sc, x1, x2));}
-s7_pointer s7i_set_ulist_1(s7_scheme *sc, s7_pointer x1, s7_pointer x2) {return(set_ulist_1(sc, x1, x2));}
 
-void s7i_set_string_value(s7_pointer str, const char *val) {string_value(str) = (char *)val;}
-char *s7i_string_value_ptr(s7_pointer str) {return(string_value(str));}
 
 /* string comparison bridge functions (defined after scheme_strcmp etc.) */
 
-static Inline s7_pointer inline_make_string_with_length(s7_scheme *sc, const char *str, s7_int len)
-{
-  s7_pointer new_string;
-  new_cell(sc, new_string, T_STRING | T_SAFE_PROCEDURE);
-  string_block(new_string) = inline_mallocate(sc, len + 1);
-  string_value(new_string) = (char *)block_data(string_block(new_string));
-  if (str) memcpy((void *)string_value(new_string), (const void *)str, len);
-  string_value(new_string)[len] = 0;
-  string_length(new_string) = len;
-  string_hash(new_string) = 0;
-  add_string(sc, new_string);
-  return(new_string);
-}
 
-s7_pointer make_string_with_length(s7_scheme *sc, const char *str, s7_int len)
-{
-  return(inline_make_string_with_length(sc, str, len)); /* packaged to avoid inlining everywhere */
-}
 
 /* g_string_to_symbol_1 still needed by g_symbol in s7.c */
-static inline s7_pointer g_string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_pointer caller)
-{
-  if (!is_string(str))
-    return(method_or_bust_p(sc, str, caller, sc->type_names[T_STRING]));
-  if (string_length(str) <= 0)
-    sole_arg_wrong_type_error_nr(sc, caller, str, wrap_string(sc, "a non-null string", 17));
-  return(make_symbol(sc, string_value(str), string_length(str)));
-}
 
 
 /* -------------------------------- symbol -------------------------------- */
@@ -2235,8 +1875,85 @@ s7_pointer s7i_string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer caller
 
 /* -------- symbol-initial-value -------- */
 
-s7_pointer s7_symbol_initial_value(s7_pointer symbol) {return(initial_value(symbol));}
 
+/* -------- small symbol set -------- */
+
+#if S7_DEBUGGING
+enum {set_ignore, set_begin, set_end};
+
+#if S7_DEBUGGING
+#define symbol_is_in_small_symbol_set(Sc, Sym) symbol_is_in_small_symbol_set_1(Sc, Sym, __func__, __LINE__)
+
+#define add_symbol_to_small_symbol_set(Sc, Sym) add_symbol_to_small_symbol_set_1(Sc, Sym, __func__, __LINE__)
+
+#define clear_small_symbol_set(Sc) clear_small_symbol_set_1(Sc, set_ignore, __func__, __LINE__)
+
+#define begin_small_symbol_set(Sc) clear_small_symbol_set_1(Sc, set_begin, __func__, __LINE__)
+#define end_small_symbol_set(Sc)   clear_small_symbol_set_1(Sc, set_end, __func__, __LINE__)
+
+#else
+
+#define symbol_is_in_small_symbol_set(Sc, Sym) (small_symbol_tag(Sym) == Sc->small_symbol_tag)
+
+
+
+#define begin_small_symbol_set(Sc) clear_small_symbol_set(Sc)
+#define end_small_symbol_set(Sc)
+#endif
+
+
+/* -------- big symbol set -------- */
+#define symbol_is_in_big_symbol_set(Sc, Sym) (big_symbol_tag(Sym) == Sc->big_symbol_tag)
+#define clear_big_symbol_set(Sc) Sc->big_symbol_tag++
+
+
+
+static void clear_small_symbol_set_1(s7_scheme *sc, int status, const char *func, int line)
+{
+  /* if running end is ok, begin is an error, if not running end is error, begin is ok */
+  if (status == set_begin)
+    {
+      if (sc->small_symbol_set_state == set_begin)
+	{
+	  fprintf(stderr, "%s[%d]: small_symbol_set is running but begin requested (started at %s[%d])\n",
+		  func, line, sc->small_symbol_set_func, sc->small_symbol_set_line);
+	  if (sc->stop_at_error) abort();
+	}
+      sc->small_symbol_set_func = func;
+      sc->small_symbol_set_line = line;
+    }
+  if ((status == set_end) && (sc->small_symbol_set_state == set_end))
+    fprintf(stderr, "%s[%d]: small_symbol_set is not running but end requested (started at %s[%d])\n",
+	    func, line, sc->small_symbol_set_func, sc->small_symbol_set_line);
+  sc->small_symbol_set_state = status;
+
+  if (sc->small_symbol_tag == 0) /* see comment below */
+    {
+      s7_pointer *els = vector_elements(sc->symbol_table);
+      for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++) /* clear old small_symbol_tags */
+	for (s7_pointer syms = els[i]; is_pair(syms); syms = cdr(syms))
+	  set_small_symbol_tag(car(syms), 0);
+      sc->small_symbol_tag = 1;
+    }
+  else sc->small_symbol_tag++;
+}
+
+static s7_pointer add_symbol_to_small_symbol_set_1(s7_scheme *sc, s7_pointer sym, const char *func, int line)
+{
+  if (sc->small_symbol_set_state == set_end)
+    fprintf(stderr, "%s[%d]: small_symbol_set add member but it's not running\n", func, line);
+  set_small_symbol_tag(sym, sc->small_symbol_tag);
+  return(sym);
+}
+
+static bool symbol_is_in_small_symbol_set_1(s7_scheme *sc, s7_pointer sym, const char *func, int line)
+{
+  if (sc->small_symbol_set_state == set_end)
+    fprintf(stderr, "%s[%d]: small_symbol_set membership test but it's not running\n", func, line);
+  return(small_symbol_tag(sym) == sc->small_symbol_tag);
+}
+
+#endif
 /* -------- small symbol set -------- */
 
 #if S7_DEBUGGING
@@ -2325,7 +2042,10 @@ void s7i_end_small_symbol_set(s7_scheme *sc) { end_small_symbol_set(sc); }
 s7_pointer s7i_add_symbol_to_small_symbol_set(s7_scheme *sc, s7_pointer sym) { return(add_symbol_to_small_symbol_set(sc, sym)); }
 bool s7i_symbol_is_in_small_symbol_set(s7_scheme *sc, s7_pointer sym) { return(symbol_is_in_small_symbol_set(sc, sym)); }
 
-/* -------- big symbol set -------- */
+
+
+
+
 #define symbol_is_in_big_symbol_set(Sc, Sym) (big_symbol_tag(Sym) == Sc->big_symbol_tag)
 #define clear_big_symbol_set(Sc) Sc->big_symbol_tag++
 
@@ -2335,6 +2055,7 @@ static s7_pointer add_symbol_to_big_symbol_set(s7_scheme *sc, s7_pointer sym)
   set_big_symbol_tag(sym, sc->big_symbol_tag);
   return(sym);
 }
+
 
 
 /* -------------------------------- lets/slots -------------------------------- */
@@ -2679,7 +2400,7 @@ s7_pointer lookup(s7_scheme *sc, const s7_pointer symbol) /* lookup_checked incl
 
 s7_pointer s7i_lookup_p_p(s7_scheme *sc, s7_pointer symbol) {return(lookup(sc, symbol));}
 
-static inline s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let)
+s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let)
 {
   if (let_id(let) == symbol_id(symbol))
     return(T_Slt(local_slot(symbol)));
@@ -3363,11 +3084,6 @@ s7_complex cpow(s7_complex x, s7_complex y)
   static s7_complex casinh_1(s7_complex z) {return(clog(z + csqrt(1.0 + z * z)));}
 #endif
 
-
-
-
-
-
 #if S7_DEBUGGING
 #define make_mutable_integer(Sc, N) make_mutable_integer_1(Sc, N, __func__, __LINE__)
 static s7_pointer make_mutable_integer_1(s7_scheme *sc, s7_int n, const char *func, int line)
@@ -3386,19 +3102,15 @@ s7_pointer make_mutable_integer(s7_scheme *sc, s7_int n)
   return(new_int);
 }
 
-
 #if S7_DEBUGGING
 #define make_mutable_real(Sc, N) make_mutable_real_1(Sc, N, __func__, __LINE__)
 #else
 #define make_mutable_real(Sc, N) s7_make_mutable_real(Sc, N)
 #endif
 
-
-
 /* like s7_make_complex, but keeps a zero imaginary part (R7RS: an inexact zero imaginary part is a complex, not a real) */
 
-
-
+s7_pointer c_complex_to_s7(s7_scheme *sc, s7_complex z) {return(make_complex(sc, creal(z), cimag(z)));}
 
 /* using make_ratio here is a desperate kludge trying to maintain backwards compatibility; internally we use make_ratio_with_div_check below */
 
@@ -3426,7 +3138,6 @@ s7_pointer make_mutable_integer(s7_scheme *sc, s7_int n)
  */
 
 enum {XC_OP_ADD, XC_OP_SUB, XC_OP_MUL, XC_OP_DIV};
-
 
 /* normalize num/den; false if den is 0 or a negation would overflow */
 
@@ -3473,13 +3184,10 @@ enum {XC_OP_ADD, XC_OP_SUB, XC_OP_MUL, XC_OP_DIV};
  *    but we don't currently give an error in this case -- not sure what the right thing is.
  */
 
-
-
 /* -------- optimize exponents -------- */
 
 #define MAX_POW 64 /* faster startup if 32, but much slower in tbig; also waiting until use to init_pows is faster at startup, but slower in tbig */
-
-
+static double **pepow = NULL; /* [17][MAX_POW * 2]; */
 
 
 /* dtoa (Grisu2 double-to-ASCII) is now in s7_dtoa.c */
@@ -4692,365 +4400,18 @@ s7_pointer s7i_set_vector_typer_1(s7_scheme *sc, s7_pointer args)
 #define MULTIVECTOR_TOO_MANY_ELEMENTS -1
 #define MULTIVECTOR_NOT_ENOUGH_ELEMENTS -2
 
-static int32_t traverse_vector_data(s7_scheme *sc, s7_pointer vec, s7_int flat_ref, s7_int dimension, s7_int dimensions, s7_int *sizes, s7_pointer lst)
-{
-  /* we're filling vec, we're currently looking for element flat_ref,
-   *   we're at ref in dimension of dimensions, where sizes gives the bounds, and lst is our data
-   *   #3D(((1 2 3) (4 5 6)) ((7 8 9) (10 11 12)))
-   */
-  s7_pointer vals = lst;
-  for (s7_int i = 0; i < sizes[dimension]; i++, vals = cdr(vals))
-    {
-      if (!is_pair(vals))
-	return(MULTIVECTOR_NOT_ENOUGH_ELEMENTS);
-      if (dimension == (dimensions - 1))
-	vector_setter(vec)(sc, vec, flat_ref++, car(vals));
-      else
-	{
-	  flat_ref = traverse_vector_data(sc, vec, flat_ref, dimension + 1, dimensions, sizes, car(vals));
-	  if (flat_ref < 0) return(flat_ref);
-	}}
-  return((is_null(vals)) ? flat_ref : MULTIVECTOR_TOO_MANY_ELEMENTS);
-}
 
-s7_pointer reverse_in_place_unchecked(s7_scheme *sc, s7_pointer term, s7_pointer list)
-{
-  s7_pointer p = list, result = term;
-  while (true)
-    {
-      s7_pointer q;
-      LOOP_4(if (is_null(p)) return(result); q = cdr(p); set_cdr(p, result); result = p; p = q); /* return, not break because LOOP_4 is itself a do loop */
-    }
-  return(result);
-}
 
-s7_pointer proper_list_reverse_in_place(s7_scheme *sc, s7_pointer list)
-{
-  return(reverse_in_place_unchecked(sc, sc->nil, list));
-}
 
-static no_return void multivector_error_nr(s7_scheme *sc, const char *message, s7_pointer data)
-{
-  error_nr(sc, sc->read_error_symbol,
-	   set_elist_3(sc, wrap_string(sc, "reading constant vector, ~A: ~A", 31),
-		       s7_make_string_wrapper(sc, message), data));
-}
 
-s7_pointer s7i_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data)
-{
-  /* get the dimension bounds from data, make the new vector, fill it from data
-   * dims needs to be s7_int so we can at least give correct error messages.
-   */
-  s7_pointer vals = data;
-  s7_int *sizes;
 
-  /* (#2d((1 2 3) (4 5 6)) 0 0) -> 1
-   * (#2d((1 2 3) (4 5 6)) 1 1) -> 5
-   * (#3d(((1 2) (3 4)) ((5 6) (7 8))) 1 1 0) -> 7
-   * #3d(((1 2) (3 4)) ((5 6) (7))) -> error, #3d(((1 2) (3 4)) ((5 6) (7 8 9))), #3d(((1 2) (3 4)) (5 (7 8 9))) etc
-   * but a special case: #nd() is an n-dimensional empty vector
-   */
 
-  if (dims <= 0)      /* #0d(...) #2147483649D() [if dims is int32_t this is negative] */
-    error_nr(sc, sc->out_of_range_symbol,
-	     set_elist_2(sc, wrap_string(sc, "#nD(...) dimensions, ~A, should be 1 or more", 44), wrap_integer(sc, dims)));
 
-  if (dims > sc->max_vector_dimensions) /* probably can't happen -- caught in read_sharp? */
-    error_nr(sc, sc->out_of_range_symbol,
-	     set_elist_3(sc, wrap_string(sc, "#nD(...) dimensions, ~D, should be less that (*s7* 'max-vector-dimensions): ~D", 78),
-			 wrap_integer(sc, dims), wrap_integer(sc, sc->max_vector_dimensions)));
-  if (is_null(data))  /* dims are already 0 (calloc above) */
-    return(g_make_vector(sc, set_plist_1(sc, make_list(sc, dims, int_zero))));
 
-  sc->w = sc->nil;
-  sizes = (s7_int *)Malloc(dims * sizeof(s7_int));
-  for (s7_int i = 0; i < dims; i++)
-    {
-      sizes[i] = proper_list_length(vals);
-      sc->w = cons(sc, make_integer(sc, sizes[i]), sc->w);
-      vals = car(vals);
-      if ((i < (dims - 1)) &&
-	  (!is_pair(vals)))
-	{
-	  free(sizes);
-	  multivector_error_nr(sc, "we need a list that fully specifies the vector's elements", data);
-	}}
-  {
-    s7_pointer vec = g_make_vector(sc, set_plist_1(sc, sc->w = proper_list_reverse_in_place(sc, sc->w)));
-    s7_int vec_loc = gc_protect_1(sc, vec);
-    s7_int err;
-    sc->w = sc->unused;
-    /* now fill the vector checking that all the lists match */
-    err = traverse_vector_data(sc, vec, 0, 0, dims, sizes, data);
-    free(sizes);
-    s7_gc_unprotect_at(sc, vec_loc);
-    if (err < 0)
-      multivector_error_nr(sc, (err == MULTIVECTOR_TOO_MANY_ELEMENTS) ? "found too many elements" : "not enough elements found", data);
-    return(vec);
-  }
-}
 
-s7_pointer s7i_int_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data)
-{
-  s7_pointer *src;
-  s7_int len;
-  sc->value = g_multivector(sc, dims, data);
-  src = (s7_pointer *)vector_elements(sc->value);
-  len = vector_length(sc->value);
-  for (s7_int i = 0; i < len; i++)
-    if (!is_t_integer(src[i]))
-      type_error_nr(sc, wrap_string(sc, "#i(...)", 7), i + 1, src[i], sc->type_names[T_INTEGER]);
-  sc->args = s7i_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), int_zero), sc->make_int_vector_symbol);
-  return(s7_copy_1(sc, sc->int_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
-}
 
-s7_pointer s7i_byte_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data)
-{
-  s7_pointer *src;
-  s7_int len;
-  sc->value = g_multivector(sc, dims, data);
-  src = (s7_pointer *)vector_elements(sc->value);
-  len = vector_length(sc->value);
-  for (s7_int i = 0; i < len; i++)
-    if (!is_byte(src[i]))
-      type_error_nr(sc, wrap_string(sc, "#u8(...)", 8), i + 1, src[i], wrap_string(sc, "a byte", 6));
-  sc->args = s7i_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), int_zero), sc->make_byte_vector_symbol);
-  return(s7_copy_1(sc, sc->byte_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
-}
 
-s7_pointer s7i_float_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data)
-{
-  s7_pointer *src;
-  s7_int len;
-  sc->value = g_multivector(sc, dims, data);
-  src = (s7_pointer *)vector_elements(sc->value);
-  len = vector_length(sc->value);
-  for (s7_int i = 0; i < len; i++)
-    if (!is_real(src[i]))
-      type_error_nr(sc, wrap_string(sc, "#r(...)", 7), i + 1, src[i], sc->type_names[T_REAL]);
-  sc->args = s7i_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), real_zero), sc->make_float_vector_symbol);
-  return(s7_copy_1(sc, sc->float_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
-}
 
-s7_pointer s7i_complex_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data)
-{
-  s7_pointer *src;
-  s7_int len;
-  sc->value = g_multivector(sc, dims, data);
-  src = (s7_pointer *)vector_elements(sc->value);
-  len = vector_length(sc->value);
-  for (s7_int i = 0; i < len; i++)
-    if (!is_number(src[i]))
-      type_error_nr(sc, wrap_string(sc, "#c(...)", 7), i + 1, src[i], sc->type_names[T_COMPLEX]);
-  sc->args = s7i_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), real_zero), sc->make_complex_vector_symbol);
-  return(s7_copy_1(sc, sc->complex_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
-}
-
-static Vectorized s7_pointer s7_vector_copy_1(s7_scheme *sc, s7_pointer old_vec)
-{
-  const s7_int len = vector_length(old_vec);
-  s7_pointer new_vec;
-
-  if (is_t_vector(old_vec))
-    {
-      const s7_pointer *src = (const s7_pointer *)vector_elements(old_vec);
-      if ((is_typed_vector(old_vec)) && (len > 0)) /* preserve the type info as well */
-	{
-	  if (vector_rank(old_vec) > 1)
-	    new_vec = g_make_vector(sc, set_plist_3(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)),
-						     vector_element(old_vec, 0), typed_vector_typer(old_vec)));
-	  else new_vec = g_make_vector(sc, set_plist_3(sc, make_integer(sc, len),
-							vector_element(old_vec, 0), typed_vector_typer(old_vec)));
-	}
-      else
-	if (vector_rank(old_vec) > 1)
-	  new_vec = g_make_vector(sc, set_plist_1(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec))));
-	else new_vec = make_simple_vector(sc, len);
-      /* here and in vector-fill! we have a problem with bignums -- should new bignums be allocated? (copy_proper_list also) */
-      {
-	s7_pointer *dst = (s7_pointer *)vector_elements(new_vec);
-	for (s7_int i = len; i > 0; i--) *dst++ = *src++;
-      }
-      return(new_vec);
-    }
-  if (is_float_vector(old_vec))
-    {
-      const s7_double *src = (s7_double *)float_vector_floats(old_vec);
-      s7_double *dst;
-      if (vector_rank(old_vec) > 1)
-	new_vec = s7i_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), real_zero), sc->make_float_vector_symbol);
-      else new_vec = make_simple_float_vector(sc, len);
-      dst = (s7_double *)float_vector_floats(new_vec);
-      for (s7_int i = len; i > 0; i--) *dst++ = *src++;  /* same speed as memcpy(dst, src, len * sizeof(s7_double)); */
-      return(new_vec);
-    }
-  if (is_int_vector(old_vec))
-    {
-      const s7_int *src = (s7_int *)int_vector_ints(old_vec);
-      s7_int *dst;
-      if (vector_rank(old_vec) > 1)
-	new_vec = s7i_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), int_zero), sc->make_int_vector_symbol);
-      else new_vec = make_simple_int_vector(sc, len);
-      dst = (s7_int *)int_vector_ints(new_vec);
-      for (s7_int i = len; i > 0; i--) *dst++ = *src++;
-      return(new_vec);
-    }
-  if (is_byte_vector(old_vec))
-    {
-      const uint8_t *src = (const uint8_t *)byte_vector_bytes(old_vec);
-      uint8_t *dst;
-      if (vector_rank(old_vec) > 1)
-	new_vec = s7i_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), int_zero), sc->make_byte_vector_symbol);
-      else new_vec = make_simple_byte_vector(sc, len);
-      dst = (uint8_t *)byte_vector_bytes(new_vec);
-      for (s7_int i = len; i > 0; i--) *dst++ = *src++;
-      return(new_vec);
-    }
-  if (is_complex_vector(old_vec))
-    {
-      const s7_complex *src = (s7_complex *)complex_vector_complexes(old_vec);
-      s7_complex *dst;
-      if (vector_rank(old_vec) > 1)
-	new_vec = s7i_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), real_zero), sc->make_complex_vector_symbol);
-      else new_vec = make_simple_complex_vector(sc, len);
-      dst = (s7_complex *)complex_vector_complexes(new_vec);
-      for (s7_int i = len; i > 0; i--) *dst++ = *src++;
-      return(new_vec);
-    }
-  return(NULL);
-}
-
-s7_pointer s7_vector_copy(s7_scheme *sc, s7_pointer old_vec) {return(s7_vector_copy_1(sc, old_vec));} /* repeated for Vectorized */
-
-static s7_pointer univect_ref(s7_scheme *sc, s7_pointer args, s7_pointer caller, int32_t typ)
-{
-  const s7_pointer vec = car(args);
-  s7_pointer index;
-  s7_int ind;
-
-  if (type(vec) != typ)
-    return(vector_method_or_bust(sc, vec, caller, args, sc->type_names[typ], 1));
-
-  if (vector_rank(vec) == 1)
-    {
-      index = cadr(args);
-      if (!s7_is_integer(index))
-	return(vector_method_or_bust(sc, index, caller, args, sc->type_names[T_INTEGER], 2));
-      ind = s7_integer_clamped_if_gmp(sc, index);
-      if ((ind < 0) || (ind >= vector_length(vec)))
-	sole_arg_out_of_range_error_nr(sc, caller, index, (ind < 0) ? it_is_negative_string : it_is_too_large_string);
-      if (!is_null(cddr(args)))
-	out_of_range_error_nr(sc, caller, int_two, cdr(args), too_many_indices_string);
-    }
-  else
-    {
-      s7_int i;
-      s7_pointer indices;
-      ind = 0;
-      for (indices = cdr(args), i = 0; (is_pair(indices)) && (i < vector_ndims(vec)); indices = cdr(indices), i++)
-	{
-	  s7_int n;
-	  index = car(indices);
-	  if (!s7_is_integer(index))
-	    return(vector_method_or_bust(sc, index, caller, args, sc->type_names[T_INTEGER], i + 2));
-	  n = s7_integer_clamped_if_gmp(sc, index);
-	  if ((n < 0) || (n >= vector_dimension(vec, i)))
-	    out_of_range_error_nr(sc, caller, wrap_integer(sc, i + 2), index, (n < 0) ? it_is_negative_string : it_is_too_large_string);
-	  ind += n * vector_offset(vec, i);
-	}
-      if (is_not_null(indices))
-	out_of_range_error_nr(sc, caller, int_two, cdr(args), too_many_indices_string);
-
-      /* if not enough indices, return a subvector covering whatever is left */
-      if (i < vector_ndims(vec))
-	return(subvector(sc, vec, i, ind));
-    }
-  if (typ == T_FLOAT_VECTOR)
-    return(make_real(sc, float_vector(vec, ind)));
-  if (typ == T_COMPLEX_VECTOR)
-    return(make_complex(sc, creal(complex_vector(vec, ind)), cimag(complex_vector(vec, ind))));
-  return((typ == T_INT_VECTOR) ? make_integer(sc, int_vector(vec, ind)) : small_int(byte_vector(vec, ind)));
-}
-
-static s7_pointer univect_set(s7_scheme *sc, s7_pointer args, s7_pointer caller, int32_t typ)
-{
-  const s7_pointer vec = car(args);
-  s7_pointer val, index;
-  s7_int ind;
-
-  if (type(vec) != typ)
-    return(vector_method_or_bust(sc, vec, caller, args, sc->type_names[typ], 1));
-  if (is_immutable_vector(vec))
-    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, caller, vec));
-
-  if (vector_rank(vec) > 1)
-    {
-      s7_int i;
-      s7_pointer indices;
-      ind = 0;
-      for (indices = cdr(args), i = 0; (is_pair(cdr(indices))) && (i < vector_ndims(vec)); indices = cdr(indices), i++)
-	{
-	  s7_int n;
-	  index = car(indices);
-	  if (!s7_is_integer(index))
-	    return(vector_method_or_bust(sc, index, caller, args, sc->type_names[T_INTEGER], i + 2));
-	  n = s7_integer_clamped_if_gmp(sc, index);
-	  if ((n < 0) || (n >= vector_dimension(vec, i)))
-	    out_of_range_error_nr(sc, caller, wrap_integer(sc, i + 2), index, (n < 0) ? it_is_negative_string : it_is_too_large_string);
-	  ind += n * vector_offset(vec, i);
-	}
-      if (is_not_null(cdr(indices)))
-	error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, wrap_string(sc, "too many arguments for ~A: ~S", 29), caller, args));
-      if (i != vector_ndims(vec))
-	error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, wrap_string(sc, "not enough arguments for ~A: ~S", 31), caller, args));
-      val = car(indices);
-    }
-  else
-    {
-      s7_pointer indices = cdr(args);
-      if (is_null(indices))
-	error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, wrap_string(sc, "not enough arguments for ~A: ~S", 31), caller, args));
-      /* from (set! (v) val) after optimization into op_set_opsq_a which is completely confused -- set! gets v's setter (float-vector-set!) */
-      index = car(indices);
-      if (!s7_is_integer(index))
-	return(vector_method_or_bust(sc, index, caller, args, sc->type_names[T_INTEGER], 2));
-      ind = s7_integer_clamped_if_gmp(sc, index);
-      if ((ind < 0) || (ind >= vector_length(vec)))
-	out_of_range_error_nr(sc, caller, int_two, index, (ind < 0) ? it_is_negative_string : it_is_too_large_string);
-      if (is_not_null(cddr(indices)))
-	error_nr(sc, sc->wrong_number_of_args_symbol,
-		 set_elist_3(sc, wrap_string(sc, "too many arguments for ~A: ~S", 29), caller, args));
-      val = cadr(indices);
-    }
-
-  if (typ == T_FLOAT_VECTOR)
-    {
-      if (!is_real(val))
-	return(vector_method_or_bust(sc, val, caller, args, sc->type_names[T_REAL], 3));
-      float_vector(vec, ind) = s7_real(val);
-    }
-  else
-    if (typ == T_INT_VECTOR)
-      {
-	if (!s7_is_integer(val))
-	  return(vector_method_or_bust(sc, val, caller, args, sc->type_names[T_INTEGER], 3));
-	int_vector(vec, ind) = s7_integer_clamped_if_gmp(sc, val);
-      }
-    else
-      if (typ == T_BYTE_VECTOR)
-	{
-	  if (!is_byte(val))
-	    return(vector_method_or_bust(sc, val, caller, args, sc->type_names[T_INTEGER], 3));
-	  byte_vector(vec, ind) = (uint8_t)s7_integer_clamped_if_gmp(sc, val);
-	}
-      else
-	{
-	  if (!is_number(val))
-	    return(vector_method_or_bust(sc, val, caller, args, sc->type_names[T_COMPLEX], 3));
-	  complex_vector(vec, ind) = s7_to_c_complex(val);
-	}
-  return(val);
-}
 
 
 /* -------------------------------- complex-vector-ref -------------------------------- */
@@ -36022,4 +35383,7 @@ s7_pointer s7i_safe_find_uncomplicated_symbol(s7_scheme *sc, s7_pointer s, s7_po
 bool s7i_is_goto(s7_pointer p) {return(is_goto(p));}
 bool s7i_is_continuation(s7_pointer p) {return(is_continuation(p));}
 
-s7_pointer c_complex_to_s7(s7_scheme *sc, s7_complex z) {return(make_complex(sc, creal(z), cimag(z)));}
+#ifndef S7_NO_COMPLEX_BRIDGE
+s7_double s7i_complex_vector_real(s7_pointer vec, s7_int index) { return creal(complex_vector(vec, index)); }
+s7_double s7i_complex_vector_imag(s7_pointer vec, s7_int index) { return cimag(complex_vector(vec, index)); }
+#endif
