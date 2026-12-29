@@ -198,4 +198,6 @@ bool is_proper_list_3(s7_scheme *sc, s7_pointer p);
 bool is_proper_list_4(s7_scheme *unused_sc, s7_pointer p);
 s7_pointer s7_make_list(s7_scheme *sc, s7_int len, s7_pointer init);
 s7_pointer g_object_to_string(s7_scheme *sc, s7_pointer args);
+s7_pointer g_get_output_string(s7_scheme *sc, s7_pointer args);
+
 #endif /* S7_PORT_H */

@@ -9,6 +9,19 @@
 #endif
 
 #include "s7_internal.h"
+#include "s7_gc.h"
+#include "s7_number.h"
+extern const int32_t intlen_bits[256];
+extern uint8_t uppers[256];
+extern uint8_t lowers[256];
+extern s7_pointer a_rational_string;
+extern s7_pointer a_number_string;
+s7_pointer sole_arg_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ);
+void add_semipermanent_object(s7_scheme *sc, s7_pointer obj);
+s7_pointer find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol);
+s7_pointer argument_type(s7_scheme *sc, s7_pointer arg1);
+#include "s7_gc.h"
+
 #include "s7_number.h"
 extern s7_pointer a_number_string;
 #include "s7_scheme_base.h"
@@ -1549,6 +1562,287 @@ s7_pointer geq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer 
   if ((is_t_real(arg2)) && (real(arg2) < S7_INT32_MAX) && (real(arg2) > S7_INT32_MIN))
     return(sc->geq_xf);
   return(sc->geq_2);
+}
+
+/* numpred functions migrated from s7.c */
+s7_double s7_real_part(s7_pointer x)
+{
+  switch(type(x))
+    {
+    case T_INTEGER:     return((s7_double)integer(x));
+    case T_RATIO:       return((s7_double)fraction(x));
+    case T_REAL:        return(real(x));
+    case T_COMPLEX:     return(real_part(x));
+    case T_EXACT_COMPLEX: return((s7_double)exact_complex_rl_num(x) / (s7_double)exact_complex_rl_den(x));
+    }
+  return(0.0);
+}
+
+s7_double s7_imag_part(s7_pointer x)
+{
+  if (is_t_complex(x))
+    return(imag_part(x));
+  if (is_t_exact_complex(x))
+    return((s7_double)exact_complex_im_num(x) / (s7_double)exact_complex_im_den(x));
+  return(0.0);
+}
+
+s7_int numerator_i_7p(s7_scheme *sc, s7_pointer x)
+{
+  if (is_t_ratio(x)) return(numerator(x));
+  if (is_t_integer(x)) return(integer(x));
+  return(integer(method_or_bust_p(sc, x, sc->numerator_symbol, a_rational_string)));
+}
+
+s7_int denominator_i_7p(s7_scheme *sc, s7_pointer x)
+{
+  if (is_t_ratio(x)) return(denominator(x));
+  if (is_t_integer(x)) return(1);
+  return(integer(method_or_bust_p(sc, x, sc->denominator_symbol, a_rational_string)));
+}
+
+bool is_byte(s7_pointer x) {return((s7_is_integer(x)) && (s7_integer(x) >= 0) && (s7_integer(x) < 256));}
+
+bool is_float_b(s7_pointer x) {return(is_t_real(x));}
+
+bool is_nan_b_7p(s7_scheme *sc, s7_pointer x)
+{
+  return s7_is_nan(sc, x);
+}
+
+bool is_zero(s7_pointer x)
+{
+  if (s7_is_integer(x))
+    return s7_integer(x) == 0;
+  if (s7_is_real(x))
+    return s7_real(x) == 0.0;
+  return false; /* ratios and complex numbers here are already collapsed into integers and reals */
+}
+
+bool is_positive(s7_scheme *sc, s7_pointer x)
+{
+  if (s7_is_integer(x))
+    return s7_integer(x) > 0;
+  if (s7_is_rational(x) && !s7_is_integer(x))
+    return s7_numerator(x) > 0;
+  if (s7_is_real(x))
+    return s7_real(x) > 0.0;
+  s7_wrong_type_arg_error(sc, "positive?", 1, x, "a real number");
+  return false;
+}
+
+bool is_negative(s7_scheme *sc, s7_pointer x)
+{
+  if (s7_is_integer(x))
+    return s7_integer(x) < 0;
+  if (s7_is_rational(x) && !s7_is_integer(x))
+    return s7_numerator(x) < 0;
+  if (s7_is_real(x))
+    return s7_real(x) < 0.0;
+  s7_wrong_type_arg_error(sc, "negative?", 1, x, "a real number");
+  return false;
+}
+
+int32_t integer_length(s7_int a)
+{
+  if (a < 0)
+    {
+      if (a == S7_INT64_MIN) return(63);
+      a = -a;
+    }
+  if (a < 256LL) return(intlen_bits[a]); /* in gmp, sbcl and clisp (integer-length 0) is 0 */
+  if (a < 65536LL) return(8 + intlen_bits[a >> 8]);
+  if (a < 16777216LL) return(16 + intlen_bits[a >> 16]);
+  if (a < 4294967296LL) return(24 + intlen_bits[a >> 24]);
+  if (a < 1099511627776LL) return(32 + intlen_bits[a >> 32]);
+  if (a < 281474976710656LL) return(40 + intlen_bits[a >> 40]);
+  if (a < 72057594037927936LL) return(48 + intlen_bits[a >> 48]);
+  return(56 + intlen_bits[a >> 56]);
+}
+
+s7_pointer g_integer_length(s7_scheme *sc, s7_pointer args)
+{
+
+  const s7_pointer num = car(args);
+  if (is_t_integer(num))
+    {
+      s7_int x = integer(num);
+      return((x < 0) ? small_int(integer_length(-(x + 1))) : small_int(integer_length(x)));
+    }
+  return(sole_arg_method_or_bust(sc, num, sc->integer_length_symbol, args, sc->type_names[T_INTEGER]));
+}
+
+s7_int integer_length_i_i(s7_int x) {return((x < 0) ? integer_length(-(x + 1)) : integer_length(x));}
+
+s7_pointer g_integer_decode_float(s7_scheme *sc, s7_pointer args)
+{
+
+  decode_float_t num;
+  const s7_pointer x = car(args);
+  if (is_t_real(x))
+    {
+      if (real(x) == 0.0)
+	return(list_3(sc, int_zero, int_zero, int_one));
+      num.fx = (double)real(x);
+      return(list_3(sc,
+		    make_integer_unchecked(sc, (s7_int)((num.ix & 0xfffffffffffffLL) | 0x10000000000000LL)),
+		    make_integer(sc, (s7_int)(((num.ix & 0x7fffffffffffffffLL) >> 52) - 1023 - 52)),
+		    ((num.ix & 0x8000000000000000LL) != 0) ? minus_one : int_one));
+    }
+  return(method_or_bust_p(sc, x, sc->integer_decode_float_symbol, wrap_string(sc, "a non-rational real", 19)));
+}
+
+void init_uppers(void)
+{
+  for (int32_t i = 0; i < 256; i++)
+    {
+      uppers[i] = (uint8_t)toupper(i);
+      lowers[i] = (uint8_t)tolower(i);
+    }
+}
+
+int digitp(int c) {return(((c >= '0') && (c <= '9')) ? 1 : 0);}
+
+void init_chars(void)
+{
+  s7_cell *cells = (s7_cell *)Calloc(NUM_CHARS + 1, sizeof(s7_cell));
+  chars = (s7_pointer *)Malloc((NUM_CHARS + 1) * sizeof(s7_pointer));
+  chars[0] = &cells[0];
+  eof_object = chars[0];
+  set_full_type(eof_object, T_EOF | T_IMMUTABLE | T_UNHEAP);
+  eof_name_length(eof_object) = 6;
+  eof_name(eof_object) = "#<eof>";
+  chars++;                    /* now chars[EOF] == chars[-1] == #<eof> */
+  cells++;                    /*   I tried a version without the cells array using &chars[] everywhere -- decided it was ugly */
+
+  for (int32_t i = 0; i < NUM_CHARS; i++)
+    {
+      s7_pointer cp = &cells[i];
+      uint8_t c = (uint8_t)i;
+
+      set_type_bit(cp, T_IMMUTABLE | T_CHARACTER | T_UNHEAP);
+      set_optimize_op(cp, OP_CONSTANT);
+      character(cp) = c;
+      upper_character(cp) = (uint8_t)toupper(i);
+      is_char_alphabetic(cp) = (bool)isalpha(i);
+      is_char_numeric(cp) = (bool)digitp(i);
+      is_char_whitespace(cp) = white_space[i];
+      is_char_uppercase(cp) = (((bool)isupper(i)) || ((i >= 192) && (i < 208)));
+      is_char_lowercase(cp) = (bool)islower(i);
+      chars[i] = cp;
+
+      #define make_character_name(S) memcpy((void *)(&(character_name(cp))), (const void *)(S), character_name_length(cp) = (int32_t)strlen(S))
+      switch (c)
+	{
+	case ' ':	 make_character_name("#\\space");     break;
+	case '\n':       make_character_name("#\\newline");   break;
+	case '\r':       make_character_name("#\\return");    break;
+	case '\t':       make_character_name("#\\tab");       break;
+	case '\0':       make_character_name("#\\null");      break;
+	case (char)0x1b: make_character_name("#\\escape");    break;
+	case (char)0x7f: make_character_name("#\\delete");    break;
+	case (char)7:    make_character_name("#\\alarm");     break;
+	case (char)8:    make_character_name("#\\backspace"); break;
+	default:
+          #define P_SIZE 12
+	  character_name_length(cp) = snprintf((char *)(&(character_name(cp))), P_SIZE, ((c < 32) || (c >= 127)) ? "#\\x%x" : "#\\%c", c);
+	  break;
+	}}
+}
+
+s7_pointer s7_make_character(s7_scheme *sc, uint32_t c) {
+  if (c < 256) return(chars[c]);
+  if (!sc->unicode_chars_table)
+    {
+      sc->unicode_chars_table = s7_make_hash_table(sc, 128);
+      s7_gc_protect(sc, sc->unicode_chars_table);
+      if (mark_function[T_CHARACTER] == mark_noop)
+        mark_function[T_CHARACTER] = just_mark;
+    }
+  {
+    s7_pointer key = s7_make_integer(sc, (s7_int)c);
+    s7_pointer val = s7_hash_table_ref(sc, sc->unicode_chars_table, key);
+    if (val != sc->F)
+      return(val);
+    {
+      s7_pointer cp;
+      new_cell(sc, cp, T_CHARACTER | T_IMMUTABLE);
+      character(cp) = c;
+      upper_character(cp) = c;
+      is_char_alphabetic(cp) = false;
+      is_char_numeric(cp) = false;
+      is_char_whitespace(cp) = false;
+      is_char_uppercase(cp) = false;
+      is_char_lowercase(cp) = false;
+      if (c < 32 || (c >= 127 && c < 160))
+        character_name_length(cp) = snprintf((char *)(&(character_name(cp))), 12, "#\\x%x", c);
+      else
+        {
+          char buf[12];
+          int len = 2;
+          buf[0] = '#';
+          buf[1] = '\\';
+          if (c < 0x80)
+            buf[len++] = c;
+          else if (c < 0x800)
+            {
+              buf[len++] = 0xC0 | (c >> 6);
+              buf[len++] = 0x80 | (c & 0x3F);
+            }
+          else if (c < 0x10000)
+            {
+              buf[len++] = 0xE0 | (c >> 12);
+              buf[len++] = 0x80 | ((c >> 6) & 0x3F);
+              buf[len++] = 0x80 | (c & 0x3F);
+            }
+          else
+            {
+              buf[len++] = 0xF0 | (c >> 18);
+              buf[len++] = 0x80 | ((c >> 12) & 0x3F);
+              buf[len++] = 0x80 | ((c >> 6) & 0x3F);
+              buf[len++] = 0x80 | (c & 0x3F);
+            }
+          character_name_length(cp) = len;
+          memcpy((void *)(&(character_name(cp))), buf, len);
+        }
+      add_semipermanent_object(sc, cp);
+      s7_hash_table_set(sc, sc->unicode_chars_table, key, cp);
+      return(cp);
+    }
+  }
+}
+
+bool s7_is_character(s7_pointer c) {return(is_character(c));}
+
+uint32_t s7_character(s7_pointer c) {return(character(c));}
+
+static bool returns_char(s7_scheme *sc, s7_pointer arg) {return(argument_type(sc, arg) == sc->is_char_symbol);}
+
+s7_pointer char_equal_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  if (args != 2) return(func);
+    {
+      const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
+      if (returns_char(sc, arg1))
+	{
+	  if (returns_char(sc, arg2)) return(sc->simple_char_eq);
+	  return(sc->simple_char_eq1);
+	}
+      else
+	if (returns_char(sc, arg2)) return(sc->simple_char_eq2);
+    }
+  return(sc->char_equal_2);
+}
+
+s7_pointer char_less_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)    {return((args == 2) ? sc->char_less_2 : func);}
+
+s7_pointer char_greater_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr) {return((args == 2) ? sc->char_greater_2 : func);}
+
+s7_pointer char_position_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  if ((is_character(cadr(expr))) && ((args == 2) || (args == 3)))
+    return(sc->char_position_csi);
+  return(func);
 }
 
 
