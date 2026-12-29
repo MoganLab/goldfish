@@ -3944,7 +3944,6 @@ s7_pointer block_to_string(s7_scheme *sc, block_t *block, s7_int len) {return(in
 
 bool is_zero(s7_pointer x);
 bool is_positive(s7_scheme *sc, s7_pointer x);
-static bool is_positive(s7_scheme *sc, s7_pointer x);
 bool is_negative(s7_scheme *sc, s7_pointer x);
 
 /* is_NaN is declared in s7_scheme_inexact.h and defined in s7_scheme_inexact.c */
