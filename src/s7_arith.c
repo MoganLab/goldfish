@@ -21,6 +21,7 @@ void add_semipermanent_object(s7_scheme *sc, s7_pointer obj);
 s7_pointer find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol);
 s7_pointer argument_type(s7_scheme *sc, s7_pointer arg1);
 #include "s7_gc.h"
+
 #include "s7_number.h"
 extern s7_pointer a_number_string;
 #include "s7_scheme_base.h"
@@ -1843,3 +1844,5 @@ s7_pointer char_position_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
     return(sc->char_position_csi);
   return(func);
 }
+
+
