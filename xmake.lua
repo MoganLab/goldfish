@@ -263,6 +263,7 @@ target ("goldfish") do
     add_files ("src/s7_c_object_type.c", {languages = "c11"})
     add_files ("src/s7_syntax_rules.c", {languages = "c11"})
     add_files ("src/s7_stacktrace.c", {languages = "c11"})
+    add_files ("src/s7_check_tc.c", {languages = "c11"})
     add_files ("src/s7_fx_tree.c", {languages = "c11"})
     add_files ("src/library_liii_random.c", {languages = "c11"})
     add_packages("tbox")
