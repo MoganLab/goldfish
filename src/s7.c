@@ -5072,99 +5072,9 @@ s7_pointer object_to_let_p_p(s7_scheme *sc, s7_pointer obj);
 /* ---------------- object->let ---------------- */
 
 
-void hash_table_checker_to_let(s7_scheme *sc, s7_pointer let, s7_pointer table)
-{
-  if ((hash_table_checker(table) == hash_eq) ||
-      (hash_table_checker(table) == hash_c_function) ||
-      (hash_table_checker(table) == hash_closure) ||
-      (hash_table_checker(table) == hash_equal_eq) ||
-      (hash_table_checker(table) == hash_equal_syntax) ||
-      (hash_table_checker(table) == hash_symbol))
-    s7_varlet(sc, let, sc->function_symbol, sc->is_eq_symbol);
-  else
-    if (hash_table_checker(table) == hash_eqv)
-      s7_varlet(sc, let, sc->function_symbol, sc->is_eqv_symbol);
-    else
-      if ((hash_table_checker(table) == hash_equal) ||
-	  (hash_table_checker(table) == hash_empty))
-	s7_varlet(sc, let, sc->function_symbol, sc->is_equal_symbol);
-      else
-	if (hash_table_checker(table) == hash_equivalent)
-	  s7_varlet(sc, let, sc->function_symbol, sc->is_equivalent_symbol);
-	else
-	  if ((hash_table_checker(table) == hash_number_num_eq) ||
-	      (hash_table_checker(table) == hash_int) ||
-	      (hash_table_checker(table) == hash_float))
-	    s7_varlet(sc, let, sc->function_symbol, sc->num_eq_symbol);
-	  else
-	    if (hash_table_checker(table) == hash_string)
-	      s7_varlet(sc, let, sc->function_symbol, sc->string_eq_symbol);
-	    else
-	      if (hash_table_checker(table) == hash_char)
-		s7_varlet(sc, let, sc->function_symbol, sc->char_eq_symbol);
-}
 
-s7_pointer hash_table_to_let(s7_scheme *sc, s7_pointer table)
-{
-  s7_pointer let;
-  s7_int gc_loc;
-  if (!sc->entries_symbol)
-    {
-      sc->entries_symbol = make_symbol(sc, "entries", 7);
-      sc->weak_symbol = make_symbol(sc, "weak", 4);
-    }
-  let = internal_inlet(sc, 10, sc->value_symbol, table,
-		       sc->type_symbol, sc->is_hash_table_symbol,
-		       sc->size_symbol, s7_length(sc, table),
-		       sc->entries_symbol, make_integer(sc, hash_table_entries(table)),
-		       sc->is_mutable_symbol, make_boolean(sc, !is_immutable_hash_table(table)));
-  gc_loc = gc_protect_1(sc, let);
-  if (is_weak_hash_table(table))
-    s7_varlet(sc, let, sc->weak_symbol, sc->T);
 
-  if (is_typed_hash_table(table))
-    {
-      const s7_pointer checker = hash_table_procedures_checker(table);
-      if (checker == sc->T)  /* perhaps typed because typers were set, but not checker/mapper */
-	hash_table_checker_to_let(sc, let, table);
-      else s7_varlet(sc, let, sc->function_symbol, list_2(sc, checker, hash_table_procedures_mapper(table)));
-      s7_varlet(sc, let, sc->signature_symbol,
-	            (is_typed_hash_table(table)) ?
-		      list_3(sc,
-			     hash_table_typer_symbol(sc, hash_table_value_typer(table)),
-			     sc->is_hash_table_symbol,
-			     hash_table_typer_symbol(sc, hash_table_key_typer(table))) :
- 	              sc->hash_table_signature);
-    }
-  else hash_table_checker_to_let(sc, let, table);
 
-#if S7_DEBUGGING
-  if (hash_table_entries(table) > 0)
-    {
-      s7_int max_len = 0, zeros = 0, ones = 0, twos = 0, biggies = 0;
-      const s7_int hash_len = (s7_int)hash_table_size(table);
-      for (s7_int i = 0; i < hash_len; i++)
-	{
-	  hash_entry_t *entry = hash_table_element(table, i);
-	  s7_int entries;
-	  for (entries = 0; entry; entry = hash_entry_next(entry), entries++);
-	  if (entries == 0) zeros++; else
-	    if (entries == 1) ones++;  else
-	      if (entries == 2) twos++; else
-		biggies++;
-	  if (entries > max_len) max_len = entries;
-	}
-      s7_varlet(sc, let, make_symbol(sc, "hash-stats:empty|1|2|n|most", 27),
-		cons(sc, make_integer(sc, zeros),
-		     cons(sc, make_integer(sc, ones),
-			  cons(sc, make_integer(sc, twos),
-			       cons(sc, make_integer(sc, biggies),
-				    cons(sc, make_integer(sc, max_len), sc->nil))))));
-    }
-#endif
-  s7_gc_unprotect_at(sc, gc_loc);
-  return(let);
-}
 
 /* bridge functions for s7_scheme_predicate.c migration (round 2) */
 s7_pointer s7i_cyclic_sequences_p_p(s7_scheme *sc, s7_pointer p) {return(cyclic_sequences_p_p(sc, p));}
