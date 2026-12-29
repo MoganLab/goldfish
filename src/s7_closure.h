@@ -22,4 +22,19 @@ bool is_aritable_b_7pp(s7_scheme *sc, s7_pointer func, s7_pointer num_args);
 int32_t arity_to_int(s7_scheme *sc, s7_pointer clo);
 s7_pointer g_dilambda(s7_scheme *sc, s7_pointer args);
 s7_pointer g_is_aritable(s7_scheme *sc, s7_pointer args);
+
+/* Functions migrated from src/s7.c */
+s7_pointer s7_define_macro(s7_scheme *sc, const char *name, s7_function fnc, s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc);
+s7_pointer s7_define_expansion(s7_scheme *sc, const char *name, s7_function fnc, s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc);
+bool s7_is_macro(s7_scheme *sc, s7_pointer mac);
+bool is_macro_b(s7_pointer mac);
+s7_pointer s7_macroexpand(s7_scheme *sc, s7_pointer mac, s7_pointer args);
+const char *s7_documentation(s7_scheme *sc, s7_pointer obj);
+const char *s7_set_documentation(s7_scheme *sc, s7_pointer sym, const char *new_doc);
+const char *s7_help(s7_scheme *sc, s7_pointer obj);
+s7_pointer g_signature(s7_scheme *sc, s7_pointer args);
+s7_pointer s7_signature(s7_scheme *sc, s7_pointer func);
+void op_unwind_output(s7_scheme *sc);
+void op_unwind_input(s7_scheme *sc);
+s7_pointer g_documentation(s7_scheme *sc, s7_pointer args);
 #endif
