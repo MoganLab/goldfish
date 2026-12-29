@@ -56,4 +56,24 @@ s7_pointer s7_define_variable_with_documentation(s7_scheme *sc, const char *name
 s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer let, const char *name, s7_pointer value);
 s7_pointer s7_define_constant(s7_scheme *sc, const char *name, s7_pointer value);
 s7_pointer s7_define_constant_with_documentation(s7_scheme *sc, const char *name, s7_pointer value, const char *help);
+
+/* Functions migrated from src/s7.c */
+s7_uint raw_string_hash(const uint8_t *key, s7_int len) /* used in symbols, hash-tables */;
+s7_pointer inline_make_symbol(s7_scheme *sc, const char *name, s7_int len) /* inline out: ca 40=2% in tload */;
+s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len);
+s7_pointer s7_make_symbol(s7_scheme *sc, const char *name);
+bool is_gensym_b_p(s7_pointer g);
+s7_pointer s7i_make_symbol_with_length(s7_scheme *sc, const char *name, s7_int len);
+s7_pointer s7i_initial_value(s7_pointer symbol);
+void s7i_set_initial_value(s7_pointer symbol, s7_pointer value);
+bool s7i_initial_value_is_defined(s7_scheme *sc, s7_pointer symbol);
+s7_pointer s7_name_to_value(s7_scheme *sc, const char *name);
+s7_pointer s7i_nil_string(void);
+s7_pointer s7i_set_plist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2);
+s7_pointer s7i_set_ulist_1(s7_scheme *sc, s7_pointer x1, s7_pointer x2);
+void s7i_set_string_value(s7_pointer str, const char *val);
+char *s7i_string_value_ptr(s7_pointer str);
+s7_pointer make_string_with_length(s7_scheme *sc, const char *str, s7_int len);
+s7_pointer g_string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_pointer caller);
+s7_pointer s7_symbol_initial_value(s7_pointer symbol);
 #endif /* S7_SYMBOL_H */
