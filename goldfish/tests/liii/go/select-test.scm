@@ -51,7 +51,6 @@
         ((chan-recv! ch2 v) (set! hit-else 'ch2))
         (else (set! hit-else #t))
 ) ;select
-
 (check hit-else => #t)
 
 ;; 2. 测试 chan-recv! 就绪分支
@@ -62,7 +61,6 @@
         ((chan-recv! ch2 v) (set! recv-val "wrong"))
         (else (set! recv-val "else"))
 ) ;select
-
 (check recv-val => "hello-select")
 
 ;; 3. 测试 chan-send! 就绪分支
@@ -70,11 +68,9 @@
 (define ch-send (make-chan 1))
 
 (define sent-ok #f)
-
 (select ((chan-send! ch-send 999) (set! sent-ok #t))
         (else (set! sent-ok #f))
 ) ;select
-
 (check sent-ok => #t)
 (check (chan-recv! ch-send) => 999)
 
@@ -83,11 +79,9 @@
 (define timeout-hit #f)
 
 (define ch-empty (make-chan 1))
-
 (select ((chan-recv! ch-empty v) (set! timeout-hit 'recv))
         (timeout 50 (set! timeout-hit 'timeout))
 ) ;select
-
 (check timeout-hit => 'timeout)
 
 ;; 5. 测试多核并发下的 select：后台协程延迟发送，主协程 select 阻塞命中
@@ -106,7 +100,6 @@
 (select ((chan-recv! ch-async msg) (set! async-result msg))
         (timeout 2000 (set! async-result 'timed-out))
 ) ;select
-
 (check async-result => "async-ready")
 
 ;; 6. 测试表达式只求值一次（符合 Go 语义，避免轮询重复求值）
@@ -122,7 +115,6 @@
 (select
  ((chan-send! ch-once (get-test-val)) #t)
 ) ;select
-
 (check eval-count => 1)
 (check (chan-recv! ch-once) => "my-eval-val")
 
@@ -208,7 +200,6 @@
           (else 'arrow-else)
   ) ;select
 ) ;define
-
 (check arrow-res => 123)
 
 ;; 13. 测试 ((chan-recv! ch) => proc) 未就绪时命中 else
@@ -218,7 +209,6 @@
           (else 'hit-arrow-else)
   ) ;select
 ) ;define
-
 (check arrow-else-res => 'hit-arrow-else)
 
 ;; 14. 测试 ((timeout ms) => proc) 形式：就绪且传递实际毫秒数
@@ -257,27 +247,21 @@
   (eval '(select ((chan-recv! ch-arrow1) => arrow-handler) (else 1) (else 2)))
 ) ;check-catch
 
-(check-catch 'syntax-error
-  (eval '(select ((chan-recv! ch-arrow1) => arrow-handler)
-                 (timeout 100 1)
-                 (else 2))
-  ) ;eval
-) ;check-catch
-
-(check-catch 'syntax-error
-  (eval '(select ((chan-recv! ch-arrow1) => arrow-handler)
-                 ((timeout 100) 1)
-                 (else 2))
-  ) ;eval
-) ;check-catch
-
-(check-catch 'syntax-error
-  (eval '(select ((chan-recv! ch-arrow1) => arrow-handler)
-                 ((timeout 100) 1)
-                 ((timeout 200) 2))
-  ) ;eval
-) ;check-catch
-
+(define (bad-select-err form)
+  (check-catch 'syntax-error (eval form))
+) ;define
+(bad-select-err '(select ((chan-recv! ch-arrow1) => arrow-handler)
+                         (timeout 100 1)
+                         (else 2))
+) ;bad-select-err
+(bad-select-err '(select ((chan-recv! ch-arrow1) => arrow-handler)
+                         ((timeout 100) 1)
+                         (else 2))
+) ;bad-select-err
+(bad-select-err '(select ((chan-recv! ch-arrow1) => arrow-handler)
+                         ((timeout 100) 1)
+                         ((timeout 200) 2))
+) ;bad-select-err
 (check-catch 'syntax-error
   (eval '(select ((chan-recv! ch-arrow1) => arrow-handler)
                  ((timeout 100) => 1 2))
@@ -295,7 +279,6 @@
 (define fair-recv-count-a 0)
 
 (define fair-recv-count-b 0)
-
 (let loop
   ((i 0))
   (when (< i 200)
@@ -312,8 +295,6 @@
     (loop (+ i 1))
   ) ;when
 ) ;let
-
-;; 200 次采样中，两个分支均应被充分选中（各在 40~160 之间），不能出现一侧为 0 的饥饿现象
 (check (> fair-recv-count-a 40) => #t)
 (check (> fair-recv-count-b 40) => #t)
 
@@ -323,13 +304,10 @@
 
 (define ch-fair-w (make-chan 1))
 (chan-send! ch-fair-r "R")
-;; ch-fair-r 满，可读
-;; ch-fair-w 为空，可写
 
 (define fair-mix-recv-count 0)
 
 (define fair-mix-send-count 0)
-
 (let loop
   ((i 0))
   (when (< i 200)
@@ -346,8 +324,6 @@
     (loop (+ i 1))
   ) ;when
 ) ;let
-
-;; 200 次采样中，recv 与 send 均应被充分选中（避免 recv 独占）
 (check (> fair-mix-recv-count 40) => #t)
 (check (> fair-mix-send-count 40) => #t)
 
@@ -382,8 +358,6 @@
 (chan-send! ch-multi-s2 'occupy)
 
 (define multi-send-payload '(alpha (1 2) (beta 3)))
-
-;; 只有 ch-multi-s2 腾出空间后 select 才能发送成功
 (chan-recv! ch-multi-s2)
 (select ((chan-send! ch-multi-s1 multi-send-payload) 's1)
         ((chan-send! ch-multi-s2 multi-send-payload) 's2)
@@ -391,5 +365,36 @@
 ) ;select
 (check (chan-recv! ch-multi-s2 1000 'timeout) => multi-send-payload)
 (check (chan-recv! ch-multi-s1 100) => 'occupy)
+
+;; 22. 自配对防护：同一 select 的 send 与 recv 在无缓冲通道上不能互相配对
+(let ((ch (make-chan 0)))
+  (check (select ((chan-send! ch 42) 'sent)
+                 ((chan-recv! ch v) v)
+                 (else 'idle)
+         ) ;select
+    =>
+    'idle
+  ) ;check
+  (check (select ((chan-send! ch 42) 'sent)
+                 ((chan-recv! ch v) v)
+                 (timeout 50 'expired)
+         ) ;select
+    =>
+    'expired
+  ) ;check
+) ;let
+
+;; 23. 自配对防护：同一 select 同时含复合载荷 send 与 recv 时不得自我交付
+(let ((ch (make-chan 0)) (payload '(1 2 (3 4) #(5 6))))
+  (check (select ((chan-send! ch payload) 'sent)
+                 ((chan-recv! ch v) v)
+                 (else 'idle)
+         ) ;select
+    =>
+    'idle
+  ) ;check
+  (check payload => '(1 2 (3 4) #(5 6)))
+  (check (chan-try-recv! ch 'empty) => 'empty)
+) ;let
 
 (check-report)
