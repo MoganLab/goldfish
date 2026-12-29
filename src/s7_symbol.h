@@ -76,5 +76,4 @@ char *s7i_string_value_ptr(s7_pointer str);
 s7_pointer make_string_with_length(s7_scheme *sc, const char *str, s7_int len);
 s7_pointer g_string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_pointer caller);
 s7_pointer s7_symbol_initial_value(s7_pointer symbol);
-/* inline */ void clear_small_symbol_set(s7_scheme *sc);
 #endif /* S7_SYMBOL_H */

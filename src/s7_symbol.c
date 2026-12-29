@@ -707,18 +707,6 @@ s7_pointer s7_symbol_initial_value(s7_pointer symbol) {return(initial_value(symb
 
 
 
-/* inline */ void clear_small_symbol_set(s7_scheme *sc)
-{
-  if (sc->small_symbol_tag == 0) /* or 2^32 - 1, but that's much slower than checking for 0 -- unsigned wrap around is defined in C */
-    {
-      s7_pointer *els = vector_elements(sc->symbol_table);
-      for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++) /* clear old small_symbol_tags */
-	for (s7_pointer syms = els[i]; is_pair(syms); syms = cdr(syms))
-	  set_small_symbol_tag(car(syms), 0);
-      sc->small_symbol_tag = 1;
-    }
-  else sc->small_symbol_tag++;
-}
 
 
 
