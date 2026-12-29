@@ -17,6 +17,21 @@
 
 #include "s7_internal.h"
 #include "s7_gc.h"
+s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init);
+#include "s7_number.h"
+#include "s7_list_core.h"
+#include "s7_debug.h"
+#include "s7_internal_helpers.h"
+#define FORMAT_PORT_LENGTH (s7i_FORMAT_PORT_LENGTH())
+#define set_gc_protected2(Sc, Val) ((Sc)->stack_end[-4] = (Val))
+extern s7_pointer it_is_too_large_string;
+extern s7_pointer it_is_too_small_string;
+extern s7_pointer a_non_negative_integer_string;
+s7_pointer method_or_bust_pp(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer x1, s7_pointer x2, s7_pointer typ, int32_t num);
+block_t *mallocate(s7_scheme *sc, s7_int bytes);
+s7_pointer start_and_end(s7_scheme *sc, s7_pointer caller, s7_pointer args, int32_t position, s7_pointer index_args, s7_int *start, s7_int *end);
+s7_pointer vector_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ, int32_t num);
+#include "s7_gc.h"
 #include "s7_reader.h"
 #include "s7_scheme_file.h"
 #include "s7_symbol.h"
@@ -1756,3 +1771,469 @@ void op_call_with_output_string(s7_scheme *sc)
   sc->code = opt2_pair(sc->code);
 }
 
+/* Functions migrated from src/s7.c */
+s7_pointer pair_append(s7_scheme *sc, s7_pointer a, s7_pointer b)
+{
+  s7_pointer p = cdr(a), tp;
+  gc_protect_via_stack(sc, b);
+  if (is_null(p))
+    tp = cons(sc, car(a), b);
+  else
+    {
+      s7_pointer np;
+      tp = list_1(sc, car(a));
+      set_gc_protected2(sc, tp);
+      for (np = tp; is_pair(p); p = cdr(p), np = cdr(np))
+	set_cdr(np, list_1(sc, car(p)));
+      set_cdr(np, b);
+    }
+  unstack_gc_protect(sc);
+  return(tp);
+}
+
+bool s7i_port_is_closed(s7_pointer p) { return port_is_closed(p); }
+
+void s7i_port_set_binary(s7_pointer p, bool val) { port_set_binary(p, val); }
+
+void s7i_port_write_character(s7_scheme *sc, char c, s7_pointer port)
+{
+  port_write_character(port)(sc, c, port);
+}
+
+void s7i_port_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer port)
+{
+  port_write_string(port)(sc, str, len, port);
+}
+
+void s7i_port_write_unicode_char(s7_scheme *sc, uint32_t c, s7_pointer port)
+{
+  port_write_unicode_char(sc, c, port);
+}
+
+s7_pointer s7i_start_and_end(s7_scheme *sc, s7_pointer caller, s7_pointer args, int32_t position, s7_pointer index_args, s7_int *start, s7_int *end)
+{
+  return start_and_end(sc, caller, args, position, index_args, start, end);
+}
+
+s7_pointer s7i_vector_start_and_end(s7_scheme *sc, s7_pointer caller, s7_pointer args, int32_t position, s7_pointer index_args, s7_int *start, s7_int *end)
+{
+  const s7_pointer pstart = car(index_args);
+  s7_int index;
+
+  if (!s7_is_integer(pstart))
+    return(vector_method_or_bust(sc, pstart, caller, args, sc->type_names[T_INTEGER], position));
+  index = s7_integer_clamped_if_gmp(sc, pstart);
+  if ((index < 0) ||
+      (index > *end))
+    out_of_range_error_nr(sc, caller, small_int(position), pstart, (index < 0) ? it_is_negative_string : it_is_too_large_string);
+  *start = index;
+
+  if (is_pair(cdr(index_args)))
+    {
+      const s7_pointer pend = cadr(index_args);
+      if (!s7_is_integer(pend))
+	return(vector_method_or_bust(sc, pend, caller, args, sc->type_names[T_INTEGER], position + 1));
+      index = s7_integer_clamped_if_gmp(sc, pend);
+      if ((index < *start) ||
+	  (index > *end))
+	out_of_range_error_nr(sc, caller, small_int(position + 1), pend, (index < *start) ? it_is_too_small_string : it_is_too_large_string);
+      *end = index;
+    }
+  return(sc->unused);
+}
+
+bool s7i_is_unused(s7_scheme *sc, s7_pointer p)
+{
+  return p == sc->unused;
+}
+
+s7_pointer s7i_method_or_bust_p(s7_scheme *sc, s7_pointer obj, const char *method_name, const char *type_name)
+{
+  return method_or_bust_p(sc, obj, s7_make_symbol(sc, method_name), wrap_string(sc, type_name, safe_strlen(type_name)));
+}
+
+s7_pointer s7i_method_or_bust_pp(s7_scheme *sc, s7_pointer obj, const char *method_name, s7_pointer x1, s7_pointer x2, const char *type_name, s7_int arg_pos)
+{
+  return method_or_bust_pp(sc, obj, s7_make_symbol(sc, method_name), x1, x2, wrap_string(sc, type_name, safe_strlen(type_name)), (int32_t)arg_pos);
+}
+
+void s7i_division_by_zero_error(s7_scheme *sc, const char *caller, s7_pointer x, s7_pointer y)
+{
+  division_by_zero_error_2_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), x, y);
+}
+
+bool s7i_is_subvector(s7_pointer p) {return(is_subvector(p));}
+
+s7_pointer s7i_int_one(s7_scheme *sc) {(void)sc; return(int_one);}
+
+s7_int s7i_subvector_position(s7_pointer p)
+{
+  if (is_subvector(p))
+    switch (type(p))
+      {
+      case T_VECTOR:         return((s7_int)(vector_elements(p) - vector_elements(subvector_vector(p))));
+      case T_INT_VECTOR:     return((s7_int)(int_vector_ints(p) - int_vector_ints(subvector_vector(p))));
+      case T_FLOAT_VECTOR:   return((s7_int)(float_vector_floats(p) - float_vector_floats(subvector_vector(p))));
+      case T_COMPLEX_VECTOR: return((s7_int)(complex_vector_complexes(p) - complex_vector_complexes(subvector_vector(p))));
+      case T_BYTE_VECTOR:    return((s7_int)(byte_vector_bytes(p) - byte_vector_bytes(subvector_vector(p))));
+      }
+  return(-1);
+}
+
+s7_pointer s7i_subvector_vector(s7_scheme *sc, s7_pointer p) {return(subvector_vector(p));}
+
+bool s7i_is_typed_t_vector(s7_pointer p) {return(is_typed_t_vector(p));}
+
+s7_pointer s7i_typed_vector_typer(s7_scheme *sc, s7_pointer p) {return(typed_vector_typer(p));}
+
+static s7_pointer new_format_port(s7_scheme *sc)
+{
+  const s7_int len = FORMAT_PORT_LENGTH;
+  block_t *block = mallocate(sc, len);
+  block_t *b = mallocate_port(sc);
+  const s7_pointer port = alloc_pointer(sc);
+  set_full_type(port, T_OUTPUT_PORT);
+  port_block(port) = b;
+  port_port(port) = (port_t *)block_data(b);
+  port_type(port) = string_port;
+  port_set_binary(port, false);
+  port_set_closed(port, false);
+  port_data_size(port) = len;
+  port_next(port) = NULL;
+  port_data(port) = (uint8_t *)(block_data(block));
+  port_data_block(port) = block;
+  port_data(port)[0] = '\0';
+  port_position(port) = 0;
+  port_needs_free(port) = false;
+  port_port(port)->pf = &output_string_functions;
+#if S7_DEBUGGING
+  sc->format_ports_allocated++;
+#endif
+  return(port);
+}
+
+s7_pointer open_format_port(s7_scheme *sc)
+{
+  s7_pointer port = sc->format_ports;
+  if (!port) return(new_format_port(sc));
+  sc->format_ports = (s7_pointer)(port_next(port));
+  port_position(port) = 0;
+  port_data(port)[0] = '\0';
+  return(port);
+}
+
+void close_format_port(s7_scheme *sc, s7_pointer port)
+{
+  port_next(port) = (struct block_t *)(sc->format_ports);
+  sc->format_ports = port;
+}
+
+char *s7_object_to_c_string(s7_scheme *sc, s7_pointer obj)
+{
+  char *str;
+  s7_pointer strport;
+  s7_int len;
+
+  
+  if ((sc->safety > no_safety) &&
+      (!s7_is_valid(sc, obj)))
+    s7_warn(sc, 256, "the second argument to %s (the object): %p, is not an s7 object\n", __func__, obj);
+
+  strport = open_format_port(sc);
+  s7i_object_out(sc, T_Pos(obj), strport, S7I_P_WRITE);
+  len = port_position(strport);
+  if ((S7_DEBUGGING) && (len == 0)) fprintf(stderr, "%s[%d]: len == 0\n", __func__, __LINE__);
+  /* if (len == 0) {close_format_port(sc, strport); return(NULL);} */ /* probably never happens */
+  str = (char *)Malloc(len + 1);
+  memcpy((void *)str, (void *)port_data(strport), len);
+  str[len] = '\0';
+  close_format_port(sc, strport);
+  return(str);
+}
+
+static inline void restore_format_port(s7_scheme *sc, s7_pointer strport)
+{
+  block_t *block = inline_mallocate(sc, FORMAT_PORT_LENGTH);
+  port_data(strport) = (uint8_t *)(block_data(block));
+  port_data_block(strport) = block;
+  port_data(strport)[0] = '\0';
+  port_position(strport) = 0;
+  port_data_size(strport) = FORMAT_PORT_LENGTH;
+  port_needs_free(strport) = false;
+  close_format_port(sc, strport);
+}
+
+s7_pointer s7_object_to_string(s7_scheme *sc, s7_pointer obj, bool use_write) /* unavoidable backwards compatibility rigidity here */
+{
+  if ((sc->safety > no_safety) &&
+      (!s7_is_valid(sc, obj)))
+    s7_warn(sc, 256, "the second argument to %s (the object): %p, is not an s7 object\n", __func__, obj);
+  {
+    s7_pointer result;
+    const s7_pointer strport = open_format_port(sc);
+    s7i_object_out(sc, obj, strport, (use_write) ? S7I_P_WRITE : S7I_P_DISPLAY);
+    if (port_position(strport) >= port_data_size(strport))
+      result = block_to_string(sc, reallocate(sc, port_data_block(strport), port_position(strport) + 1), port_position(strport));
+    else result = block_to_string(sc, port_data_block(strport), port_position(strport));
+    restore_format_port(sc, strport);
+    return(result);
+  }
+}
+
+s7_pointer g_object_to_string(s7_scheme *sc, s7_pointer args)
+{
+  use_write_t choice;
+  const s7_pointer obj = car(args);
+  s7_int pending_max = S7_INT64_MAX;
+  const bool old_openlets = sc->has_openlets;
+
+  if (is_pair(cdr(args)))
+    {
+      const s7_pointer arg2 = cadr(args);
+      if (arg2 == sc->F) choice = p_display;
+      else {if (arg2 == sc->T) choice = p_write;
+	else {if (arg2 == sc->readable_keyword) choice = p_readable;
+	  else {if (arg2 == sc->display_keyword) choice = p_display;
+	    else {if (arg2 == sc->write_keyword) choice = p_write;
+	      else wrong_type_error_nr(sc, sc->object_to_string_symbol, 2, arg2, wrap_string(sc, "a boolean or :readable", 22));}}}}
+
+      if (is_pair(cddr(args)))
+	{
+	  const s7_pointer arg3 = caddr(args);
+	  if (!s7_is_integer(arg3))
+	    {
+	      if (choice == p_readable) /* (object->string #r(1 2 3) :readable "hi") */
+		wrong_type_error_nr(sc, sc->object_to_string_symbol, 3, arg3, sc->type_names[T_INTEGER]);
+	      return(method_or_bust(sc, arg3, sc->object_to_string_symbol, args, sc->type_names[T_INTEGER], 3));
+	    }
+	  if (s7_integer_clamped_if_gmp(sc, arg3) < 0)
+	    out_of_range_error_nr(sc, sc->object_to_string_symbol, int_three, arg3, a_non_negative_integer_string);
+	  pending_max = s7_integer_clamped_if_gmp(sc, arg3);
+	}}
+  else choice = p_write;
+  /* can't use s7_object_to_string here anymore because it assumes use_write arg is a boolean */
+
+  if (choice == p_readable)
+    sc->has_openlets = false; /* so (object->string obj :readable) ignores obj's object->string method -- is this a good idea? */
+  else if_method_exists_return_value(sc, obj, sc->object_to_string_symbol, args);
+  {
+    s7_int out_len;
+    const s7_pointer strport = open_format_port(sc);
+    sc->objstr_max_len = pending_max;
+    s7i_object_out(sc, obj, strport, (s7i_use_write_t)choice);
+    sc->objstr_max_len = S7_INT64_MAX;
+    out_len = port_position(strport);
+
+    if ((pending_max >= 0) &&
+	(out_len > pending_max))
+      {
+	if (choice == p_readable)  /* (object->string #r(1 2 3) :readable 4) */
+	  {
+	    close_format_port(sc, strport);
+	    sc->has_openlets = old_openlets;
+	    out_of_range_error_nr(sc, sc->object_to_string_symbol, int_three, wrap_integer(sc, out_len), wrap_string(sc, "the readable string is too long", 31));
+	  }
+	out_len = pending_max;
+	if (out_len < 3)
+	  {
+	    close_format_port(sc, strport);
+	    sc->has_openlets = old_openlets;
+	    return(make_string_with_length(sc, "...", 3));
+	  }
+	for (s7_int i = out_len - 3; i < out_len; i++)
+	  port_data(strport)[i] = (uint8_t)'.';
+      }
+    {
+      s7_pointer result;
+      if (out_len >= port_data_size(strport)) /* this can happen (but only == I think) */
+	result = block_to_string(sc, reallocate(sc, port_data_block(strport), out_len + 1), out_len);
+      else result = block_to_string(sc, port_data_block(strport), out_len);
+      restore_format_port(sc, strport);
+      sc->has_openlets = old_openlets;
+      return(result);
+    }}
+}
+
+s7_pointer write_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  if (args == 2) /* not check_for_substring_temp(sc, expr) here -- write returns arg so can be immutable if substring_uncopied */
+    return((caddr(expr) == sc->F) ? sc->display_f : sc->write_2);
+  return(func);
+}
+
+s7_pointer display_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  if (args == 2) /* not check_for_substring_temp(sc, expr) here -- display returns arg so can be immutable if substring_uncopied */
+    return((caddr(expr) == sc->F) ? sc->display_f : sc->display_2);
+  return(func);
+}
+
+s7_pointer g_call_with_output_string(s7_scheme *sc, s7_pointer args)
+{
+
+  const s7_pointer proc = car(args);
+  if ((!is_any_procedure(proc)) ||        /* this disallows goto/continuation */
+      (!s7_is_aritable(sc, proc, 1)))
+    return(method_or_bust(sc, proc, sc->call_with_output_string_symbol, args, wrap_string(sc, "a procedure of one argument (the port)", 38), 1));
+  {
+    const s7_pointer port = s7_open_output_string(sc);
+    push_stack(sc, OP_UNWIND_OUTPUT, sc->unused, port);     /* #<unused> here is a marker (needed) */
+    push_stack(sc, OP_GET_OUTPUT_STRING, sc->unused, port); /* args checked in call_with_exit */
+    push_stack(sc, OP_APPLY, list_1_unchecked(sc, port), proc);
+  }
+  return(sc->F);
+}
+
+s7_pointer g_call_with_output_file(s7_scheme *sc, s7_pointer args)
+{
+
+  const s7_pointer file = car(args), proc = cadr(args);
+  if (!is_string(file))
+    return(method_or_bust(sc, file, sc->call_with_output_file_symbol, args, sc->type_names[T_STRING], 1));
+  if ((!is_any_procedure(proc)) ||
+      (!s7_is_aritable(sc, proc, 1)))
+    return(method_or_bust(sc, proc, sc->call_with_output_file_symbol, args, wrap_string(sc, "a procedure of one argument (the port)", 38), 2));
+  {
+    const s7_pointer port = s7_open_output_file(sc, string_value(file), "w");
+    push_stack(sc, OP_UNWIND_OUTPUT, sc->unused, port); /* #<unused> here is a marker (needed) */
+    push_stack(sc, OP_APPLY, list_1_unchecked(sc, port), proc);
+  }
+  return(sc->F);
+}
+
+s7_pointer g_with_output_to_string(s7_scheme *sc, s7_pointer args)
+{
+
+  const s7_pointer proc = car(args);
+  if (!is_thunk(sc, proc))
+    {
+      if (is_any_procedure(proc))        /* i.e. c_function, lambda, macro, etc */
+	{
+	  s7_pointer req_args = wrap_integer(sc, procedure_required_args(sc, proc));
+	  error_nr(sc, sc->wrong_type_arg_symbol,
+		   set_elist_4(sc, wrap_string(sc, "~A requires ~D argument~P, but with-output-to-string's first argument should be a thunk", 87),
+			       proc, req_args, req_args));
+	}
+      else return(method_or_bust(sc, proc, sc->with_output_to_string_symbol, args, a_thunk_string, 1));
+    }
+  if ((s7i_is_continuation(proc)) || (s7i_is_goto(proc)))
+    wrong_type_error_nr(sc, sc->with_output_to_string_symbol, 1, proc, a_normal_procedure_string);
+  {
+    const s7_pointer old_output_port = current_output_port(sc);
+    set_current_output_port(sc, s7_open_output_string(sc));
+    push_stack(sc, OP_UNWIND_OUTPUT, old_output_port, current_output_port(sc));
+    push_stack(sc, OP_GET_OUTPUT_STRING, old_output_port, current_output_port(sc));
+  }
+  push_stack(sc, OP_APPLY, sc->nil, proc);
+  return(sc->F);
+}
+
+s7_pointer g_with_output_to_file(s7_scheme *sc, s7_pointer args)
+{
+
+  const s7_pointer file = car(args), proc = cadr(args);
+  if (!is_string(file))
+    return(method_or_bust(sc, file, sc->with_output_to_file_symbol, args, sc->type_names[T_STRING], 1));
+  if (!is_thunk(sc, proc))
+    {
+      if (is_any_procedure(proc))        /* i.e. c_function, lambda, macro, etc */
+	{
+	  s7_pointer req_args = wrap_integer(sc, procedure_required_args(sc, proc));
+	  error_nr(sc, sc->wrong_type_arg_symbol,
+		   set_elist_4(sc, wrap_string(sc, "~A requires ~D argument~P, but with-output-to-file's second argument should be a thunk", 86),
+			       proc, req_args, req_args));
+	}
+      else return(method_or_bust(sc, proc, sc->with_output_to_file_symbol, args, a_thunk_string, 2));
+    }
+  if ((s7i_is_continuation(proc)) || (s7i_is_goto(proc)))
+    wrong_type_error_nr(sc, sc->with_output_to_file_symbol, 1, proc, a_normal_procedure_string);
+  {
+    const s7_pointer old_output_port = current_output_port(sc);
+    set_current_output_port(sc, s7_open_output_file(sc, string_value(file), "w"));
+    push_stack(sc, OP_UNWIND_OUTPUT, old_output_port, current_output_port(sc));
+  }
+  push_stack(sc, OP_APPLY, sc->nil, proc);
+  return(sc->F);
+}
+
+bool s7_is_pair(s7_pointer p) {return(is_pair(p));}
+
+s7_pointer is_pair_p_p(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) ? sc->T : sc->F);}
+
+s7_pointer s7_car(s7_pointer p) {return(car(p));}
+
+s7_pointer s7_cdr(s7_pointer p) {return(cdr(p));}
+
+s7_pointer s7_cadr(s7_pointer p) {return(cadr(p));}
+
+s7_pointer s7_cddr(s7_pointer p) {return(cddr(p));}
+
+s7_pointer s7_cdar(s7_pointer p) {return(cdar(p));}
+
+s7_pointer s7_caar(s7_pointer p) {return(caar(p));}
+
+s7_pointer s7_caadr(s7_pointer p) {return(caadr(p));}
+
+s7_pointer s7_caddr(s7_pointer p) {return(caddr(p));}
+
+s7_pointer s7_cadar(s7_pointer p) {return(cadar(p));}
+
+s7_pointer s7_caaar(s7_pointer p) {return(caaar(p));}
+
+s7_pointer s7_cdadr(s7_pointer p) {return(cdadr(p));}
+
+s7_pointer s7_cdddr(s7_pointer p) {return(cdddr(p));}
+
+s7_pointer s7_cddar(s7_pointer p) {return(cddar(p));}
+
+s7_pointer s7_cdaar(s7_pointer p) {return(cdaar(p));}
+
+s7_pointer s7_caaadr(s7_pointer p) {return(caaadr(p));}
+
+s7_pointer s7_caaddr(s7_pointer p) {return(caaddr(p));}
+
+s7_pointer s7_caadar(s7_pointer p) {return(caadar(p));}
+
+s7_pointer s7_caaaar(s7_pointer p) {return(caaaar(p));}
+
+s7_pointer s7_cadadr(s7_pointer p) {return(cadadr(p));}
+
+s7_pointer s7_cadddr(s7_pointer p) {return(cadddr(p));}
+
+s7_pointer s7_caddar(s7_pointer p) {return(caddar(p));}
+
+s7_pointer s7_cadaar(s7_pointer p) {return(cadaar(p));}
+
+s7_pointer s7_cdaadr(s7_pointer p) {return(cdaadr(p));}
+
+s7_pointer s7_cdaddr(s7_pointer p) {return(cdaddr(p));}
+
+s7_pointer s7_cdadar(s7_pointer p) {return(cdadar(p));}
+
+s7_pointer s7_cdaaar(s7_pointer p) {return(cdaaar(p));}
+
+s7_pointer s7_cddadr(s7_pointer p) {return(cddadr(p));}
+
+s7_pointer s7_cddddr(s7_pointer p) {return(cddddr(p));}
+
+s7_pointer s7_cdddar(s7_pointer p) {return(cdddar(p));}
+
+s7_pointer s7_cddaar(s7_pointer p) {return(cddaar(p));}
+
+s7_pointer s7_set_car(s7_pointer p, s7_pointer q) {set_car(p, q); return(q);}
+
+s7_pointer s7_set_cdr(s7_pointer p, s7_pointer q) {set_cdr(p, q); return(q);}
+
+bool s7_is_list(s7_scheme *sc, s7_pointer p) {return(is_list(p));}
+
+bool is_list_b(s7_pointer p) {return((is_pair(p)) || (type(p) == T_NIL));}
+
+bool is_proper_list_1(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) && (is_null(cdr(p))));}
+
+bool is_proper_list_2(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) && (is_pair(cdr(p))) && (is_null(cddr(p))));}
+
+bool is_proper_list_3(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) && (is_pair(cdr(p))) && (is_pair(cddr(p))) && (is_null(cdddr(p))));}
+
+bool is_proper_list_4(s7_scheme *unused_sc, s7_pointer p) {return(proper_list_length(p) == 4);}
+
+s7_pointer s7_make_list(s7_scheme *sc, s7_int len, s7_pointer init) {return(make_list(sc, len, init));}

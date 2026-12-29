@@ -34,4 +34,13 @@ s7_pointer c_pointer_weak2_p_p(s7_scheme *sc, s7_pointer cptr);
 }
 #endif
 
+
+/* Functions migrated from src/s7.c */
+void *s7_c_pointer_with_type(s7_scheme *sc, s7_pointer cptr, s7_pointer expected_type, const char *caller, s7_int argnum);
+s7_pointer s7_make_c_pointer_with_type(s7_scheme *sc, void *ptr, s7_pointer type, s7_pointer info);
+s7_pointer s7_make_c_pointer(s7_scheme *sc, void *ptr);
+s7_pointer s7_make_c_pointer_wrapper_with_type(s7_scheme *sc, void *ptr, s7_pointer type, s7_pointer info);
+s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, uint8_t typ);
+s7_pointer g_c_pointer(s7_scheme *sc, s7_pointer args);
+s7_pointer g_c_pointer_to_list(s7_scheme *sc, s7_pointer args);
 #endif /* S7_C_POINTER_H */

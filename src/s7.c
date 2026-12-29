@@ -135,6 +135,7 @@
 #define S7_MAIN_FILE
 #include "s7.h"
 #include "s7_arith_submul.h"
+#include "s7_arith_add.h"
 #include "s7_internal_helpers.h"
 #include "s7_scheme_format.h"
 #include "s7_scheme_base.h"
@@ -1849,7 +1850,7 @@ bool s7i_sole_arg_method_or_bust_bool(s7_scheme *sc, s7_pointer obj, const char 
   return s7i_sole_arg_method_or_bust(sc, obj, method_name, args, type_name) != sc->F;
 }
 
-static s7_pointer vector_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ, int32_t num)
+s7_pointer vector_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ, int32_t num)
 {
   if (!has_active_methods(sc, obj)) type_error_nr(sc, method, num, obj, typ);
   return(find_and_apply_method(sc, obj, method, args));
@@ -3652,131 +3653,25 @@ s7_pointer copy_tree(s7_scheme *sc, s7_pointer tree)
 
 /* -------------------------------- tree-cyclic? -------------------------------- */
 
-s7_pointer copy_body(s7_scheme *sc, s7_pointer p)
-{
-  sc->w = p;
-  if (tree_is_cyclic(sc, p)) /* don't wrap this in is_safety_checked */
-    error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "copy: tree is cyclic: ~S", 24), p));
-  check_free_heap_size(sc, tree_len(sc, p) * 2);
-  return((sc->safety > no_safety) ? copy_tree_with_type(sc, p) : copy_tree(sc, p));
-}
 
-s7_pointer copy_closure(s7_scheme *sc, s7_pointer fnc)
-{
-  /* copy the source tree annotating (for eventual optimization), return a thing of the same type as fnc */
-  s7_pointer new_fnc;
-  const s7_pointer body = copy_body(sc, closure_body(fnc));
-  if ((is_any_macro(fnc)) && (has_pair_macro(fnc)))
-    {
-      set_pair_macro(body, pair_macro(closure_body(fnc)));
-      set_has_pair_macro(fnc);
-    }
-  new_cell(sc, new_fnc, full_type(fnc) & (~T_COLLECTED)); /* I'm paranoid about that is_collected bit */
-  closure_set_pars(new_fnc, closure_pars(fnc));
-  closure_set_body(new_fnc, body);
-  closure_set_setter_or_map_list(new_fnc, closure_setter_or_map_list(fnc));
-  closure_set_arity(new_fnc, closure_arity(fnc));
-  closure_set_let(new_fnc, closure_let(fnc));
-  return(new_fnc);
-}
 
 
 /* -------------------------------- defined? -------------------------------- */
 
-static s7_pointer is_defined_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  if (args == 2)
-    {
-      const s7_pointer arg2 = caddr(expr);
-      if ((is_pair(arg2)) && (is_null(cdr(arg2))))
-	{
-	  if (car(arg2) == sc->rootlet_symbol)
-	    return(sc->is_defined_in_rootlet);
-	  if (car(arg2) == sc->unlet_symbol)
-	    {
-	      set_fn_direct(arg2, g_unlet_disabled);
-	      return(sc->is_defined_in_unlet);
-	    }}}
-  return(func);
-}
-
-bool s7_is_defined(s7_scheme *sc, const char *name)
-{
-  s7_pointer symbol = s7_symbol_table_find_name(sc, name);
-  if (!symbol) return(false);
-  return(is_bound_symbol(sc, symbol));
-}
-
-static bool is_defined_b_7p(s7_scheme *sc, s7_pointer sym)
-{
-  if (!is_symbol(sym)) return(method_or_bust(sc, sym, sc->is_defined_symbol, set_plist_1(sc, sym), sc->type_names[T_SYMBOL], 1) != sc->F);
-  return(is_bound_symbol(sc, sym));
-}
-
-static bool is_defined_b_7pp(s7_scheme *sc, s7_pointer sym, s7_pointer let) {return(g_is_defined(sc, set_plist_2(sc, sym, let)) != sc->F);}
 
 
-void s7_define(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value) /* assumes let is a let */
-{
-  s7_pointer slot;
-  if (T_Let(let) == sc->rootlet) let = sc->shadow_rootlet; /* if symbol is a gensym should we issue a warning? */
-  slot = symbol_to_local_slot(sc, symbol, let);            /* x can be #<undefined> */
-  if (is_slot(slot))
-    slot_set_value_with_hook(slot, value);
-  else
-    {
-      s7_make_slot(sc, let, symbol, value); /* I think this means C code can override "constant" defs */
-      /* if let is rootlet, s7_make_slot makes a semipermanent_slot */
-      if ((let == sc->shadow_rootlet) &&
-	  (!is_slot(global_slot(symbol))))
-	set_global_slot(symbol, local_slot(symbol));
-    }
-}
 
-s7_pointer s7_define_variable(s7_scheme *sc, const char *name, s7_pointer value)
-{
-  s7_pointer sym = make_symbol_with_strlen(sc, name);
-  s7_define(sc, sc->rootlet, sym, value);
-  return(sym);
-}
 
-s7_pointer s7_define_variable_with_documentation(s7_scheme *sc, const char *name, s7_pointer value, const char *help)
-{
-  s7_pointer sym = s7_define_variable(sc, name, value);
-  symbol_set_has_help(sym);
-  symbol_set_help(sym, copy_string(help));
-  add_saved_pointer(sc, symbol_help(sym));
-  return(sym);
-}
 
-s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer let, const char *name, s7_pointer value)
-{
-  const s7_pointer sym = make_symbol_with_strlen(sc, name);
-  s7_define(sc, T_Let(let), sym, value);
-  set_immutable(sym);
-  set_possibly_constant(sym);
-  set_immutable(global_slot(sym)); /* might also be #<undefined> */
-  set_immutable_slot(local_slot(sym));
-  return(sym);
-}
 
-s7_pointer s7_define_constant(s7_scheme *sc, const char *name, s7_pointer value)
-{
-  return(s7_define_constant_with_environment(sc, sc->rootlet, name, value));
-}
+
+
+
 
 /* (define (func a) (let ((cvar (+ a 1))) cvar)) (define-constant cvar 23) (func 1) -> ;can't bind an immutable object: cvar
  * (let ((aaa 1)) (define-constant aaa 32) (set! aaa 3)) -> set!: can't alter immutable object: aaa
  */
 
-s7_pointer s7_define_constant_with_documentation(s7_scheme *sc, const char *name, s7_pointer value, const char *help)
-{
-  s7_pointer sym = s7_define_constant(sc, name, value);
-  symbol_set_has_help(sym);
-  symbol_set_help(sym, copy_string(help));
-  add_saved_pointer(sc, symbol_help(sym));
-  return(value); /* inconsistent with variable above, but consistent with define_function? */
-}
 
 
 /* -------------------------------- keyword? -------------------------------- */
@@ -3806,112 +3701,21 @@ s7_pointer s7_make_keyword(s7_scheme *sc, const char *key)
 
 /* -------------------------------- c-pointer -------------------------------- */
 
-void *s7_c_pointer_with_type(s7_scheme *sc, s7_pointer cptr, s7_pointer expected_type, const char *caller, s7_int argnum)
-{
-  if (!is_c_pointer(cptr))
-    wrong_type_error_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), argnum, cptr, sc->type_names[T_C_POINTER]);
-  if ((c_pointer(cptr) != NULL) &&
-      (c_pointer_type(cptr) != expected_type))
-    error_nr(sc, sc->wrong_type_arg_symbol,
-	     (argnum == 0) ?
-	     set_elist_4(sc, wrap_string(sc, "~S argument is a pointer of type ~S, but expected ~S", 52),
-			 wrap_string(sc, caller, safe_strlen(caller)), c_pointer_type(cptr), expected_type) :
-	     set_elist_5(sc, wrap_string(sc, "~S ~:D argument got a pointer of type ~S, but expected ~S", 57),
-			 wrap_string(sc, caller, safe_strlen(caller)),
-			 wrap_integer(sc, argnum), c_pointer_type(cptr), expected_type));
-  return(c_pointer(cptr));
-}
 
-s7_pointer s7_make_c_pointer_with_type(s7_scheme *sc, void *ptr, s7_pointer type, s7_pointer info)
-{
-  s7_pointer new_cptr;
-  new_cell(sc, new_cptr, T_C_POINTER);
-  c_pointer(new_cptr) = ptr;
-  c_pointer_type(new_cptr) = type;
-  c_pointer_info(new_cptr) = info;
-  c_pointer_weak1(new_cptr) = sc->F;
-  c_pointer_weak2(new_cptr) = sc->F;
-  return(new_cptr);
-}
 
-s7_pointer s7_make_c_pointer(s7_scheme *sc, void *ptr) {return(s7_make_c_pointer_with_type(sc, ptr, sc->F, sc->F));}
 
 #define NUM_C_POINTER_WRAPPERS 16 /* need at least 9 for gsl */
 
-s7_pointer s7_make_c_pointer_wrapper_with_type(s7_scheme *sc, void *ptr, s7_pointer type, s7_pointer info)
-{
-  s7_pointer new_cptr = car(sc->c_pointer_wrappers);
-#if S7_DEBUGGING
-  if ((full_type(new_cptr) & (~T_GC_MARK)) != (T_C_POINTER | T_UNHEAP)) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, new_cptr));
-  sc->c_pointer_wrapper_allocs++;
-#endif
-  sc->c_pointer_wrappers = cdr(sc->c_pointer_wrappers);
-  c_pointer(new_cptr) = ptr;
-  c_pointer_type(new_cptr) = type;
-  c_pointer_info(new_cptr) = info;
-  c_pointer_weak1(new_cptr) = sc->F;
-  c_pointer_weak2(new_cptr) = sc->F;
-  return(new_cptr);
-}
 
-static s7_pointer g_c_pointer(s7_scheme *sc, s7_pointer args)
-{
-
-  const s7_pointer ptr_as_int = car(args);
-  s7_pointer type = sc->F, info = sc->F, weak1 = sc->F, weak2 = sc->F;
-  intptr_t cptr;
-
-  if (!s7_is_integer(ptr_as_int))
-    return(method_or_bust(sc, ptr_as_int, sc->c_pointer_symbol, args, sc->type_names[T_INTEGER], 1));
-  cptr = (intptr_t)s7_integer_clamped_if_gmp(sc, ptr_as_int);     /* (c-pointer (bignum "1234")) */
-  args = cdr(args);
-  if (is_pair(args))
-    {
-      type = car(args);
-      args = cdr(args);
-      if (is_pair(args))
-	{
-	  info = car(args);
-	  args = cdr(args);
-	  if (is_pair(args))
-	    {
-	      weak1 = car(args);
-	      args = cdr(args);
-	      if (is_pair(args))
-		weak2 = car(args);
-	    }}}
-  {
-    s7_pointer cp = s7_make_c_pointer_with_type(sc, (void *)cptr, type, info);
-    c_pointer_set_weak1(cp, weak1);
-    c_pointer_set_weak2(cp, weak2);
-    if ((weak1 != sc->F) || (weak2 != sc->F))
-      add_weak_ref(sc, cp);
-    return(cp);
-  }
-}
 
 
 /* -------------------------------- c-pointer-info -------------------------------- */
 
 /* -------------------------------- c-pointer-type -------------------------------- */
-s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, uint8_t typ)
-{ /* weird -- overhead goes berserk in callgrind if using the simpler method_or_bust_p! */
-  if (!has_active_methods(sc, obj))
-    wrong_type_error_nr(sc, method, 1, obj, sc->type_names[typ]);
-  return(find_and_apply_method(sc, obj, method, set_plist_1(sc, obj)));
-}
 
 /* -------------------------------- c-pointer-weak1/2 -------------------------------- */
 
 /* -------------------------------- c-pointer->list -------------------------------- */
-static s7_pointer g_c_pointer_to_list(s7_scheme *sc, s7_pointer args)
-{
-
-  s7_pointer cptr = car(args);
-  if (!is_c_pointer(cptr))
-    return(method_or_bust(sc, cptr, sc->c_pointer_to_list_symbol, args, sc->type_names[T_C_POINTER], 1));
-  return(list_3(sc, make_integer(sc, (s7_int)((intptr_t)c_pointer(cptr))), c_pointer_type(cptr), c_pointer_info(cptr)));
-}
 
 s7_pointer b_simple_setter(s7_scheme *sc, int32_t typer, s7_pointer args);
 
@@ -4384,33 +4188,9 @@ const char dignum[] = "0123456789abcdef";
 #endif
 
 /* -------------------------------- log -------------------------------- */
-static s7_pointer log_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  if (args == 2)
-    {
-      s7_pointer x = cadr(expr), y = caddr(expr);
-      if ((is_t_integer(y)) && (integer(y) == 2) && (is_t_integer(x)) && (integer(x) > 0))
-	return(sc->int_log2);
-    }
-  return(func);
-}
 
 
 /* ---------------------------------------- add ---------------------------------------- */
-static inline s7_pointer add_if_overflow_to_real_or_big_integer(s7_scheme *sc, s7_int x, s7_int y)
-{
-#if HAVE_OVERFLOW_CHECKS
-  s7_int val;
-  if (add_overflow(x, y, &val))
-    {
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer add overflow: (+ %" ld64 " %" ld64 ")\n", x, y);
-      return(make_real(sc, (long_double)x + (long_double)y));
-    }
-  return(make_integer(sc, val));
-#else
-  return(make_integer(sc, x + y));
-#endif
-}
 
 static s7_pointer integer_ratio_add_if_overflow_to_real_or_rational(s7_scheme *sc, s7_pointer x, s7_pointer y) /* x: int, y:ratio */
 {
@@ -4431,135 +4211,7 @@ static s7_pointer integer_ratio_add_if_overflow_to_real_or_rational(s7_scheme *s
 #define parcel_out_fractions(X, Y) do {d1 = denominator(x); n1 = numerator(x); d2 = denominator(y); n2 = numerator(y);} while (0)
 /* add_out_x|y here (as in lt_out_x|y) gives a small speed-up, say 3-7 callgrind units, about 2% */
 
-s7_pointer add_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (xc_involved(x, y))
-    {
-      s7_pointer xc_res = xc_arith(sc, XC_OP_ADD, x, y);
-      if (xc_res) return(xc_res);
-      return(add_p_pp(sc, xc_operand_to_inexact(sc, x), xc_operand_to_inexact(sc, y)));
-    }
-  /* an experiment: try to avoid the switch statement */
-  /* this wins in most s7 cases, not so much elsewhere? parallel subtract/multiply code is slower */
-  if (is_t_integer(x))
-    {
-      if (is_t_integer(y))
-	return(add_if_overflow_to_real_or_big_integer(sc, integer(x), integer(y)));
-      if (is_t_real(y))
-	return(make_real(sc, (long_double)integer(x) + real(y)));
-    }
-  else
-    if (is_t_real(x))
-      {
-	if (is_t_real(y))
-	  return(make_real(sc, real(x) + real(y)));
-      }
-    else
-      if ((is_t_complex(x)) && (is_t_complex(y)))
-	return(make_complex(sc, real_part(x) + real_part(y), imag_part(x) + imag_part(y)));
 
-  switch (type(x))
-    {
-    case T_INTEGER:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return(add_if_overflow_to_real_or_big_integer(sc, integer(x), integer(y)));
-	case T_RATIO:
-	  return(integer_ratio_add_if_overflow_to_real_or_rational(sc, x, y));
-	case T_REAL:
-	  return(make_real(sc, (long_double)integer(x) + real(y)));
-	case T_COMPLEX:
-	  return(make_complex_not_0i(sc, (long_double)integer(x) + (long_double)real_part(y), imag_part(y)));
-	default:
-	  return(method_or_bust_with_type_and_loc_pp(sc, y, sc->add_symbol, x, y, a_number_string, 2));
-	}
-
-    case T_RATIO:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return(integer_ratio_add_if_overflow_to_real_or_rational(sc, y, x));
-	case T_RATIO:
-	  {
-	    s7_int d1, d2, n1, n2;
-	    parcel_out_fractions(x, y);
-	    if (d1 == d2)
-	      {
-#if HAVE_OVERFLOW_CHECKS
-		s7_int q;
-		if (add_overflow(n1, n2, &q))
-		  {
- 		    if (WITH_WARNINGS) s7_warn(sc, 128, "ratio + ratio overflow: (/ (+ %" ld64 " %" ld64 ") %" ld64 ")\n", n1, n2, d1);
-		    return(make_real(sc, ((long_double)n1 + (long_double)n2) / (long_double)d1));
-		  }
-	        return(make_ratio_with_div_check(sc, sc->add_symbol, q, d1));
-#else
-		return(make_ratio_with_div_check(sc, sc->add_symbol, n1 + n2, d1));
-#endif
-	      }
-
-#if HAVE_OVERFLOW_CHECKS
-	    {
-	      s7_int n1d2, n2d1, d1d2, q;
-	      if ((multiply_overflow(d1, d2, &d1d2)) ||
-		  (multiply_overflow(n1, d2, &n1d2)) ||
-		  (multiply_overflow(n2, d1, &n2d1)) ||
-		  (add_overflow(n1d2, n2d1, &q)))
-	        {
- 		  if (WITH_WARNINGS) s7_warn(sc, 128, "ratio + ratio overflow: (+ %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", n1, d1, n2, d2);
-	          return(make_real(sc, ((long_double)n1 / (long_double)d1) + ((long_double)n2 / (long_double)d2)));
-		}
-	      return(make_ratio_with_div_check(sc, sc->add_symbol, q, d1d2));
-	    }
-#else
-	    return(make_ratio_with_div_check(sc, sc->add_symbol, n1 * d2 + n2 * d1, d1 * d2));
-#endif
-	  }
-	case T_REAL:
-	  return(make_real(sc, fraction(x) + real(y)));
-	case T_COMPLEX:
-	  return(make_complex_not_0i(sc, (s7_double)fraction(x) + real_part(y), imag_part(y)));
-	default:
-	  return(method_or_bust_with_type_and_loc_pp(sc, y, sc->add_symbol, x, y, a_number_string, 2));
-	}
-
-    case T_REAL:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return(make_real(sc, real(x) + (long_double)integer(y)));
-	case T_RATIO:
-	  return(make_real(sc, real(x) + (s7_double)fraction(y)));
-	case T_REAL:
-	  return(make_real(sc, real(x) + real(y)));
-	case T_COMPLEX:
-	  return(make_complex_not_0i(sc, real(x) + real_part(y), imag_part(y)));
-	default:
-	  return(method_or_bust_with_type_and_loc_pp(sc, y, sc->add_symbol, x, y, a_number_string, 2));
-	}
-
-    case T_COMPLEX:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return(make_complex_not_0i(sc, real_part(x) + integer(y), imag_part(x)));
-	case T_RATIO:
-	  return(make_complex_not_0i(sc, real_part(x) + (s7_double)fraction(y), imag_part(x)));
-	case T_REAL:
-	  return(make_complex_not_0i(sc, real_part(x) + real(y), imag_part(x)));
-	case T_COMPLEX:
-	  return(make_complex(sc, real_part(x) + real_part(y), imag_part(x) + imag_part(y)));
-	default:
-	  return(method_or_bust_with_type_and_loc_pp(sc, y, sc->add_symbol, x, y, a_number_string, 2));
-	}
-
-      default:
-	return(method_or_bust_pp(sc, x, sc->add_symbol, x, y, a_number_string, 1));
-    }
-}
-
-s7_pointer s7i_add_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(add_p_pp(sc, x, y));}
 
 static inline s7_pointer add_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x, s7_int y)
 {
@@ -4576,94 +4228,9 @@ static inline s7_pointer add_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x
 #endif
 }
 
-static s7_pointer add_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (xc_involved(x, y)) return(add_p_pp(sc, x, y));
-  /* an experiment -- wraps rather than boxes results */
-#if 1
-  if (is_t_integer(x))
-    {
-      if (is_t_integer(y))
-	return(add_if_overflow_to_real_wrapped(sc, integer(x), integer(y)));
-      if (is_t_real(y))
-	return(wrap_real(sc, (long_double)integer(x) + real(y)));
-    }
-  else
-    if (is_t_real(x))
-      {
-	if (is_t_real(y))
-	  return(wrap_real(sc, real(x) + real(y)));
-      }
-    else
-      if ((is_t_complex(x)) && (is_t_complex(y)))
-	return(wrap_real_or_complex(sc, real_part(x) + real_part(y), imag_part(x) + imag_part(y)));
-#endif
-  switch (type(x))
-    {
-    case T_INTEGER:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return(add_if_overflow_to_real_wrapped(sc, integer(x), integer(y)));
-	case T_REAL:
-	  return(wrap_real(sc, (long_double)integer(x) + real(y)));
-	case T_COMPLEX:
-	  return(wrap_complex(sc, (long_double)integer(x) + (long_double)real_part(y), imag_part(y)));
-	}
 
-    case T_REAL:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return(wrap_real(sc, real(x) + (long_double)integer(y)));
-	case T_REAL:
-	  return(make_real(sc, real(x) + real(y)));
-	case T_COMPLEX:
-	  return(wrap_complex(sc, real(x) + real_part(y), imag_part(y)));
-	}
 
-    case T_COMPLEX:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return(wrap_complex(sc, real_part(x) + integer(y), imag_part(x)));
-	case T_REAL:
-	  return(wrap_complex(sc, real_part(x) + real(y), imag_part(x)));
-	case T_COMPLEX:
-	  return(wrap_real_or_complex(sc, real_part(x) + real_part(y), imag_part(x) + imag_part(y)));
-	}}
-  return(add_p_pp(sc, x, y));
-}
 
-s7_pointer s7i_add_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(add_p_pp_wrapped(sc, x, y));}
-
-static s7_pointer add_p_ppp(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointer z)
-{
-  if ((is_t_integer(x)) && (is_t_integer(y)) && (is_t_integer(z)))
-    {
-#if HAVE_OVERFLOW_CHECKS
-      s7_int val;
-      if ((!add_overflow(integer(x), integer(y), &val)) &&
-	  (!add_overflow(val, integer(z), &val)))
-	return(make_integer(sc, val));
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer add overflow: (+ %" ld64 " %" ld64 " %" ld64 ")\n", integer(x), integer(y), integer(z));
-      return(make_real(sc, (long_double)integer(x) + (long_double)integer(y) + (long_double)integer(z)));
-#else
-      return(make_integer(sc, integer(x) + integer(y) + integer(z)));
-#endif
-    }
-  if ((is_t_real(x)) && (is_t_real(y)) && (is_t_real(z)))
-    return(make_real(sc, real(x) + real(y) + real(z)));
-  {
-    s7_pointer num = add_p_pp_wrapped(sc, x, y);
-    sc->error_argnum = 1;
-    num = add_p_pp(sc, num, z);
-    sc->error_argnum = 0;
-    return(num);
-  }
-}
-
-s7_pointer s7i_add_p_ppp(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointer z) {return(add_p_ppp(sc, x, y, z));}
 
 static s7_pointer add_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointer z)
 {
@@ -4692,199 +4259,61 @@ static s7_pointer add_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s
 }
 
 
-s7_pointer s7i_add_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointer z) {return(add_p_ppp_wrapped(sc, x, y, z));}
 
 
-static s7_pointer g_add(s7_scheme *sc, s7_pointer args)
-{
 
-  s7_pointer x, p;
-  if (is_null(args))
-    return(int_zero);
-  x = car(args);
-  p = cdr(args);
-  if (is_null(p))
-    {
-      if (!is_number(x))
-	return(method_or_bust_p(sc, x, sc->add_symbol, a_number_string));
-      return(x);
-    }
-  if (is_null(cdr(p)))
-    return(add_p_pp(sc, x, car(p)));
-  for (sc->error_argnum = 0; is_pair(cdr(p)); p = cdr(p), sc->error_argnum++)
-    x = add_p_pp_wrapped(sc, x, car(p));
-  x = add_p_pp(sc, x, car(p));
-  sc->error_argnum = 0;
-  return(x);
-}
 
-static s7_pointer g_add_x1_1(s7_scheme *sc, s7_pointer x, int32_t pos)
-{
-  if (is_t_exact_complex(x)) return(add_p_pp(sc, x, int_one));
-  if (is_t_integer(x))
-    return(add_if_overflow_to_real_or_big_integer(sc, integer(x), 1));
 
-  switch (type(x))
-    {
-    case T_RATIO:   return(integer_ratio_add_if_overflow_to_real_or_rational(sc, int_one, x)); /* return(add_p_pp(sc, x, int_one)) */
-    case T_REAL:    return(make_real(sc, real(x) + 1.0));
-    case T_COMPLEX: return(make_complex_not_0i(sc, real_part(x) + 1.0, imag_part(x)));
-    default:
-      return(method_or_bust(sc, x, sc->add_symbol,
-			    (pos == 1) ? set_plist_2(sc, x, int_one) : set_plist_2(sc, int_one, x),
-			    a_number_string, pos));
-    }
-  return(x);
-}
 
-static s7_pointer g_add_x1(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer x = car(args);
-  if (is_t_exact_complex(x)) return(add_p_pp(sc, x, int_one));
-  if (is_t_integer(x)) return(add_if_overflow_to_real_or_big_integer(sc, integer(x), 1)); /* return(make_integer(sc, integer(x) + 1)); */
-  if (is_t_real(x)) return(make_real(sc, real(x) + 1.0));
-  if (is_t_complex(x)) return(make_complex_not_0i(sc, real_part(x) + 1.0, imag_part(x)));
-  return(add_p_pp(sc, x, int_one));
-}
-static s7_pointer g_add_1x(s7_scheme *sc, s7_pointer args) {return(g_add_x1_1(sc, cadr(args), 2));}
 
-s7_pointer g_add_xi(s7_scheme *sc, s7_pointer x, s7_int y, int32_t loc)
-{
-  if (is_t_exact_complex(x)) return(add_p_pp(sc, x, make_integer(sc, y)));
-  if (is_t_integer(x))
-    return(add_if_overflow_to_real_or_big_integer(sc, integer(x), y));
 
-  switch (type(x))
-    {
-    case T_RATIO:   return(add_p_pp(sc, x, wrap_integer(sc, y)));
-    case T_REAL:    return(make_real(sc, real(x) + y));
-    case T_COMPLEX: return(make_complex_not_0i(sc, real_part(x) + y, imag_part(x)));
-    default: return(method_or_bust_pp(sc, x, sc->add_symbol, x, make_integer(sc, y), a_number_string, loc));
-    }
-  return(x);
-}
 
-static s7_pointer g_add_xf(s7_scheme *sc, s7_pointer x, s7_double y, int32_t loc)
-{
-  if (is_t_exact_complex(x)) return(add_p_pp(sc, x, make_real(sc, y)));
-  if (is_t_real(x)) return(make_real(sc, real(x) + y));
-  switch (type(x))
-    {
-    case T_INTEGER: return(make_real(sc, integer(x) + y));
-    case T_RATIO:   return(make_real(sc, (s7_double)fraction(x) + y));
-    case T_COMPLEX: return(make_complex_not_0i(sc, real_part(x) + y, imag_part(x)));
-    default: return(method_or_bust_pp(sc, x, sc->add_symbol, x, make_real(sc, y), a_number_string, loc));
-    }
-  return(x);
-}
-
-s7_pointer add_p_pi(s7_scheme *sc, s7_pointer p1, s7_int i1) {return(g_add_xi(sc, p1, i1, 1));}
-static s7_pointer add_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_real(sc, x1 + x2));} /* very few calls */
-static s7_pointer add_p_ii(s7_scheme *sc, s7_int x1, s7_int x2) {return(make_integer(sc, x1 + x2));}    /* no calls */
-static s7_double add_d_d(s7_double x) {return(x);}
-s7_double add_d_dd(s7_double x1, s7_double x2) {return(x1 + x2);}
-static s7_double add_d_id(s7_int x1, s7_double x2) {return(x1 + x2);}
-static s7_double add_d_ddd(s7_double x1, s7_double x2, s7_double x3) {return(x1 + x2 + x3);}
-static s7_double add_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double x4) {return(x1 + x2 + x3 + x4);}
-s7_int add_i_ii(s7_int i1, s7_int i2) {return(i1 + i2);}
-static s7_int add_i_iii(s7_int i1, s7_int i2, s7_int i3) {return(i1 + i2 + i3);}
-
-s7_pointer argument_type(s7_scheme *sc, s7_pointer arg1)
-{
-  if (is_pair(arg1))
-    {
-      if (is_quote(sc, car(arg1)))
-	return((is_pair(cdr(arg1))) ? s7_type_of(sc, cadr(arg1)) : NULL);    /* arg1 = (quote) */
-
-      if ((is_h_optimized(arg1)) &&
-	  (is_safe_c_op(optimize_op(arg1))) &&
-	  (is_c_function(opt1_cfunc(arg1))))
-	{
-	  s7_pointer sig = c_function_signature(opt1_cfunc(arg1));
-	  if ((sig) &&
-	      (is_pair(sig)) &&
-	      (is_symbol(car(sig))))
-	    return(car(sig));
-	}
-      /* perhaps add closure sig if we can depend on it (immutable func etc) */
-    }
-  else
-    if (!is_symbol(arg1))
-      return(s7_type_of(sc, arg1));
-  return(NULL);
-}
-
-static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  /* (+ s f) (+ (* s s) s) (+ s s) (+ s (* s s)) */
-  if (args == 2)
-    {
-      const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
-      if ((is_pair(arg1)) && (has_fn(arg1)) && (fn_proc(arg1) == g_multiply_2)) set_fn_direct(arg1, g_multiply_2_wrapped);
-      if ((is_pair(arg2)) && (has_fn(arg2)))
-	{
-	  if (fn_proc(arg2) == g_multiply_2) set_fn_direct(arg2, g_multiply_2_wrapped);
-	  if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
-	}
-      if (arg2 == int_one)    /* (+ ... 1) */
-	return(sc->add_x1);
-      if ((is_t_integer(arg1)) && ((is_pair(arg2)) && (is_optimized(arg2)) && (is_h_safe_c_nc(arg2)) && (fn_proc(arg2) == g_random_i)))
-	{
-	  set_opt3_int(cdr(expr), integer(cadr(arg2)));
-	  set_safe_optimize_op(expr, HOP_SAFE_C_NC); /* i.e. don't evaluate random call beforehand(?) */
-	  return(sc->add_i_random);
-	}
-      if (arg1 == int_one) return(sc->add_1x);
-      return(sc->add_2);
-    }
-  return((args == 3) ? sc->add_3 : ((args == 4) ? sc->add_4 : func));
-}
 
 /* ---------------------------------------- subtract ---------------------------------------- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+static s7_pointer negate_p_p(s7_scheme *sc, s7_pointer x)     /* can't use "negate" because it confuses C++! */
+s7_pointer s7i_negate_p_p(s7_scheme *sc, s7_pointer x) {return(negate_p_p(sc, x));}
+static inline s7_pointer subtract_if_overflow_to_real_or_big_integer(s7_scheme *sc, s7_int x, s7_int y)
+s7_pointer subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
+s7_pointer s7i_subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(subtract_p_pp(sc, x, y));}
+static s7_pointer negate_p_p_wrapped(s7_scheme *sc, s7_pointer x)     /* can't use "negate" because it confuses C++! */
+s7_pointer s7i_negate_p_p_wrapped(s7_scheme *sc, s7_pointer x) {return(negate_p_p_wrapped(sc, x));}
+static s7_pointer subtract_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x, s7_int y)
+static s7_pointer subtract_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y)
+s7_pointer s7i_subtract_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(subtract_p_pp_wrapped(sc, x, y));}
+static s7_pointer g_subtract(s7_scheme *sc, s7_pointer args)
+static s7_pointer minus_c1(s7_scheme *sc, s7_pointer x)
+static s7_pointer g_subtract_x1(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_subtract_2f(s7_scheme *sc, s7_pointer args) /* (- x f) */
+static s7_pointer g_subtract_f2(s7_scheme *sc, s7_pointer args) /* (- f x) */
+s7_int subtract_i_ii(s7_int i1, s7_int i2) {return(i1 - i2);}
+static s7_pointer g_sub_xi(s7_scheme *sc, s7_pointer x, s7_int y)
+static s7_pointer subtract_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 
 /* ---------------------------------------- multiply ---------------------------------------- */
 #define QUOTIENT_FLOAT_LIMIT 1e13
 #define QUOTIENT_INT_LIMIT 10000000000000
 /* fraction(x) is not accurate enough if it involves numbers over e18 even when done with long_doubles */
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+static inline s7_pointer multiply_if_overflow_to_real_or_big_integer(s7_scheme *sc, s7_int x, s7_int y)
+static s7_pointer integer_ratio_multiply_if_overflow_to_real_or_ratio(s7_scheme *sc, s7_int x, s7_pointer y)
+s7_pointer multiply_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
+s7_pointer s7i_multiply_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(multiply_p_pp(sc, x, y));}
+static inline s7_pointer multiply_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x, s7_int y)
+s7_pointer multiply_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y)
+s7_pointer s7i_multiply_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(multiply_p_pp_wrapped(sc, x, y));}
+s7_pointer multiply_p_ppp(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointer z)
+s7_pointer s7i_multiply_p_ppp(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointer z) {return(multiply_p_ppp(sc, x, y, z));}
+static s7_pointer multiply_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointer z)
+s7_pointer s7i_multiply_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointer z) {return(multiply_p_ppp_wrapped(sc, x, y, z));}
+static s7_pointer multiply_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer args, s7_pointer typ, int32_t num)
+static s7_pointer g_multiply(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_mul_xi(s7_scheme *sc, s7_pointer x, s7_int n, int32_t loc)
+static s7_pointer multiply_p_pi(s7_scheme *sc, s7_pointer p1, s7_int i1) {return(g_mul_xi(sc, p1, i1, 1));}
+static s7_pointer g_mul_xf(s7_scheme *sc, s7_pointer x, s7_double y, int32_t num)
+s7_int multiply_i_ii(s7_int i1, s7_int i2)
+static s7_int multiply_i_iii(s7_int i1, s7_int i2, s7_int i3)
+static s7_double multiply_d_d(s7_double x) {return(x);}
+static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 
 /* ---------------------------------------- divide ---------------------------------------- */
 static s7_pointer complex_invert(s7_scheme *sc, s7_pointer x)
@@ -5629,453 +5058,66 @@ s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
 /* iterator-length and iterator-position run up against the function iterator */
 
 /* pair_append: general pair utility used by eval and the writer */
-s7_pointer pair_append(s7_scheme *sc, s7_pointer a, s7_pointer b)
-{
-  s7_pointer p = cdr(a), tp;
-  gc_protect_via_stack(sc, b);
-  if (is_null(p))
-    tp = cons(sc, car(a), b);
-  else
-    {
-      s7_pointer np;
-      tp = list_1(sc, car(a));
-      set_gc_protected2(sc, tp);
-      for (np = tp; is_pair(p); p = cdr(p), np = cdr(np))
-	set_cdr(np, list_1(sc, car(p)));
-      set_cdr(np, b);
-    }
-  unstack_gc_protect(sc);
-  return(tp);
-}
 
 /* -------------------------------- s7i helpers for s7_scheme_write.c -------------------------------- */
 
-bool s7i_port_is_closed(s7_pointer p) { return port_is_closed(p); }
 /* s7i_port_is_binary migrated to s7_port.c (g_is_binary_port/g_is_textual_port use port_is_binary macro directly) */
-void s7i_port_set_binary(s7_pointer p, bool val) { port_set_binary(p, val); }
 
-void s7i_port_write_character(s7_scheme *sc, char c, s7_pointer port)
-{
-  port_write_character(port)(sc, c, port);
-}
 
-void s7i_port_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer port)
-{
-  port_write_string(port)(sc, str, len, port);
-}
 
-void s7i_port_write_unicode_char(s7_scheme *sc, uint32_t c, s7_pointer port)
-{
-  port_write_unicode_char(sc, c, port);
-}
 
-s7_pointer s7i_start_and_end(s7_scheme *sc, s7_pointer caller, s7_pointer args, int32_t position, s7_pointer index_args, s7_int *start, s7_int *end)
-{
-  return start_and_end(sc, caller, args, position, index_args, start, end);
-}
 
-s7_pointer s7i_vector_start_and_end(s7_scheme *sc, s7_pointer caller, s7_pointer args, int32_t position, s7_pointer index_args, s7_int *start, s7_int *end)
-{
-  const s7_pointer pstart = car(index_args);
-  s7_int index;
 
-  if (!s7_is_integer(pstart))
-    return(vector_method_or_bust(sc, pstart, caller, args, sc->type_names[T_INTEGER], position));
-  index = s7_integer_clamped_if_gmp(sc, pstart);
-  if ((index < 0) ||
-      (index > *end))
-    out_of_range_error_nr(sc, caller, small_int(position), pstart, (index < 0) ? it_is_negative_string : it_is_too_large_string);
-  *start = index;
 
-  if (is_pair(cdr(index_args)))
-    {
-      const s7_pointer pend = cadr(index_args);
-      if (!s7_is_integer(pend))
-	return(vector_method_or_bust(sc, pend, caller, args, sc->type_names[T_INTEGER], position + 1));
-      index = s7_integer_clamped_if_gmp(sc, pend);
-      if ((index < *start) ||
-	  (index > *end))
-	out_of_range_error_nr(sc, caller, small_int(position + 1), pend, (index < *start) ? it_is_too_small_string : it_is_too_large_string);
-      *end = index;
-    }
-  return(sc->unused);
-}
 
-bool s7i_is_unused(s7_scheme *sc, s7_pointer p)
-{
-  return p == sc->unused;
-}
 
-s7_pointer s7i_method_or_bust_p(s7_scheme *sc, s7_pointer obj, const char *method_name, const char *type_name)
-{
-  return method_or_bust_p(sc, obj, s7_make_symbol(sc, method_name), wrap_string(sc, type_name, safe_strlen(type_name)));
-}
 
-s7_pointer s7i_method_or_bust_pp(s7_scheme *sc, s7_pointer obj, const char *method_name, s7_pointer x1, s7_pointer x2, const char *type_name, s7_int arg_pos)
-{
-  return method_or_bust_pp(sc, obj, s7_make_symbol(sc, method_name), x1, x2, wrap_string(sc, type_name, safe_strlen(type_name)), (int32_t)arg_pos);
-}
 
-void s7i_division_by_zero_error(s7_scheme *sc, const char *caller, s7_pointer x, s7_pointer y)
-{
-  division_by_zero_error_2_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), x, y);
-}
-
-bool s7i_is_subvector(s7_pointer p) {return(is_subvector(p));}
-
-s7_pointer s7i_int_one(s7_scheme *sc) {(void)sc; return(int_one);}
 
 /* s7i_iterator_sequence migrated to s7_iterator.c (g_iterator_sequence uses iterator_sequence directly) */
 
-s7_int s7i_subvector_position(s7_pointer p)
-{
-  if (is_subvector(p))
-    switch (type(p))
-      {
-      case T_VECTOR:         return((s7_int)(vector_elements(p) - vector_elements(subvector_vector(p))));
-      case T_INT_VECTOR:     return((s7_int)(int_vector_ints(p) - int_vector_ints(subvector_vector(p))));
-      case T_FLOAT_VECTOR:   return((s7_int)(float_vector_floats(p) - float_vector_floats(subvector_vector(p))));
-      case T_COMPLEX_VECTOR: return((s7_int)(complex_vector_complexes(p) - complex_vector_complexes(subvector_vector(p))));
-      case T_BYTE_VECTOR:    return((s7_int)(byte_vector_bytes(p) - byte_vector_bytes(subvector_vector(p))));
-      }
-  return(-1);
-}
 
-s7_pointer s7i_subvector_vector(s7_scheme *sc, s7_pointer p) {return(subvector_vector(p));}
-bool s7i_is_typed_t_vector(s7_pointer p) {return(is_typed_t_vector(p));}
-s7_pointer s7i_typed_vector_typer(s7_scheme *sc, s7_pointer p) {return(typed_vector_typer(p));}
 
-static s7_pointer new_format_port(s7_scheme *sc)
-{
-  const s7_int len = FORMAT_PORT_LENGTH;
-  block_t *block = mallocate(sc, len);
-  block_t *b = mallocate_port(sc);
-  const s7_pointer port = alloc_pointer(sc);
-  set_full_type(port, T_OUTPUT_PORT);
-  port_block(port) = b;
-  port_port(port) = (port_t *)block_data(b);
-  port_type(port) = string_port;
-  port_set_binary(port, false);
-  port_set_closed(port, false);
-  port_data_size(port) = len;
-  port_next(port) = NULL;
-  port_data(port) = (uint8_t *)(block_data(block));
-  port_data_block(port) = block;
-  port_data(port)[0] = '\0';
-  port_position(port) = 0;
-  port_needs_free(port) = false;
-  port_port(port)->pf = &output_string_functions;
-#if S7_DEBUGGING
-  sc->format_ports_allocated++;
-#endif
-  return(port);
-}
 
-static inline s7_pointer open_format_port(s7_scheme *sc)
-{
-  s7_pointer port = sc->format_ports;
-  if (!port) return(new_format_port(sc));
-  sc->format_ports = (s7_pointer)(port_next(port));
-  port_position(port) = 0;
-  port_data(port)[0] = '\0';
-  return(port);
-}
 
-static void close_format_port(s7_scheme *sc, s7_pointer port)
-{
-  port_next(port) = (struct block_t *)(sc->format_ports);
-  sc->format_ports = port;
-}
 
-char *s7_object_to_c_string(s7_scheme *sc, s7_pointer obj)
-{
-  char *str;
-  s7_pointer strport;
-  s7_int len;
 
-  TRACK(sc);
-  if ((sc->safety > no_safety) &&
-      (!s7_is_valid(sc, obj)))
-    s7_warn(sc, 256, "the second argument to %s (the object): %p, is not an s7 object\n", __func__, obj);
-
-  strport = open_format_port(sc);
-  s7i_object_out(sc, T_Pos(obj), strport, S7I_P_WRITE);
-  len = port_position(strport);
-  if ((S7_DEBUGGING) && (len == 0)) fprintf(stderr, "%s[%d]: len == 0\n", __func__, __LINE__);
-  /* if (len == 0) {close_format_port(sc, strport); return(NULL);} */ /* probably never happens */
-  str = (char *)Malloc(len + 1);
-  memcpy((void *)str, (void *)port_data(strport), len);
-  str[len] = '\0';
-  close_format_port(sc, strport);
-  return(str);
-}
-
-static inline void restore_format_port(s7_scheme *sc, s7_pointer strport)
-{
-  block_t *block = inline_mallocate(sc, FORMAT_PORT_LENGTH);
-  port_data(strport) = (uint8_t *)(block_data(block));
-  port_data_block(strport) = block;
-  port_data(strport)[0] = '\0';
-  port_position(strport) = 0;
-  port_data_size(strport) = FORMAT_PORT_LENGTH;
-  port_needs_free(strport) = false;
-  close_format_port(sc, strport);
-}
 
 
 /* -------------------------------- object->string -------------------------------- */
-s7_pointer s7_object_to_string(s7_scheme *sc, s7_pointer obj, bool use_write) /* unavoidable backwards compatibility rigidity here */
-{
-  if ((sc->safety > no_safety) &&
-      (!s7_is_valid(sc, obj)))
-    s7_warn(sc, 256, "the second argument to %s (the object): %p, is not an s7 object\n", __func__, obj);
-  {
-    s7_pointer result;
-    const s7_pointer strport = open_format_port(sc);
-    s7i_object_out(sc, obj, strport, (use_write) ? S7I_P_WRITE : S7I_P_DISPLAY);
-    if (port_position(strport) >= port_data_size(strport))
-      result = block_to_string(sc, reallocate(sc, port_data_block(strport), port_position(strport) + 1), port_position(strport));
-    else result = block_to_string(sc, port_data_block(strport), port_position(strport));
-    restore_format_port(sc, strport);
-    return(result);
-  }
-}
 
-static s7_pointer g_object_to_string(s7_scheme *sc, s7_pointer args)
-{
-  use_write_t choice;
-  const s7_pointer obj = car(args);
-  s7_int pending_max = S7_INT64_MAX;
-  const bool old_openlets = sc->has_openlets;
-
-  if (is_pair(cdr(args)))
-    {
-      const s7_pointer arg2 = cadr(args);
-      if (arg2 == sc->F) choice = p_display;
-      else {if (arg2 == sc->T) choice = p_write;
-	else {if (arg2 == sc->readable_keyword) choice = p_readable;
-	  else {if (arg2 == sc->display_keyword) choice = p_display;
-	    else {if (arg2 == sc->write_keyword) choice = p_write;
-	      else wrong_type_error_nr(sc, sc->object_to_string_symbol, 2, arg2, wrap_string(sc, "a boolean or :readable", 22));}}}}
-
-      if (is_pair(cddr(args)))
-	{
-	  const s7_pointer arg3 = caddr(args);
-	  if (!s7_is_integer(arg3))
-	    {
-	      if (choice == p_readable) /* (object->string #r(1 2 3) :readable "hi") */
-		wrong_type_error_nr(sc, sc->object_to_string_symbol, 3, arg3, sc->type_names[T_INTEGER]);
-	      return(method_or_bust(sc, arg3, sc->object_to_string_symbol, args, sc->type_names[T_INTEGER], 3));
-	    }
-	  if (s7_integer_clamped_if_gmp(sc, arg3) < 0)
-	    out_of_range_error_nr(sc, sc->object_to_string_symbol, int_three, arg3, a_non_negative_integer_string);
-	  pending_max = s7_integer_clamped_if_gmp(sc, arg3);
-	}}
-  else choice = p_write;
-  /* can't use s7_object_to_string here anymore because it assumes use_write arg is a boolean */
-
-  if (choice == p_readable)
-    sc->has_openlets = false; /* so (object->string obj :readable) ignores obj's object->string method -- is this a good idea? */
-  else if_method_exists_return_value(sc, obj, sc->object_to_string_symbol, args);
-  {
-    s7_int out_len;
-    const s7_pointer strport = open_format_port(sc);
-    sc->objstr_max_len = pending_max;
-    s7i_object_out(sc, obj, strport, (s7i_use_write_t)choice);
-    sc->objstr_max_len = S7_INT64_MAX;
-    out_len = port_position(strport);
-
-    if ((pending_max >= 0) &&
-	(out_len > pending_max))
-      {
-	if (choice == p_readable)  /* (object->string #r(1 2 3) :readable 4) */
-	  {
-	    close_format_port(sc, strport);
-	    sc->has_openlets = old_openlets;
-	    out_of_range_error_nr(sc, sc->object_to_string_symbol, int_three, wrap_integer(sc, out_len), wrap_string(sc, "the readable string is too long", 31));
-	  }
-	out_len = pending_max;
-	if (out_len < 3)
-	  {
-	    close_format_port(sc, strport);
-	    sc->has_openlets = old_openlets;
-	    return(make_string_with_length(sc, "...", 3));
-	  }
-	for (s7_int i = out_len - 3; i < out_len; i++)
-	  port_data(strport)[i] = (uint8_t)'.';
-      }
-    {
-      s7_pointer result;
-      if (out_len >= port_data_size(strport)) /* this can happen (but only == I think) */
-	result = block_to_string(sc, reallocate(sc, port_data_block(strport), out_len + 1), out_len);
-      else result = block_to_string(sc, port_data_block(strport), out_len);
-      restore_format_port(sc, strport);
-      sc->has_openlets = old_openlets;
-      return(result);
-    }}
-}
 
 
 /* -------------------------------- write -------------------------------- */
 
-static s7_pointer write_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  if (args == 2) /* not check_for_substring_temp(sc, expr) here -- write returns arg so can be immutable if substring_uncopied */
-    return((caddr(expr) == sc->F) ? sc->display_f : sc->write_2);
-  return(func);
-}
 
 
 /* -------------------------------- display -------------------------------- */
 
-static s7_pointer display_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  if (args == 2) /* not check_for_substring_temp(sc, expr) here -- display returns arg so can be immutable if substring_uncopied */
-    return((caddr(expr) == sc->F) ? sc->display_f : sc->display_2);
-  return(func);
-}
 
 /* display may not be following the spec: (display '("a" #\b)): ("a" #\b), whereas Guile says (a b), in s7 write here == display, Guile write == s7 write */
 
 
 /* -------------------------------- call-with-output-string -------------------------------- */
-static s7_pointer g_call_with_output_string(s7_scheme *sc, s7_pointer args)
-{
-
-  const s7_pointer proc = car(args);
-  if ((!is_any_procedure(proc)) ||        /* this disallows goto/continuation */
-      (!s7_is_aritable(sc, proc, 1)))
-    return(method_or_bust(sc, proc, sc->call_with_output_string_symbol, args, wrap_string(sc, "a procedure of one argument (the port)", 38), 1));
-  {
-    const s7_pointer port = s7_open_output_string(sc);
-    push_stack(sc, OP_UNWIND_OUTPUT, sc->unused, port);     /* #<unused> here is a marker (needed) */
-    push_stack(sc, OP_GET_OUTPUT_STRING, sc->unused, port); /* args checked in call_with_exit */
-    push_stack(sc, OP_APPLY, list_1_unchecked(sc, port), proc);
-  }
-  return(sc->F);
-}
 
 
 /* -------------------------------- call-with-output-file -------------------------------- */
-static s7_pointer g_call_with_output_file(s7_scheme *sc, s7_pointer args)
-{
-
-  const s7_pointer file = car(args), proc = cadr(args);
-  if (!is_string(file))
-    return(method_or_bust(sc, file, sc->call_with_output_file_symbol, args, sc->type_names[T_STRING], 1));
-  if ((!is_any_procedure(proc)) ||
-      (!s7_is_aritable(sc, proc, 1)))
-    return(method_or_bust(sc, proc, sc->call_with_output_file_symbol, args, wrap_string(sc, "a procedure of one argument (the port)", 38), 2));
-  {
-    const s7_pointer port = s7_open_output_file(sc, string_value(file), "w");
-    push_stack(sc, OP_UNWIND_OUTPUT, sc->unused, port); /* #<unused> here is a marker (needed) */
-    push_stack(sc, OP_APPLY, list_1_unchecked(sc, port), proc);
-  }
-  return(sc->F);
-}
 
 
 /* -------------------------------- with-output-to-string -------------------------------- */
-static s7_pointer g_with_output_to_string(s7_scheme *sc, s7_pointer args)
-{
-
-  const s7_pointer proc = car(args);
-  if (!is_thunk(sc, proc))
-    {
-      if (is_any_procedure(proc))        /* i.e. c_function, lambda, macro, etc */
-	{
-	  s7_pointer req_args = wrap_integer(sc, procedure_required_args(sc, proc));
-	  error_nr(sc, sc->wrong_type_arg_symbol,
-		   set_elist_4(sc, wrap_string(sc, "~A requires ~D argument~P, but with-output-to-string's first argument should be a thunk", 87),
-			       proc, req_args, req_args));
-	}
-      else return(method_or_bust(sc, proc, sc->with_output_to_string_symbol, args, a_thunk_string, 1));
-    }
-  if ((is_continuation(proc)) || (is_goto(proc)))
-    wrong_type_error_nr(sc, sc->with_output_to_string_symbol, 1, proc, a_normal_procedure_string);
-  {
-    const s7_pointer old_output_port = current_output_port(sc);
-    set_current_output_port(sc, s7_open_output_string(sc));
-    push_stack(sc, OP_UNWIND_OUTPUT, old_output_port, current_output_port(sc));
-    push_stack(sc, OP_GET_OUTPUT_STRING, old_output_port, current_output_port(sc));
-  }
-  push_stack(sc, OP_APPLY, sc->nil, proc);
-  return(sc->F);
-}
 
 
 /* -------------------------------- with-output-to-file -------------------------------- */
-static s7_pointer g_with_output_to_file(s7_scheme *sc, s7_pointer args)
-{
-
-  const s7_pointer file = car(args), proc = cadr(args);
-  if (!is_string(file))
-    return(method_or_bust(sc, file, sc->with_output_to_file_symbol, args, sc->type_names[T_STRING], 1));
-  if (!is_thunk(sc, proc))
-    {
-      if (is_any_procedure(proc))        /* i.e. c_function, lambda, macro, etc */
-	{
-	  s7_pointer req_args = wrap_integer(sc, procedure_required_args(sc, proc));
-	  error_nr(sc, sc->wrong_type_arg_symbol,
-		   set_elist_4(sc, wrap_string(sc, "~A requires ~D argument~P, but with-output-to-file's second argument should be a thunk", 86),
-			       proc, req_args, req_args));
-	}
-      else return(method_or_bust(sc, proc, sc->with_output_to_file_symbol, args, a_thunk_string, 2));
-    }
-  if ((is_continuation(proc)) || (is_goto(proc)))
-    wrong_type_error_nr(sc, sc->with_output_to_file_symbol, 1, proc, a_normal_procedure_string);
-  {
-    const s7_pointer old_output_port = current_output_port(sc);
-    set_current_output_port(sc, s7_open_output_file(sc, string_value(file), "w"));
-    push_stack(sc, OP_UNWIND_OUTPUT, old_output_port, current_output_port(sc));
-  }
-  push_stack(sc, OP_APPLY, sc->nil, proc);
-  return(sc->F);
-}
 
 
 /* -------------------------------- lists -------------------------------- */
 
-bool s7_is_pair(s7_pointer p) {return(is_pair(p));}
-s7_pointer is_pair_p_p(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) ? sc->T : sc->F);}
 
-s7_pointer s7_car(s7_pointer p) {return(car(p));}
-s7_pointer s7_cdr(s7_pointer p) {return(cdr(p));}
 
-s7_pointer s7_cadr(s7_pointer p) {return(cadr(p));}
-s7_pointer s7_cddr(s7_pointer p) {return(cddr(p));}
-s7_pointer s7_cdar(s7_pointer p) {return(cdar(p));}
-s7_pointer s7_caar(s7_pointer p) {return(caar(p));}
 
-s7_pointer s7_caadr(s7_pointer p) {return(caadr(p));}
-s7_pointer s7_caddr(s7_pointer p) {return(caddr(p));}
-s7_pointer s7_cadar(s7_pointer p) {return(cadar(p));}
-s7_pointer s7_caaar(s7_pointer p) {return(caaar(p));}
-s7_pointer s7_cdadr(s7_pointer p) {return(cdadr(p));}
-s7_pointer s7_cdddr(s7_pointer p) {return(cdddr(p));}
-s7_pointer s7_cddar(s7_pointer p) {return(cddar(p));}
-s7_pointer s7_cdaar(s7_pointer p) {return(cdaar(p));}
 
-s7_pointer s7_caaadr(s7_pointer p) {return(caaadr(p));}
-s7_pointer s7_caaddr(s7_pointer p) {return(caaddr(p));}
-s7_pointer s7_caadar(s7_pointer p) {return(caadar(p));}
-s7_pointer s7_caaaar(s7_pointer p) {return(caaaar(p));}
-s7_pointer s7_cadadr(s7_pointer p) {return(cadadr(p));}
-s7_pointer s7_cadddr(s7_pointer p) {return(cadddr(p));}
-s7_pointer s7_caddar(s7_pointer p) {return(caddar(p));}
-s7_pointer s7_cadaar(s7_pointer p) {return(cadaar(p));}
 
-s7_pointer s7_cdaadr(s7_pointer p) {return(cdaadr(p));}
-s7_pointer s7_cdaddr(s7_pointer p) {return(cdaddr(p));}
-s7_pointer s7_cdadar(s7_pointer p) {return(cdadar(p));}
-s7_pointer s7_cdaaar(s7_pointer p) {return(cdaaar(p));}
-s7_pointer s7_cddadr(s7_pointer p) {return(cddadr(p));}
-s7_pointer s7_cddddr(s7_pointer p) {return(cddddr(p));}
-s7_pointer s7_cdddar(s7_pointer p) {return(cdddar(p));}
-s7_pointer s7_cddaar(s7_pointer p) {return(cddaar(p));}
 
-s7_pointer s7_set_car(s7_pointer p, s7_pointer q) {set_car(p, q); return(q);}
-s7_pointer s7_set_cdr(s7_pointer p, s7_pointer q) {set_cdr(p, q); return(q);}
 
 
 /* -------------------------------------------------------------------------------- */
@@ -6086,16 +5128,10 @@ s7_pointer s7_set_cdr(s7_pointer p, s7_pointer q) {set_cdr(p, q); return(q);}
 /* -------------------------------- pair? -------------------------------- */
 
 /* -------------------------------- list? -------------------------------- */
-bool s7_is_list(s7_scheme *sc, s7_pointer p) {return(is_list(p));}
 
-static bool is_list_b(s7_pointer p) {return((is_pair(p)) || (type(p) == T_NIL));}
 
 /* -------------------------------- proper-list? -------------------------------- */
 
-bool is_proper_list_1(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) && (is_null(cdr(p))));}
-bool is_proper_list_2(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) && (is_pair(cdr(p))) && (is_null(cddr(p))));}
-bool is_proper_list_3(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) && (is_pair(cdr(p))) && (is_pair(cddr(p))) && (is_null(cdddr(p))));}
-bool is_proper_list_4(s7_scheme *unused_sc, s7_pointer p) {return(proper_list_length(p) == 4);}
 
 
 /* -------------------------------- make-list -------------------------------- */
@@ -6119,7 +5155,6 @@ bool is_proper_list_4(s7_scheme *unused_sc, s7_pointer p) {return(proper_list_le
   return(make_big_list(sc, len, init));
 }
 
-s7_pointer s7_make_list(s7_scheme *sc, s7_int len, s7_pointer init) {return(make_list(sc, len, init));}
 
 /* -------------------------------- list-ref -------------------------------- */
 

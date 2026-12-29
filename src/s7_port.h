@@ -126,6 +126,78 @@ extern const port_functions_t output_string_functions;
 }
 #endif
 
+
+/* Functions migrated from src/s7.c */
+s7_pointer pair_append(s7_scheme *sc, s7_pointer a, s7_pointer b);
+bool s7i_port_is_closed(s7_pointer p);
+void s7i_port_set_binary(s7_pointer p, bool val);
+void s7i_port_write_character(s7_scheme *sc, char c, s7_pointer port);
+void s7i_port_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer port);
+void s7i_port_write_unicode_char(s7_scheme *sc, uint32_t c, s7_pointer port);
+s7_pointer s7i_start_and_end(s7_scheme *sc, s7_pointer caller, s7_pointer args, int32_t position, s7_pointer index_args, s7_int *start, s7_int *end);
+s7_pointer s7i_vector_start_and_end(s7_scheme *sc, s7_pointer caller, s7_pointer args, int32_t position, s7_pointer index_args, s7_int *start, s7_int *end);
+bool s7i_is_unused(s7_scheme *sc, s7_pointer p);
+s7_pointer s7i_method_or_bust_p(s7_scheme *sc, s7_pointer obj, const char *method_name, const char *type_name);
+s7_pointer s7i_method_or_bust_pp(s7_scheme *sc, s7_pointer obj, const char *method_name, s7_pointer x1, s7_pointer x2, const char *type_name, s7_int arg_pos);
+void s7i_division_by_zero_error(s7_scheme *sc, const char *caller, s7_pointer x, s7_pointer y);
+bool s7i_is_subvector(s7_pointer p);
+s7_pointer s7i_int_one(s7_scheme *sc);
+s7_int s7i_subvector_position(s7_pointer p);
+s7_pointer s7i_subvector_vector(s7_scheme *sc, s7_pointer p);
+bool s7i_is_typed_t_vector(s7_pointer p);
+s7_pointer s7i_typed_vector_typer(s7_scheme *sc, s7_pointer p);
+s7_pointer open_format_port(s7_scheme *sc);
+void close_format_port(s7_scheme *sc, s7_pointer port);
+char *s7_object_to_c_string(s7_scheme *sc, s7_pointer obj);
+s7_pointer s7_object_to_string(s7_scheme *sc, s7_pointer obj, bool use_write) /* unavoidable backwards compatibility rigidity here */;
+s7_pointer write_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
+s7_pointer display_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
+s7_pointer g_call_with_output_string(s7_scheme *sc, s7_pointer args);
+s7_pointer g_call_with_output_file(s7_scheme *sc, s7_pointer args);
+s7_pointer g_with_output_to_string(s7_scheme *sc, s7_pointer args);
+s7_pointer g_with_output_to_file(s7_scheme *sc, s7_pointer args);
+bool s7_is_pair(s7_pointer p);
+s7_pointer is_pair_p_p(s7_scheme *sc, s7_pointer p);
+s7_pointer s7_car(s7_pointer p);
+s7_pointer s7_cdr(s7_pointer p);
+s7_pointer s7_cadr(s7_pointer p);
+s7_pointer s7_cddr(s7_pointer p);
+s7_pointer s7_cdar(s7_pointer p);
+s7_pointer s7_caar(s7_pointer p);
+s7_pointer s7_caadr(s7_pointer p);
+s7_pointer s7_caddr(s7_pointer p);
+s7_pointer s7_cadar(s7_pointer p);
+s7_pointer s7_caaar(s7_pointer p);
+s7_pointer s7_cdadr(s7_pointer p);
+s7_pointer s7_cdddr(s7_pointer p);
+s7_pointer s7_cddar(s7_pointer p);
+s7_pointer s7_cdaar(s7_pointer p);
+s7_pointer s7_caaadr(s7_pointer p);
+s7_pointer s7_caaddr(s7_pointer p);
+s7_pointer s7_caadar(s7_pointer p);
+s7_pointer s7_caaaar(s7_pointer p);
+s7_pointer s7_cadadr(s7_pointer p);
+s7_pointer s7_cadddr(s7_pointer p);
+s7_pointer s7_caddar(s7_pointer p);
+s7_pointer s7_cadaar(s7_pointer p);
+s7_pointer s7_cdaadr(s7_pointer p);
+s7_pointer s7_cdaddr(s7_pointer p);
+s7_pointer s7_cdadar(s7_pointer p);
+s7_pointer s7_cdaaar(s7_pointer p);
+s7_pointer s7_cddadr(s7_pointer p);
+s7_pointer s7_cddddr(s7_pointer p);
+s7_pointer s7_cdddar(s7_pointer p);
+s7_pointer s7_cddaar(s7_pointer p);
+s7_pointer s7_set_car(s7_pointer p, s7_pointer q);
+s7_pointer s7_set_cdr(s7_pointer p, s7_pointer q);
+bool s7_is_list(s7_scheme *sc, s7_pointer p);
+bool is_list_b(s7_pointer p);
+bool is_proper_list_1(s7_scheme *sc, s7_pointer p);
+bool is_proper_list_2(s7_scheme *sc, s7_pointer p);
+bool is_proper_list_3(s7_scheme *sc, s7_pointer p);
+bool is_proper_list_4(s7_scheme *unused_sc, s7_pointer p);
+s7_pointer s7_make_list(s7_scheme *sc, s7_int len, s7_pointer init);
+s7_pointer g_object_to_string(s7_scheme *sc, s7_pointer args);
 s7_pointer g_get_output_string(s7_scheme *sc, s7_pointer args);
 
 #endif /* S7_PORT_H */
