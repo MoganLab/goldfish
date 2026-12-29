@@ -217,7 +217,7 @@ const char *s7_type_names[] =
    "c_macro", "c_function*", "c_function", "c_rst_no_req_function",
    };
 hash_map_t default_hash_map[NUM_TYPES];
-static const char *jump_string[6] = {"no_jump", "call_with_exit_jump", "throw_jump", "catch_jump", "error_jump", "error_quit_jump"};
+const char *jump_string[6] = {"no_jump", "call_with_exit_jump", "throw_jump", "catch_jump", "error_jump", "error_quit_jump"};
 
 
 no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info);
@@ -888,7 +888,7 @@ void init_int_limits(void)
     s7_int_digits_by_radix[i] = (int32_t)(floor(S7_LOG_INT64_MAX / log((double)i)));
 }
 
-static s7_pointer make_permanent_integer(s7_int i)
+s7_pointer make_permanent_integer(s7_int i)
 {
   s7_pointer p = (s7_pointer)Malloc(sizeof(s7_cell)); /* was using Calloc to clear name. 22-May-25 */
   full_type(p) = T_IMMUTABLE | T_INTEGER | T_UNHEAP;
@@ -1640,7 +1640,7 @@ s7_pointer s7_out_of_range_error(s7_scheme *sc, const char *caller, s7_int arg_n
   return(sc->out_of_range_symbol);
 }
 
-static no_return void wrong_number_of_arguments_error_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer args)
+no_return void wrong_number_of_arguments_error_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer args)
 {
   error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_2(sc, wrap_string(sc, errmsg, len), args));
 }
@@ -2486,7 +2486,7 @@ void unstack_1(s7_scheme *sc, opcode_t op, const char *func, int32_t line)
 #define unstack_with(Sc, op) Sc->stack_end -= 4
 #endif
 
-static void stack_reset(s7_scheme *sc)
+void stack_reset(s7_scheme *sc)
 {
   sc->stack_end = sc->stack_start;
   push_stack_op(sc, OP_EVAL_DONE);
@@ -9901,7 +9901,7 @@ static s7_pointer closure_star_arity_to_cons(s7_scheme *sc, s7_pointer clo, s7_p
   return((closure_arity(clo) == -1) ? cons(sc, int_zero, max_arity) : cons(sc, int_zero, make_integer(sc, closure_arity(clo))));
 }
 
-static int32_t closure_arity_to_int(s7_scheme *sc, s7_pointer clo)
+int32_t closure_arity_to_int(s7_scheme *sc, s7_pointer clo)
 {
   /* not lambda* here */
   if (closure_arity_unknown(clo))
@@ -9920,7 +9920,7 @@ static int32_t closure_arity_to_int(s7_scheme *sc, s7_pointer clo)
   return(closure_arity(clo));
 }
 
-static int32_t closure_star_arity_to_int(s7_scheme *sc, s7_pointer clo)
+int32_t closure_star_arity_to_int(s7_scheme *sc, s7_pointer clo)
 {
   /* not lambda here */
   closure_star_arity_1(sc, clo, closure_pars(clo));
@@ -10972,7 +10972,7 @@ static s7_pointer history_cons(s7_scheme *sc, s7_pointer code, s7_pointer args)
 
 
 /* -------------------------------- profile -------------------------------- */
-static void swap_stack(s7_scheme *sc, opcode_t new_op, s7_pointer new_code, s7_pointer new_args)
+void swap_stack(s7_scheme *sc, opcode_t new_op, s7_pointer new_code, s7_pointer new_args)
 {
   s7_pointer code, args, let;
   opcode_t op;
@@ -10995,176 +10995,14 @@ static void swap_stack(s7_scheme *sc, opcode_t new_op, s7_pointer new_code, s7_p
 enum {pd_calls = 0, pd_recur, pd_start, pd_itotal, pd_etotal, pd_block_size};
 
 /* -------------------------------- dynamic-unwind -------------------------------- */
-s7_pointer dynamic_unwind(s7_scheme *sc, s7_pointer func, s7_pointer args)
-{
-  return(s7_apply_function(sc, func, set_plist_2(sc, args, sc->value))); /* s7_apply_function returns sc->value */
-}
 
-static s7_pointer g_dynamic_unwind(s7_scheme *sc, s7_pointer args) /* not fool-proof!! */
-{
-
-  const s7_pointer func = car(args);
-  const s7_pointer dw_call = (is_pair(cddr(args))) ? caddr(args) : sc->F;
-  if (!is_boolean(dw_call))
-    wrong_type_error_nr(sc, sc->dynamic_unwind_symbol, 2, dw_call, a_boolean_string);
-  if (((is_closure(func)) && (closure_arity_to_int(sc, func) == 2))           ||
-      ((is_c_function(func)) && (c_function_is_aritable(func, 2)))            ||
-      ((is_closure_star(func)) && (closure_star_arity_to_int(sc, func) == 2)) ||
-      ((is_c_function_star(func)) && (c_function_max_args(func) == 2)))
-    swap_stack(sc, OP_DYNAMIC_UNWIND, func, copy_proper_list(sc, cdr(args)));
-  else wrong_type_error_nr(sc, sc->dynamic_unwind_symbol, 1, func, wrap_string(sc, "a procedure of two arguments", 28));
-  return(cadr(args)); /* ?? */
-}
 
 
 /* -------------------------------- catch -------------------------------- */
-static s7_pointer g_catch(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer proc, err;
 
-  /* Guile sets up the catch before looking for arg errors: (catch #t log (lambda args "hiho")) -> "hiho"
-   *   which is consistent in that (catch #t (lambda () (log))...) should probably be the same as (catch #t log ...)
-   *   but what if the error handler arg is messed up?  Seems weird to handle args in reverse order with an intervening let etc.
-   *   I think log as the second arg is an outer error (we don't wait until the catch is called, then fall into
-   *   the local error handler).
-   */
-  /* if ((is_let(err)) && (is_openlet(err))) if_let_method_exists_return_value(sc, err, sc->catch_symbol, args); */ /* causes exit from s7! */
-  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s[%d]\n", __func__, __LINE__);
 
-  if (!is_pair(cdr(args))) /* (let ((mlet (openlet (inlet 'abs catch)))) (abs mlet)) -- this is a special case, avoid calling this everywhere */
-    error_nr(sc, sc->syntax_error_symbol,
-	     set_elist_2(sc, wrap_string(sc, "catch: function missing: ~S", 27), set_ulist_1(sc, sc->catch_symbol, args)));
-  proc = cadr(args);
-  if (!is_thunk(sc, proc))
-    {
-      if (is_any_procedure(proc))        /* i.e. c_function, lambda, macro, etc */
-	{
-	  s7_pointer req_args = wrap_integer(sc, procedure_required_args(sc, proc));
-	  error_nr(sc, sc->wrong_type_arg_symbol,
-		   set_elist_4(sc, wrap_string(sc, "~A requires ~D argument~P, but catch's second argument should be a thunk", 72), proc, req_args, req_args));
-	}
-      else wrong_type_error_nr(sc, sc->catch_symbol, 2, proc, a_thunk_string);
-    }
-  if (!is_pair(cddr(args)))
-    error_nr(sc, sc->syntax_error_symbol,
-	     set_elist_2(sc, wrap_string(sc, "catch: error handler missing: ~S", 32), set_ulist_1(sc, sc->catch_symbol, args)));
-  err = caddr(args);
-  if (!is_applicable(err))
-    wrong_type_error_nr(sc, sc->catch_symbol, 3, err, something_applicable_string);
-  /* should we check here for (aritable? err 2)?  (catch #t (lambda () 1) "hiho") -> 1
-   * currently this is checked only if the error handler is called
-   */
-  {
-    s7_pointer new_catch;
-    new_cell(sc, new_catch, T_CATCH);
-    catch_tag(new_catch) = car(args);
-    catch_goto_loc(new_catch) = stack_top(sc);
-    catch_op_loc(new_catch) = (int32_t)(sc->op_stack_now - sc->op_stack);
-    catch_set_handler(new_catch, err);
-    catch_cstack(new_catch) = sc->goto_start;
-    push_stack(sc, (intptr_t)((is_any_macro(err)) ? OP_CATCH_2 : OP_CATCH), args, new_catch);
-  }
-  if (is_closure(proc))                        /* not also lambda* here because we need to handle the arg defaults */
-    {
-      /* is_thunk above checks is_aritable(proc, 0), but if it's (lambda args ...) we have to set up the let with args=()
-       *    the case that caught this: (catch #t make-hook ...)
-       */
-      sc->code = closure_body(proc);
-      if (is_symbol(closure_pars(proc)))
-	set_curlet(sc, make_let_with_slot(sc, closure_let(proc), closure_pars(proc), sc->nil));
-      else set_curlet(sc, inline_make_let(sc, closure_let(proc)));
-      push_stack_no_args_direct(sc, sc->begin_op);
-    }
-  else push_stack(sc, OP_APPLY, sc->nil, proc);
-  return(sc->F);
-}
 
-s7_pointer s7_call_with_catch(s7_scheme *sc, s7_pointer tag, s7_pointer body, s7_pointer error_handler)
-{
-  s7_pointer new_catch, result;
-  if (sc->stack_end == sc->stack_start) /* no stack! */
-    push_stack_direct(sc, OP_EVAL_DONE);
 
-  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s[%d]\n", __func__, __LINE__);
-  new_cell(sc, new_catch, T_CATCH);
-  catch_tag(new_catch) = tag;
-  catch_goto_loc(new_catch) = stack_top(sc);
-  catch_op_loc(new_catch) = (int32_t)(sc->op_stack_now - sc->op_stack);
-  catch_set_handler(new_catch, error_handler);
-  catch_cstack(new_catch) = sc->goto_start;
-  {
-    declare_jump_info();
-    TRACK(sc);
-    store_jump_info(sc);
-    set_jump_info(sc, s7_call_set_jump);
-
-    if (SHOW_EVAL_OPS) fprintf(stderr, "jump_loc: %s\n", jump_string[(int)jump_loc]);
-    if (jump_loc == no_jump)
-      {
-	catch_cstack(new_catch) = &new_goto_start;
-	if (SHOW_EVAL_OPS) fprintf(stderr, "  longjmp call %s\n", display_truncated(body));
-	push_stack(sc, OP_CATCH, error_handler, new_catch);
-	result = s7_call(sc, body, sc->nil);
-	if (stack_top_op(sc) == OP_CATCH) sc->stack_end -= 4;
-      }
-    else
-      {
-	if (SHOW_EVAL_OPS) fprintf(stderr, "  jump back with %s (%d)\n", jump_string[(int)jump_loc], (sc->stack_end == sc->stack_start));
-	if (jump_loc != error_jump)
-	  eval(sc, sc->cur_op);
-	if ((jump_loc == catch_jump) &&    /* we're returning from an error in catch */
-	    ((sc->stack_end == sc->stack_start) ||
-	     (((sc->stack_end - 4) == sc->stack_start) && (stack_top_op(sc) == OP_GC_PROTECT)))) /* s7_apply_function probably */
-	  push_stack_op(sc, OP_ERROR_QUIT);
-	result = sc->value;
-      }
-    restore_jump_info(sc);
-  }
-  return(result);
-}
-
-static void op_c_catch(s7_scheme *sc)
-{
-  /* (catch #t (lambda () (set! ("hi") #\a)) (lambda args args))
-   *    code is (catch #t (lambda () ....) (lambda args ....))
-   */
-  s7_pointer new_catch, tag;
-  const s7_pointer ptag = cadr(sc->code), args = cddr(sc->code);
-
-  /* defer making the error lambda */
-  if (!is_pair(ptag))                      /* (catch #t ...) or (catch sym ...) */
-    tag = (is_symbol(ptag)) ? lookup_checked(sc, ptag) : ptag;
-  else tag = cadr(ptag);                   /* (catch 'sym ...) */
-
-  new_cell(sc, new_catch, T_CATCH);                /* the catch object sitting on the stack */
-  catch_tag(new_catch) = tag;
-  catch_goto_loc(new_catch) = stack_top(sc);
-  catch_op_loc(new_catch) = sc->op_stack_now - sc->op_stack;
-  catch_set_handler(new_catch, cdadr(args));       /* not yet a closure... */
-  catch_cstack(new_catch) = sc->goto_start;
-  push_stack(sc, OP_CATCH_1, sc->code, new_catch); /* code ignored here, except by GC */
-  set_curlet(sc, inline_make_let(sc, sc->curlet));
-  sc->code = T_Pair(cddar(args));
-}
-
-static void op_c_catch_all(s7_scheme *sc)
-{
-  s7_pointer new_catch;
-  new_cell(sc, new_catch, T_CATCH);
-  catch_tag(new_catch) = sc->T;
-  catch_goto_loc(new_catch) = stack_top(sc);
-  catch_op_loc(new_catch) = sc->op_stack_now - sc->op_stack;
-  catch_set_handler(new_catch, sc->nil);
-  catch_cstack(new_catch) = sc->goto_start;
-  push_stack(sc, OP_CATCH_ALL, opt2_con(sc->code), new_catch);  /* push_stack: op args code */
-  sc->code = T_Pair(opt1_pair(cdr(sc->code)));                  /* the body of the first lambda (or car of it if catch_all_o) */
-}
-
-static void op_c_catch_all_a(s7_scheme *sc)
-{
-  op_c_catch_all(sc);
-  sc->value = fx_call(sc, sc->code);
-}
 
 
 /* -------------------------------- owlet -------------------------------- */
@@ -11221,391 +11059,30 @@ It has the additional local variables: error-type, error-data, error-code, error
 #endif
 
 /* -------- catch handlers -------- (don't free the catcher) */
-static void load_catch_cstack(s7_scheme *sc, s7_pointer catcher)
-{
-  if (catch_cstack(catcher))
-    sc->goto_start = catch_cstack(catcher);
-}
 
-static bool catch_all_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  const s7_pointer catcher = T_Cat(stack_code(sc->stack, catch_loc));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  sc->value = stack_args(sc->stack, catch_loc);      /* error result, optimize_func_three_args -> op_c_catch_all etc */
-  if (sc->value == sc->unused) sc->value = type;
-  sc->op_stack_now = (s7_pointer *)(sc->op_stack + catch_op_loc(catcher));
-  sc->stack_end = (s7_pointer *)(sc->stack_start + catch_goto_loc(catcher));
-  load_catch_cstack(sc, catcher);
-  pop_stack(sc);
-  return(true);
-}
 
-static bool catch_2_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  /* this is the macro-error-handler case from g_catch
-   *    (let () (define-macro (m . args) (apply (car args) (cadr args))) (catch #t (lambda () (error abs -1)) m))
-   */
-  const s7_pointer cat = T_Cat(stack_code(sc->stack, catch_loc));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  if ((catch_tag(cat) == sc->T) || (catch_tag(cat) == type) || (type == sc->T))
-    {
-      sc->op_stack_now = (s7_pointer *)(sc->op_stack + catch_op_loc(cat));
-      sc->stack_end = (s7_pointer *)(sc->stack_start + catch_goto_loc(cat));
-      sc->code = catch_handler(cat);
-      load_catch_cstack(sc, cat);
-      if (needs_copied_args(sc->code))
-	sc->args = list_2(sc, type, info);
-      else sc->args = with_list_t2(sc, type, info); /* very unlikely: need c_macro as error catcher: (catch #t (lambda () (error 'oops)) require) */
-      sc->cur_op = OP_APPLY;
-      return(true);
-    }
-  return(false);
-}
 
-static bool catch_1_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  const s7_pointer catcher = T_Cat(stack_code(sc->stack, catch_loc));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  if ((catch_tag(catcher) == sc->T) ||  /* the normal case */
-      (catch_tag(catcher) == type) ||
-      (type == sc->T))
-    {
-      const opcode_t op = stack_op(sc->stack, catch_loc);
-      const s7_pointer error_func = catch_handler(catcher);
-      const s7_uint loc = catch_goto_loc(catcher);
-      s7_pointer error_body, error_pars;
 
-      begin_temp(sc->y, type);
-      sc->value = info;
-      sc->temp4 = stack_let(sc->stack, catch_loc); /* GC protect this, since we're moving the stack top below */
-      sc->op_stack_now = (s7_pointer *)(sc->op_stack + catch_op_loc(catcher));
-      sc->stack_end = (s7_pointer *)(sc->stack_start + loc);
-      load_catch_cstack(sc, catcher);
 
-      /* very often the error handler just returns either a constant ('error or #f), or
-       *   the args passed to it, so there's no need to laboriously make a closure,
-       *   and apply it -- just set sc->value to the closure body (or the args) and return.
-       * so first examine closure_body(error_func)
-       *   if it is a constant, or quoted symbol, return that,
-       *   if it is the args symbol, return (list type info)
-       */
 
-      /* if OP_CATCH_1, we deferred making the error handler until it is actually needed */
-      if (op == OP_CATCH_1)
-	{
-	  error_body = cdr(error_func);
-	  error_pars = car(error_func);
-	}
-      else
-	if (is_closure(error_func))
-	  {
-	    error_body = closure_body(error_func);
-	    error_pars = closure_pars(error_func);
-	  }
-	else
-	  {
-	    error_body = NULL;
-	    error_pars = NULL;
-	  }
-      if ((error_body) && (is_null(cdr(error_body))))
-	{
-	  s7_pointer val = NULL;
-	  error_body = car(error_body);
-	  if (is_pair(error_body))
-	    {
-	      if (is_quote(sc, car(error_body)))
-		val = cadr(error_body);
-	      else
-		if ((car(error_body) == sc->car_symbol) &&
-		    (is_pair(cdr(error_body))) &&            /* catch: (lambda args (car args)) */
-		    (cadr(error_body) == error_pars))
-		  val = type;
-	    }
-	  else
-	    if (!is_symbol(error_body))
-	      val = error_body; /* not pair or symbol */
-	    else
-	      if (error_body == error_pars)
-		val = list_2(sc, type, info);
-	      else
-		if (is_keyword(error_body))
-		  val = error_body;
-		else
-		  if ((is_pair(error_pars)) &&
-		      (error_body == car(error_pars)))
-		    val = type;
-	  if (val)
-	    {
-	      if ((SHOW_EVAL_OPS) && (loc > 4)) {fprintf(stderr, "  about to pop_stack: \n"); s7_show_stack(sc);}
-	      if (loc > 4)
-		pop_stack(sc);
-	      /* we're at OP_CATCH, normally we want to pop that away, but (handwaving...) if we're coming
-	       *   from s7_eval (indirectly perhaps through s7_eval_c_string), we might push the OP_EVAL_DONE
-	       *   to end that call, but it's pushed at the precatch stack end (far beyond the catch loc).
-	       *   If we catch an error, catch unwinds to its starting point, and the pop_stack above
-	       *   puts us at the bottom of the stack (i.e. stack_end == stack_start), OP_EVAL_DONE.
-	       *   Now we return true, ending up back in eval, because the error handler jumped out of eval,
-	       *   back to wherever we were in eval when we hit the error.  eval jumps back to the start
-	       *   of its loop, and pops the stack to see what to do next!  So the (loc > 4) at least
-	       *   protects against stack underflow, but ideally we'd know we came from OP_CATCH+s7_eval.
-	       *   We can't do anything fancy here because we have to unwind the C stack as well as s7's stack.
-	       *   s7_eval doesn't know anything about the catches on the stack.  We can't look back for
-	       *   OP_EVAL_DONE -- segfault in OP_BEGIN.  Hmmmm.  Perhaps catch should not unwind until the
-	       *   end?  But we want the error handler to run as a part of the calling expression, and
-	       *   in any case the OP_EVAL_DONE is not useful (it marks the end of the no-error case).
-	       */
-	      sc->value = val;
-	      end_temp(sc->y);
-	      sc->temp4 = sc->unused;
-	      sc->w = sc->unused;
-	      if (loc == 4)
-		sc->code = cons(sc, sc->value, sc->nil); /* if we end up at op_begin, give it something it can handle */
-	      return(true);
-	    }}
-      /* here type and info need to be GC protected (new_cell below), g_throw and error_nr, throw sc->w for type, but error_nr nothing currently */
-      if (op == OP_CATCH_1)
-	{
-	  s7_pointer new_func;
-	  new_cell(sc, new_func, T_CLOSURE);
-	  closure_set_pars(new_func, car(error_func));
-	  closure_set_body(new_func, cdr(error_func));
-	  closure_set_setter(new_func, sc->F);
-	  closure_set_arity(new_func, CLOSURE_ARITY_NOT_SET);
-	  closure_set_let(new_func, sc->temp4);
-	  sc->code = new_func;
-	  if ((S7_DEBUGGING) && (!s7_is_aritable(sc, sc->code, 2))) fprintf(stderr, "%s[%d]: errfunc not aritable(2)!\n", __func__, __LINE__);
-	}
-      else
-	{
-	  sc->code = error_func;
-	  end_temp(sc->y);
-	  if (!s7_is_aritable(sc, sc->code, 2)) /* op_catch_1 from op_c_catch already checks this */
-	    wrong_number_of_arguments_error_nr(sc, "catch error handler should accept two arguments: ~S", 51, sc->code);
-	}
-      sc->temp4 = sc->unused;
-      /* if user (i.e. yers truly!) copies/pastes the preceding lambda () into the
-       *   error handler portion of the catch, he gets the inexplicable message:
-       *       ;(): too many arguments: (a1 ())
-       *   when this apply tries to call the handler.  So, we need a special case error check here!
-       */
-      sc->args = list_2(sc, type, info); /* almost never able to skip this -- costs more to check! */
-      sc->w = sc->unused;
-      end_temp(sc->y);
-      sc->cur_op = OP_APPLY;
-      /* explicit eval needed if s7_call called into scheme where a caught error occurred (ex6 in exs7.c)
-       *  but putting it here (via eval(sc, OP_APPLY)) means the C stack is not cleared correctly in non-s7-call cases,
-       *  so defer it until s7_call
-       */
-      return(true);
-    }
-  return(false);
-}
 
-static bool catch_dynamic_wind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  const s7_pointer dw = T_Dyn(stack_code(sc->stack, catch_loc));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  if (dynamic_wind_state(dw) == dwind_body)
-    {
-      dynamic_wind_state(dw) = dwind_finish;    /* make sure an uncaught error in the exit thunk doesn't cause us to loop */
-      if (dynamic_wind_out(dw) != sc->F)
-	sc->value = s7_call(sc, dynamic_wind_out(dw), sc->nil);
-    }
-  return(false);
-}
 
-static bool catch_out_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  s7_pointer port = T_Pro(stack_code(sc->stack, catch_loc));   /* "code" = port that we opened */
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  s7_close_output_port(sc, port);
-  port = stack_args(sc->stack, catch_loc);                     /* "args" = port that we shadowed, if not #<unused> */
-  if (port != sc->unused)
-    set_current_output_port(sc, port);
-  return(false);
-}
 
-static bool catch_in_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  s7_pointer port = T_Pri(stack_code(sc->stack, catch_loc));   /* "code" = port that we opened */
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  s7_close_input_port(sc, port);
-  port = stack_args(sc->stack, catch_loc);                     /* "args" = port that we shadowed, if not #<unused> */
-  if (port != sc->unused)
-    set_current_input_port(sc, port);
-  return(false);
-}
 
-static bool catch_read_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  pop_input_port(sc);
-  return(false);
-}
 
-static bool catch_eval_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  s7_close_input_port(sc, current_input_port(sc));
-  pop_input_port(sc);
-  return(false);
-}
 
-static bool catch_barrier_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{ /* can this happen? is it doing the right thing? read/eval/call_begin_hook push_stack op_barrier but only s7_read includes a port (this is not hit in s7test.scm) */
-  if (SHOW_EVAL_OPS || S7_DEBUGGING) fprintf(stderr, "catcher: %s\n", __func__);
-  if (is_input_port(stack_args(sc->stack, catch_loc)))
-    {
-      if (current_input_port(sc) == stack_args(sc->stack, catch_loc))
-	pop_input_port(sc);
-      s7_close_input_port(sc, stack_args(sc->stack, catch_loc));
-    }
-  return(false);
-}
 
-static bool catch_error_hook_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{ /* from op_error_hook_quit */
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  let_set_2(sc, closure_let(sc->error_hook), sc->body_symbol, stack_code(sc->stack, catch_loc));
-  /* apparently there was an error during *error-hook* evaluation, but Rick wants the hook re-established anyway */
-  sc->reset_error_hook = true;
-  /* avoid infinite loop -- don't try to (re-)evaluate (buggy) *error-hook*! */
-  return(false);
-}
 
-static bool catch_goto_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  call_exit_active(stack_args(sc->stack, catch_loc)) = false;
-  return(false);
-}
 
-static bool catch_map_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  sc->map_call_ctr--;
-  if ((S7_DEBUGGING) && (sc->map_call_ctr < 0)) {fprintf(stderr, "%s[%d]: map ctr: %" ld64 "\n", __func__, __LINE__, sc->map_call_ctr); sc->map_call_ctr = 0;}
-  return(false);
-}
 
-static bool catch_let_temporarily_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  let_temp_done(sc, stack_args(sc->stack, catch_loc), T_Let(stack_let(sc->stack, catch_loc)));
-  return(false);
-}
 
-bool catch_let_temp_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  const s7_pointer slot = stack_code(sc->stack, catch_loc);
-  const s7_pointer val = stack_args(sc->stack, catch_loc);
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s, unwind setting %s to %s\n", __func__, display_truncated(slot), display_truncated(val));
-  if (is_immutable_slot(slot)) /* we're already in an error/throw situation, so raising an error here leads to an infinite loop */
-    s7_warn(sc, 512, "let-temporarily can't reset %s to %s: it is immutable!", symbol_name(slot_symbol(slot)), display(val));
-  else slot_set_value(slot, val);
-  return(false);
-}
 
-static bool catch_let_temp_s7_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  const s7_pointer symbol = stack_code(sc->stack, catch_loc);
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  if (starlet_symbol_id(symbol) != sl_no_field) /* we could be unwinding from an error that the symbol is not defined in *s7*! */
-    starlet_set_1(sc, symbol, stack_args(sc->stack, catch_loc));
-  return(false);
-}
-
-static bool catch_let_temp_s7_openlets_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  sc->has_openlets = (stack_args(sc->stack, catch_loc) != sc->F);
-  return(false);
-}
-
-bool catch_dynamic_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  /* if func has an error, s7_error will call it as it unwinds the stack -- an infinite loop. So, cancel the unwind first */
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  set_stack_op(sc->stack, catch_loc, OP_GC_PROTECT);
-
-  /* we're in an error or throw, so there is no return value to report, but we need to decrement *debug-spaces* (if in debug)
-   *    stack_let is the trace-in let at the point of the dynamic_unwind call
-   */
-  if (sc->debug > 0)
-    {
-      s7_pointer spaces = lookup_slot_with_let(sc, make_symbol(sc, "*debug-spaces*", 14), T_Let(stack_let(sc->stack, catch_loc)));
-      if (is_slot(spaces))
-	slot_set_value(spaces, make_integer(sc, max_i_ii(0LL, integer(slot_value(spaces)) - 2))); /* should involve only small_ints */
-    }
-  return(false);
-}
-
-static bool catch_load_close_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
-{
-  if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  if ((S7_DEBUGGING) && (!is_loader_port(current_input_port(sc)))) fprintf(stderr, "%s[%d]: %s not loading?\n", __func__, __LINE__, display(current_input_port(sc)));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "%s closing %s\n", __func__, display(current_input_port(sc)));
-
-  /* this looks like catch_eval_function */
-  s7_close_input_port(sc, current_input_port(sc));
-  pop_input_port(sc);
-  /* sc->current_file = NULL; */
-  return(false);
-}
 
 /* catch_function_t typedef moved to s7_error.h */
-static catch_function_t catchers[NUM_OPS];
-catch_function_t s7i_error_catcher(s7_int op) { return catchers[op]; }
+catch_function_t catchers[NUM_OPS];
 
-void init_catchers(void)
-{
-  for (int32_t i = 0; i < NUM_OPS; i++) catchers[i] = NULL;
-  catchers[OP_BARRIER] =            catch_barrier_function;
-  catchers[OP_CATCH] =              catch_1_function;
-  catchers[OP_CATCH_1] =            catch_1_function;
-  catchers[OP_CATCH_2] =            catch_2_function;
-  catchers[OP_CATCH_ALL] =          catch_all_function;
-  catchers[OP_DEACTIVATE_GOTO] =    catch_goto_function;
-  catchers[OP_DYNAMIC_UNWIND] =     catch_dynamic_unwind_function;
-  catchers[OP_DYNAMIC_WIND] =       catch_dynamic_wind_function;
-  catchers[OP_ERROR_HOOK_QUIT] =    catch_error_hook_function;
-  catchers[OP_EVAL_STRING] =        catch_eval_function;
-  catchers[OP_GET_OUTPUT_STRING] =  catch_out_function;
-  catchers[OP_LET_TEMP_DONE] =      catch_let_temporarily_function;
-  catchers[OP_LET_TEMP_S7_OPENLETS_UNWIND] = catch_let_temp_s7_openlets_unwind_function;
-  catchers[OP_LET_TEMP_S7_UNWIND] = catch_let_temp_s7_unwind_function;
-  catchers[OP_LET_TEMP_UNWIND] =    catch_let_temp_unwind_function;
-  catchers[OP_MAP_UNWIND] =         catch_map_unwind_function;
-  catchers[OP_READ_DONE] =          catch_read_function;      /* perhaps an error during (read) */
-  catchers[OP_UNWIND_INPUT] =       catch_in_function;
-  catchers[OP_UNWIND_OUTPUT] =      catch_out_function;
-  catchers[OP_LOAD_CLOSE_AND_POP_IF_EOF] = catch_load_close_function;
-  /* do we need one for load_return_if_eof? */
-}
 
 /* -------------------------------- throw -------------------------------- */
-static s7_pointer g_throw(s7_scheme *sc, s7_pointer args)
-{
-
-  const s7_pointer type = car(args), info = cdr(args);
-  gc_protect_via_stack(sc, args);
-  /* type can be anything: (throw (list 1 2 3) (make-list 512)), sc->w and sc->value not good here for gc protection */
-
-  for (s7_int op_loc = stack_top(sc) - 5; op_loc >= 3; op_loc -= 4) /* look for a catcher */
-    {
-      catch_function_t catcher = catchers[stack_op(sc->stack, op_loc)];
-      if ((catcher) &&
-	  (catcher(sc, op_loc, type, info)))
-	{
-	  if (sc->longjmp_ok) LongJmp(*(sc->goto_start), throw_jump);
-	  return(sc->value);
-	}}
-  if (is_let(car(args)))
-    if_let_method_exists_return_value(sc, car(args), sc->throw_symbol, args);
-  error_nr(sc, make_symbol(sc, "uncaught-throw", 14),
-	   set_elist_3(sc, wrap_string(sc, "no catch found for (throw ~W~{~^ ~S~})", 38), type, info));
-  return(sc->F);
-}
 
 
 /* -------------------------------- warn -------------------------------- */
@@ -11635,189 +11112,11 @@ void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...) /* len = max size
 
 /* g_error is now implemented in s7_scheme_base.c */
 
-static char *truncate_string(char *form, s7_int len, use_write_t use_write)
-{
-  const uint8_t *f = (uint8_t *)form;
-  s7_int i;
-  if (use_write != p_display)
-    {
-      /* I guess we need to protect the outer double quotes in this case */
-      for (i = len - 5; i >= (len / 2); i--)
-	if (is_white_space((int32_t)f[i]))
-	  return(form);
-      i = len - 5;
-      if (i > 0) {form[i] = '.'; form[i + 1] = '.'; form[i + 2] = '.'; form[i + 3] = '"'; form[i + 4] = '\0';}
-      else
-	if (len >= 2)
-	  {
-	    form[len - 1] = '"';
-	    form[len] = '\0';
-	  }}
-  else
-    {
-      for (i = len - 4; i >= (len / 2); i--)
-	if (is_white_space((int32_t)f[i]))
-	  {
-	    form[i] = '.'; form[i + 1] = '.'; form[i + 2] = '.'; form[i + 3] = '\0';
-	    return(form);
-	  }
-      i = len - 4;
-      if (i >= 0) {form[i] = '.'; form[i + 1] = '.'; form[i + 2] = '.'; form[i + 3] = '\0';}
-      else form[len] = '\0';
-    }
-  return(form);
-}
 
-s7_pointer object_to_string_truncated(s7_scheme *sc, s7_pointer obj)
-{
-  const s7_int len = sc->print_length;
-  const s7_int old_max_len = sc->objstr_max_len;
-  sc->objstr_max_len = len + 2;
-  {
-    s7_pointer result = s7_object_to_string(sc, obj, false);
-    sc->objstr_max_len = old_max_len;
-    if (string_length(result) > len)
-      {
-	truncate_string(string_value(result), len, p_display); /* only use of truncate_string */
-	string_length(result) = strlen(string_value(result));
-      }
-    return(result);
-  }
-}
 
-static s7_pointer tree_descend(s7_scheme *sc, s7_pointer tree, uint32_t line)
-{
-  s7_pointer tp;
-  if (!is_pair(tree)) return(NULL);
-  if (has_location(tree))
-    {
-      uint32_t cur_line = (uint32_t)pair_line_number(tree);
-      if (cur_line > 0)
-	{
-	  if (line == 0) /* first line number we encounter will be the current reader location (i.e. the end of the form) */
-	    line = cur_line;
-	  else
-	    if (cur_line < line)
-	      return(tree);
-	}}
-  tp = tree_descend(sc, car(tree), line);
-  return((tp) ? tp : tree_descend(sc, cdr(tree), line));
-}
 
-no_return void missing_close_paren_error_nr(s7_scheme *sc)
-{
-  char *syntax_msg = NULL;
-  const s7_pointer port = current_input_port(sc);
 
-  if (type_unchecked(sc->curlet) != T_LET)
-    set_curlet(sc, sc->rootlet);
 
-  /* check *missing-close-paren-hook* */
-  if (hook_has_functions(sc->missing_close_paren_hook))
-    {
-      s7_pointer result;
-      if ((port_line_number(port) > 0) &&
-	  (port_filename(port)))
-	{
-	  set_integer(slot_value(sc->error_line), port_line_number(port));
-	  set_integer(slot_value(sc->error_position), port_position(port));
-	  slot_set_value(sc->error_file, wrap_string(sc, port_filename(port), port_filename_length(port)));
-	}
-      result = s7_call(sc, sc->missing_close_paren_hook, sc->nil);
-      if (result != sc->unspecified)
-	g_throw(sc, list_1(sc, result));
-    }
-  if (is_pair(sc->args))
-    {
-      const s7_pointer p = tree_descend(sc, sc->args, 0);
-      if ((p) && (is_pair(p)) &&
-	  (has_location(p)))
-	{
-	  const s7_pointer strp = object_to_string_truncated(sc, p);
-	  const char *form = string_value(strp);
-	  const s7_int form_len = string_length(strp);
-	  const s7_int msg_len = form_len + 128;
-	  syntax_msg = (char *)Malloc(msg_len);
-	  snprintf(syntax_msg, msg_len, ";  current form awaiting a close paren starts around line %u: %s", (uint32_t)pair_line_number(p), form);
-	}}
-  if ((port_line_number(port) > 0) &&
-      (port_filename(port)))
-    {
-      s7_int nlen;
-      const s7_int len = port_filename_length(port) + safe_strlen(sc->current_file) + safe_strlen(syntax_msg) + 128;
-      const s7_pointer str = make_empty_string(sc, len, '\0');
-      char *msg = string_value(str);
-      if (syntax_msg)
-	{
-	  nlen = snprintf(msg, len, "missing close paren, %s[%u], last top-level form at %s[%" ld64 "]\n%s",
-			 port_filename(port), port_line_number(port),
-			 sc->current_file, sc->current_line, syntax_msg);
-	  free(syntax_msg);
-	}
-      else nlen = snprintf(msg, len, "missing close paren, %s[%u], last top-level form at %s[%" ld64 "]",
-			  port_filename(port), port_line_number(port),
-			  sc->current_file, sc->current_line);
-      string_length(str) = nlen;
-      error_nr(sc, sc->read_error_symbol, set_elist_1(sc, str));
-    }
-  if (syntax_msg)
-    {
-      s7_int len = safe_strlen(syntax_msg) + 128;
-      const s7_pointer str = make_empty_string(sc, len, '\0');
-      char *msg = string_value(str);
-      len = catstrs(msg, len, "missing close paren\n", syntax_msg, "\n", (char *)NULL);
-      free(syntax_msg);
-      string_length(str) = len;
-      error_nr(sc, sc->read_error_symbol, set_elist_1(sc, str));
-    }
-  if ((is_input_port(port)) &&
-      (!port_is_closed(port)) &&
-      (port_data(port)) &&
-      (port_position(port) > 0))
-    {
-      const s7_pointer str = make_empty_string(sc, 128, '\0');
-      const s7_int pos = port_position(port);
-      s7_int start = pos - 40;
-      char *msg = string_value(str);
-      memcpy((void *)msg, (const void *)"missing close paren: ", 21);
-      if (start < 0) start = 0;
-      memcpy((void *)(msg + 21), (void *)(port_data(port) + start), pos - start);
-      string_length(str) = 21 + pos - start;
-      error_nr(sc, sc->read_error_symbol, set_elist_1(sc, str));
-    }
-  error_nr(sc, sc->read_error_symbol, set_elist_1(sc, wrap_string(sc, "missing close paren", 19)));
-}
-
-static no_return void improper_arglist_error_nr(s7_scheme *sc)
-{
-  /* sc->code is the last (dotted) arg, sc->args is the arglist reversed not including sc->code
-   *   the original was `(func ,@(reverse args) . ,code) essentially where func is sc->value or pop_op_stack(sc)
-   */
-  s7_pointer func = pop_op_stack(sc);
-  if (sc->args == sc->nil)               /* (abs . 1) */
-    error_nr(sc, sc->syntax_error_symbol,
-	     set_elist_3(sc, wrap_string(sc, "attempt to evaluate (~S . ~S)?", 30), func, sc->code));
-  error_nr(sc, sc->syntax_error_symbol,
-	   set_elist_4(sc, wrap_string(sc, "attempt to evaluate (~S ~S . ~S)?", 33),
-		       func, sc->args = proper_list_reverse_in_place(sc, sc->args), sc->code));
-}
-
-static void op_error_hook_quit(s7_scheme *sc)
-{
-  let_set_2(sc, closure_let(sc->error_hook), sc->body_symbol, sc->code);  /* restore old value */
-  let_set_2(sc, closure_let(sc->temp_error_hook), sc->body_symbol, sc->nil);
-  /* now mimic the end of the normal error handler.  Since this error hook evaluation can happen
-   *   in an arbitrary s7_call nesting, we can't just return from the current evaluation --
-   *   we have to jump to the original (top-level) call.  Otherwise '#<unspecified> or whatever
-   *   is simply treated as the (non-error) return value, and the higher level evaluations
-   *   get confused.
-   */
-  stack_reset(sc);                                 /* is this necessary? is it a good idea?? */
-  push_stack_op(sc, OP_ERROR_QUIT);                /* added 3-Dec-16: try to make sure we actually exit! */
-  sc->cur_op = OP_ERROR_QUIT;
-  if (sc->longjmp_ok)
-    LongJmp(*(sc->goto_start), error_quit_jump);
-}
 
 
 /* -------------------------------- hooks -------------------------------- */
