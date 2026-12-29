@@ -43,7 +43,6 @@
 ;; 1. 测试 else 非阻塞分支：通道为空时立即走 else
 
 (define ch1 (make-chan 1))
-
 (define ch2 (make-chan 1))
 
 (define hit-else #f)
@@ -81,7 +80,6 @@
 ;; 4. 测试 timeout 超时分支
 
 (define timeout-hit #f)
-
 (define ch-empty (make-chan 1))
 
 (select ((chan-recv! ch-empty v) (set! timeout-hit 'recv))
@@ -98,7 +96,6 @@
   ) ;letrec
   (chan-send! ch "async-ready")
 ) ;define
-
 (define ch-async (make-chan 1))
 (go (async-sender ch-async))
 
@@ -117,7 +114,6 @@
   (set! eval-count (+ eval-count 1))
   "my-eval-val"
 ) ;define
-
 (define ch-once (make-chan 1))
 (select
  ((chan-send! ch-once (get-test-val)) #t)
@@ -163,9 +159,7 @@
 (define (rv-worker in-ch out-ch)
   (chan-send! out-ch (chan-recv! in-ch 5000) 5000)
 ) ;define
-
 (define ch-rv (make-chan))
-
 (define ch-rv-done (make-chan 1))
 (go (rv-worker ch-rv ch-rv-done))
 (g_msleep 50)
@@ -180,7 +174,6 @@
 ;; 11. 多分支同时就绪时选择其中一个（不假定顺序，只验证值正确）
 
 (define ch-a (make-chan 1))
-
 (define ch-b (make-chan 1))
 (chan-send! ch-a "A")
 (chan-send! ch-b "B")
@@ -194,7 +187,6 @@
 ;; 12. 测试 ((chan-recv! ch) => proc) 语法
 
 (define ch-arrow1 (make-chan 1))
-
 (define ch-arrow2 (make-chan 1))
 (chan-send! ch-arrow1 100)
 
@@ -224,7 +216,6 @@
 ;; 14. 测试 ((timeout ms) => proc) 形式：就绪且传递实际毫秒数
 
 (define timeout-arrow-ms #f)
-
 (define ch-empty-arrow (make-chan))
 (select
  ((chan-recv! ch-empty-arrow) => (lambda (v) (set! timeout-arrow-ms 'recv)))
@@ -287,7 +278,6 @@
 ;; 18. 测试多 recv 分支同时就绪时的伪随机公平性（避免按顺序扫描导致后序分支饿死）
 
 (define ch-fair-a (make-chan 1))
-
 (define ch-fair-b (make-chan 1))
 (chan-send! ch-fair-a "A")
 (chan-send! ch-fair-b "B")
@@ -320,7 +310,6 @@
 ;; 19. 测试 recv 与 send 混合同时就绪时的伪随机公平性（避免读永远优先于写）
 
 (define ch-fair-r (make-chan 1))
-
 (define ch-fair-w (make-chan 1))
 (chan-send! ch-fair-r "R")
 ;; ch-fair-r 满，可读
@@ -354,7 +343,6 @@
 ;; 20. select 发送复合载荷（list / 嵌套 vector）必须完整交付，且原对象不被破坏
 
 (define compound-payload (list 1 2 (list 3 4) (vector 5 6)))
-
 (define ch-compound (make-chan 1))
 (check (select ((chan-send! ch-compound compound-payload) 'sent)
                (else 'full)
@@ -366,7 +354,6 @@
 (check compound-payload => '(1 2 (3 4) #(5 6)))
 
 (define compound-vec (vector (list 10 20) (vector 30 40)))
-
 (define ch-compound-vec (make-chan 1))
 (select ((chan-send! ch-compound-vec compound-vec) 'sent)
         (else 'full)
@@ -376,7 +363,6 @@
 ;; 21. select 多个 send 分支：未命中的分支不交付载荷，接收后再用同一表达式发送仍完整
 
 (define ch-multi-s1 (make-chan 1))
-
 (define ch-multi-s2 (make-chan 1))
 (chan-send! ch-multi-s1 'occupy)
 (chan-send! ch-multi-s2 'occupy)
@@ -391,5 +377,23 @@
 ) ;select
 (check (chan-recv! ch-multi-s2 1000 'timeout) => multi-send-payload)
 (check (chan-recv! ch-multi-s1 100) => 'occupy)
+
+;; 22. 自配对防护：同一 select 的 send 与 recv 在无缓冲通道上不能互相配对
+(let ((ch (make-chan 0)))
+  (check (select ((chan-send! ch 42) 'sent)
+                 ((chan-recv! ch v) v)
+                 (else 'idle)) => 'idle)
+  (check (select ((chan-send! ch 42) 'sent)
+                 ((chan-recv! ch v) v)
+                 (timeout 50 'expired)) => 'expired))
+
+;; 23. 自配对防护：同一 select 同时含复合载荷 send 与 recv 时不得自我交付
+(let ((ch (make-chan 0)))
+  (define payload '(1 2 (3 4) #(5 6)))
+  (check (select ((chan-send! ch payload) 'sent)
+                 ((chan-recv! ch v) v)
+                 (else 'idle)) => 'idle)
+  (check payload => '(1 2 (3 4) #(5 6)))
+  (check (chan-try-recv! ch 'empty) => 'empty))
 
 (check-report)

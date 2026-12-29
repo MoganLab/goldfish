@@ -74,11 +74,74 @@ s7_pointer gfvalue_to_s7 (s7_scheme* sc, const GFValue& val);
 // （Windows 默认线程栈 1MB，十万层深的结构递归析构会崩溃）
 void gfvalue_destroy_deep (GFValue& root);
 
-// select wait-set：可同时挂到多个 channel 的等待者
+// select wait-set：可同时挂到多个 channel 的等待者。
+// 整个 select 共享一个原子状态机，保证所有分支合起来至多完成一次交付：
+//   Pending → Committing → Selected（有对端或自身探测抢到 CAS 后提交唯一命中）
+//   Pending → Cancelled（超时、非阻塞未命中或异常退出时取消，之后拒绝一切交付）
+// 锁顺序约束：任何持有 channel->mtx 的线程都不获取 mtx，只通过 wake_mtx
+// 修改 ready 并唤醒 cv（wake_mtx 为叶锁，持有它时绝不获取 channel 锁）。
 struct SelectWaiter {
-  std::mutex              mtx;
-  std::condition_variable cv;
-  bool                    ready= false;
+  enum State {
+    Pending    = 0,
+    Committing = 1,
+    Selected   = 2,
+    Cancelled  = 3,
+  };
+
+  std::mutex               wake_mtx;
+  std::condition_variable  cv;
+  std::atomic<bool>        ready{false};
+  std::atomic<int>         state{Pending};
+  int                      winner_kind= -1;   // 0=recv, 1=send（仅在 Selected 后由读取方读取）
+  int                      winner_index= -1;
+  int                      winner_status= 0;  // 对应 RecvStatus / SendStatus 底层值（0=Ok, 1=Closed）
+
+  // CAS Pending → Committing：成功者独占本次 select 的提交权，在持有
+  // channel 锁内完成数据搬运并写好 winner_* 后调用 finish_commit。
+  bool try_begin_commit () {
+    int expected= Pending;
+    return state.compare_exchange_strong (expected, Committing,
+                                          std::memory_order_acq_rel,
+                                          std::memory_order_acquire);
+  }
+
+  // 自身探测未匹配到对端时释放 Committing 令牌，重新允许后续配对。
+  void release_claim () {
+    state.store (Pending, std::memory_order_release);
+  }
+
+  void finish_commit (int kind, int index, int status_val) {
+    winner_kind   = kind;
+    winner_index  = index;
+    winner_status = status_val;
+    state.store (Selected, std::memory_order_release);
+    wake_and_notify ();
+  }
+
+  // CAS Pending → Cancelled。若返回 false 说明已有线程正在提交或已提交，
+  // 调用方需通过 try_finish / state 等待并读取 Selected 结果而非直接报超时。
+  bool cancel () {
+    int expected= Pending;
+    return state.compare_exchange_strong (expected, Cancelled,
+                                          std::memory_order_acq_rel,
+                                          std::memory_order_acquire);
+  }
+
+  // 仅由持有 Committing 令牌的 select_impl 线程在超时/非阻塞退出时调用。
+  void cancel_claimed () {
+    int expected= Committing;
+    state.compare_exchange_strong (expected, Cancelled,
+                                   std::memory_order_release,
+                                   std::memory_order_relaxed);
+  }
+
+  void wake_and_notify () {
+    {
+      std::lock_guard<std::mutex> lk (wake_mtx);
+      ready.store (true, std::memory_order_relaxed);
+    }
+    cv.notify_one ();
+  }
 };
 
 // fiber 跨线程唤醒门闩：计数信号量语义（fire 投入 id，wait 阻塞取出）。
@@ -161,15 +224,22 @@ public:
   struct SelectSendReg {
     SelectWaiter* w        = nullptr;
     GFValue*      val      = nullptr;
+    size_t        index    = 0;
     bool          completed= false;
   };
   struct SelectRecvReg {
     SelectWaiter* w        = nullptr;
     GFValue*      out      = nullptr;
+    size_t        index    = 0;
     bool          completed= false;
   };
-  SendStatus select_try_send_or_wait (SelectSendReg* reg);
-  RecvStatus select_try_recv_or_wait (SelectRecvReg* reg);
+  // 前置：调用方（select_impl）已持有本 waiter 的 Committing 令牌，且已完成
+  // deregister_all。探测只做非阻塞配对；登记只入队不立刻对端交付（因状态为
+  // Committing，外部线程的 try_begin_commit 会失败，待 release_claim 后生效）。
+  SendStatus select_probe_send (SelectSendReg* reg);
+  RecvStatus select_probe_recv (SelectRecvReg* reg);
+  void       select_register_send (SelectSendReg* reg);
+  void       select_register_recv (SelectRecvReg* reg);
   void       select_remove_waiter (SelectWaiter* w);
 
   // fiber 支持：原子地"尝试非阻塞操作；不可行则登记一次性 watcher，
@@ -194,9 +264,9 @@ private:
     std::condition_variable cv;
   };
 
-  // 前置条件：调用方持有 mtx
-  SendStatus try_send_unlocked (GFValue& val);
-  RecvStatus try_recv_unlocked (GFValue& out);
+  // 前置条件：调用方持有 mtx。exclude_w 用于排除同一 select 自身的登记项（防自配对）。
+  SendStatus try_send_unlocked (GFValue& val, const SelectWaiter* exclude_w= nullptr);
+  RecvStatus try_recv_unlocked (GFValue& out, const SelectWaiter* exclude_w= nullptr);
   void       notify_select_recv_ready (); // 前置：持有 mtx
   void       notify_select_send_ready (); // 前置：持有 mtx
 

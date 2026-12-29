@@ -331,4 +331,49 @@
   (check (chan-recv! out 10000 'timeout) => '(sent))
 ) ;let
 
+;; -----------------------------------------------------------------------------
+;; Case 12：一次 select 的多个 recv 分支面对并发发送者时，恰好只有一个发送者交付成功
+;; 每个 trial 用独立 channel 隔离轮次，避免下一轮 select 提前消费上一轮遗留消息。
+;; -----------------------------------------------------------------------------
+
+(define (select-eight-recv-once chans ready out)
+  (chan-send! ready 'ready)
+  (let ((res (select ((chan-recv! (list-ref chans 0) v) 0)
+                     ((chan-recv! (list-ref chans 1) v) 1)
+                     ((chan-recv! (list-ref chans 2) v) 2)
+                     ((chan-recv! (list-ref chans 3) v) 3)
+                     ((chan-recv! (list-ref chans 4) v) 4)
+                     ((chan-recv! (list-ref chans 5) v) 5)
+                     ((chan-recv! (list-ref chans 6) v) 6)
+                     ((chan-recv! (list-ref chans 7) v) 7)
+                     (timeout 2000 'timeout))))
+    (chan-send! out res)))
+
+(let loop ((trial 0) (both-delivered 0))
+  (cond ((< trial 20)
+    (let ((chans (map (lambda (i) (make-chan 0)) '(0 1 2 3 4 5 6 7)))
+          (ready (make-chan 1))
+          (out (make-chan 1)))
+      (go (select-eight-recv-once chans ready out))
+      (await-ready ready)
+      (g_msleep 5)
+      (let ((oks (map (lambda (ch) (chan-try-send! ch 42)) chans)))
+        (chan-recv! out 2000 'no-result)
+        (let cnt ((xs oks) (n 0))
+          (if (null? xs)
+            (begin (when (> n 1) (set! both-delivered (+ both-delivered 1)))
+                   (loop (+ trial 1) both-delivered))
+            (cnt (cdr xs) (+ n (if (car xs) 1 0))))))))
+   (else (check both-delivered => 0))))
+
+;; Case 13：两个 select 互相收发时，也不允许各自内部自配对导致双方都超时
+(let ((c1 (make-chan 0)) (c2 (make-chan 0)) (o1 (make-chan 1)) (o2 (make-chan 1)))
+  (go (select-rv-sender c1 o1 '(cross 1)))
+  (go (select-rv-receiver c2 o2))
+  ;; 交叉发送与接收：c1 有发送者、无接收者；c2 有接收者、无发送者
+  (check (select ((chan-recv! c1 v) v) (timeout 2000 'timeout)) => '(cross 1))
+  (check (select ((chan-send! c2 'ok) 'ok) (timeout 2000 'timeout)) => 'ok)
+  (check (chan-recv! o1 2000 'timeout) => '(sent))
+  (check (chan-recv! o2 2000 'timeout) => 'ok))
+
 (check-report)
