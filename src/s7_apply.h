@@ -1,6 +1,7 @@
 /* s7_apply.h - quasiquote support (extracted from s7.c) */
 #ifndef S7_APPLY_H
 #define S7_APPLY_H
+#include "s7_defs.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
