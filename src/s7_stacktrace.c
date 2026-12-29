@@ -5,6 +5,10 @@
  */
 
 #include "s7_internal.h"
+#define OP_STACK_INITIAL_SIZE 64
+#define push_stack_op(Sc, Op) push_stack(Sc, Op, Sc->unused, Sc->unused)
+#define display_truncated(Obj) "..."
+void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
 #include "s7_stacktrace.h"
 #include "s7_scheme_base.h"
 #include "s7_liii_tree.h"
@@ -510,4 +514,256 @@ s7_pointer sl_set_stacktrace_defaults(s7_scheme *sc, s7_pointer sym, s7_pointer 
 
   sc->stacktrace_defaults = copy_proper_list(sc, val);
   return(val);
+}
+
+/* Functions migrated from src/s7.c */
+void push_op_stack(s7_scheme *sc, s7_pointer op)
+{
+  (*sc->op_stack_now++) = T_Ext(op); /* not T_App etc -- args can be pushed */
+  if (sc->op_stack_now > (sc->op_stack + sc->op_stack_size))
+    {
+      fprintf(stderr, "%sop_stack overflow%s\n", bold_text, unbold_text);
+      if (sc->stop_at_error) abort();
+    }
+}
+
+static s7_pointer pop_op_stack_fn(s7_scheme *sc)
+{
+  s7_pointer op = T_Ext(*(--(sc->op_stack_now)));
+  if (sc->op_stack_now < sc->op_stack)
+    {
+      fprintf(stderr, "%sop_stack underflow%s\n", bold_text, unbold_text);
+      if (sc->stop_at_error) abort();
+    }
+  return(T_Ext(op));
+}
+
+void initialize_op_stack(s7_scheme *sc)
+{
+  sc->op_stack = (s7_pointer *)Malloc(OP_STACK_INITIAL_SIZE * sizeof(s7_pointer));
+  sc->op_stack_size = OP_STACK_INITIAL_SIZE;
+  sc->op_stack_now = sc->op_stack;
+  sc->op_stack_end = (s7_pointer *)(sc->op_stack + sc->op_stack_size);
+  for (int32_t i = 0; i < OP_STACK_INITIAL_SIZE; i++) sc->op_stack[i] = sc->unused;
+}
+
+void resize_op_stack(s7_scheme *sc)
+{
+  const uint32_t new_size = sc->op_stack_size * 2;
+  const uint32_t loc = (uint32_t)(sc->op_stack_now - sc->op_stack);
+  if (new_size > sc->max_stack_size)
+#if S7_DEBUGGING
+    {
+      fprintf(stderr, "%s%s[%d]: op stack will be too big after resize, %u > %u%s\n", bold_text, __func__, __LINE__, new_size, sc->max_stack_size, unbold_text);
+      if (sc->stop_at_error) abort();
+    }
+#else
+    error_nr(sc, make_symbol(sc, "stack-too-big", 13),
+	     set_elist_3(sc, wrap_string(sc, "op stack has grown past (*s7* 'max-stack-size): ~D > ~D", 55),
+			 wrap_integer(sc, (s7_int)new_size),
+			 wrap_integer(sc, (s7_int)sc->max_stack_size)));
+#endif
+  sc->op_stack = (s7_pointer *)Realloc((void *)(sc->op_stack), new_size * sizeof(s7_pointer));
+  for (uint32_t i = sc->op_stack_size; i < new_size; i++) sc->op_stack[i] = sc->unused;
+  sc->op_stack_size = (uint32_t)new_size;
+  sc->op_stack_now = (s7_pointer *)(sc->op_stack + loc);
+  sc->op_stack_end = (s7_pointer *)(sc->op_stack + sc->op_stack_size);
+}
+
+void pop_stack_1(s7_scheme *sc, const char *func, int32_t line)
+{
+  /* fprintf(stderr, "%s[%d]: pop_stack %s\n", func, line, op_names[(opcode_t)stack_top_op(sc)]); */
+  sc->stack_end -= 4;
+  if (sc->stack_end < sc->stack_start)
+    {
+      fprintf(stderr, "%s%s[%d]: stack underflow%s\n", bold_text, func, line, unbold_text);
+      if (sc->stop_at_error) abort();
+    }
+  /* here and in push_stack, both code and args might be non-free only because they've been retyped
+   *   inline (as in named let) -- they actually don't make sense in these cases, but are ignored,
+   *   and are carried around as GC protection in other cases.
+   */
+  sc->code = T_Pos(stack_end_code(sc));
+  sc->curlet = stack_end_let(sc);  /* not T_Let|Pos (hence not set_curlet), see op_any_closure_3p_end et al (stack used to pass args, not curlet) */
+  sc->args = stack_end_args(sc);
+  sc->cur_op = (opcode_t)T_Op(stack_end_op(sc));
+  if ((sc->cur_op != OP_GC_PROTECT) &&
+      (!is_let(stack_end_let(sc))) && (!is_null(stack_end_let(sc))) &&
+      (sc->cur_op != OP_ANY_CLOSURE_3P_3)) /* used as third GC protection field */
+    fprintf(stderr, "%s[%d]: curlet not a let: %s\n", func, line, op_names[sc->cur_op]);
+}
+
+void pop_stack_no_op_1(s7_scheme *sc, const char *func, int32_t line)
+{
+  /* fprintf(stderr, "%s[%d]: pop_stack_no_op %s\n", func, line, op_names[(opcode_t)stack_top_op(sc)]); */
+  sc->stack_end -= 4;
+  if (sc->stack_end < sc->stack_start)
+    {
+      fprintf(stderr, "%s%s[%d]: stack underflow%s\n", bold_text, func, line, unbold_text);
+      if (sc->stop_at_error) abort();
+    }
+  sc->code = T_Pos(stack_end_code(sc));
+  if ((sc->cur_op != OP_GC_PROTECT) && (!is_let(stack_end_let(sc))))
+    fprintf(stderr, "%s[%d]: curlet not a let\n", func, line);
+  sc->curlet = stack_end_let(sc); /* not T_Let|Pos: gc_protect can set this directly (not through push_stack) to anything */
+  sc->args = stack_end_args(sc);
+}
+
+void push_stack_1(s7_scheme *sc, opcode_t op, s7_pointer args, s7_pointer code, s7_pointer *end, const char *func, int32_t line)
+{
+  /* fprintf(stderr, "%s[%d]: %u push_stack %s\n", func, line, (uint32_t)((intptr_t)(sc->stack_end - sc->stack_start)), op_names[op]); */
+  if ((SHOW_EVAL_OPS) && (op == OP_EVAL_DONE)) fprintf(stderr, "  %s[%d]: push eval_done\n", func, line);
+  if (sc->stack_end >= sc->stack_start + sc->stack_size)
+    {
+      fprintf(stderr, "%s%s[%d]: stack overflow, %u > %u, trigger: %u %s\n",
+	      bold_text, func, line,
+	      (uint32_t)((intptr_t)(sc->stack_end - sc->stack_start)), sc->stack_size,
+	      (uint32_t)((intptr_t)(sc->stack_resize_trigger - sc->stack_start)),
+	      unbold_text);
+      s7_show_stack(sc);
+      if (sc->stop_at_error) abort();
+    }
+  if (sc->stack_end >= sc->stack_resize_trigger)
+    {
+      fprintf(stderr, "%s%s[%d] from %s: stack resize skipped, stack at %u of %u %s%s\n",
+	      bold_text, func, line, op_names[op],
+	      (uint32_t)((intptr_t)(sc->stack_end - sc->stack_start)),
+	      sc->stack_size, display_truncated(code), unbold_text);
+      s7_show_stack(sc);
+    }
+  if (sc->stack_end != end)
+    fprintf(stderr, "%s[%d]: stack changed in push_stack\n", func, line);
+  if (op >= NUM_OPS)
+    {
+      fprintf(stderr, "%s%s[%d]: push_stack invalid opcode: %" p64 " %s\n", bold_text, func, line, sc->cur_op, unbold_text);
+      if (sc->stop_at_error) abort();
+    }
+  if (code) stack_end_code(sc) = T_Pos(code);
+  stack_end_let(sc) = T_Let(sc->curlet);
+  if ((args) && (!is_free(args))) stack_end_args(sc) = T_Pos(args);
+  stack_end_op(sc) = (s7_pointer)op;
+  sc->stack_end += 4;
+}
+
+void unstack_1(s7_scheme *sc, opcode_t op, const char *func, int32_t line)
+{
+  sc->stack_end -= 4;
+  if ((opcode_t)T_Op(stack_end_op(sc)) != op)
+    {
+      fprintf(stderr, "%s%s[%d]: popped %s? (expected %s)%s\n", bold_text, func, line, op_names[(opcode_t)T_Op(stack_end_op(sc))], op_names[op], unbold_text);
+      /* "popped apply" means we called something that went to eval+apply when we thought it was a safe function */
+      fprintf(stderr, "    code: %s\n    args: %s\n", display(sc->code), display(sc->args));
+      fprintf(stderr, "    cur_code: %s\n    estr: %s\n", display(current_code(sc)), display(s7_name_to_value(sc, "estr")));
+      s7_show_stack(sc);
+      if (sc->stop_at_error) abort();
+    }
+}
+
+void stack_reset(s7_scheme *sc)
+{
+  sc->stack_end = sc->stack_start;
+  push_stack_op(sc, OP_EVAL_DONE);
+}
+
+static uint32_t resize_stack_unchecked(s7_scheme *sc)
+{
+  const s7_uint loc = stack_top(sc);
+  const uint32_t new_size = sc->stack_size * 2;
+  block_t *old_b = stack_block(sc->stack);
+  block_t *new_b = reallocate(sc, old_b, new_size * sizeof(s7_pointer));
+  block_info(new_b) = NULL;
+  stack_block(sc->stack) = new_b;
+  stack_elements(sc->stack) = (s7_pointer *)block_data(new_b);
+  {
+    s7_pointer *orig = stack_elements(sc->stack);
+    s7_int i = sc->stack_size;
+    const s7_int left = new_size - i - 8;
+    while (i <= left)
+      LOOP_8(orig[i++] = sc->unused);
+    for (; i < new_size; i++)
+      orig[i] = sc->unused;
+  }
+  vector_length(sc->stack) = new_size;
+  sc->stack_size = new_size;
+  sc->stack_start = stack_elements(sc->stack);
+  sc->stack_end = (s7_pointer *)(sc->stack_start + loc);
+  sc->stack_resize_trigger = (s7_pointer *)(sc->stack_start + (new_size - STACK_RESIZE_TRIGGER));
+  return(new_size);
+}
+
+void s7_show_stack(s7_scheme *sc)
+{
+  if (sc->stack_end >= sc->stack_resize_trigger)
+    resize_stack_unchecked(sc);
+  fprintf(stderr, "stack:\n");
+  for (s7_int op_loc = stack_top(sc) - 1, j = 0; (op_loc >= 3) && (j < sc->max_show_stack_frames); op_loc -= 4, j++) /* s7_int (or s7_uint?) is correct -- not uint32_t */
+    fprintf(stderr, "  %s\n", op_names[stack_op(sc->stack, op_loc)]);
+}
+
+void s7_show_full_stack(s7_scheme *sc)
+{
+  const bool old_stop = sc->stop_at_error;
+  if (sc->stack_end >= sc->stack_resize_trigger)
+    resize_stack_unchecked(sc);
+  sc->stop_at_error = false;
+  fprintf(stderr, "stack:\n");
+  for (s7_int op_loc = stack_top(sc) - 1, j = 0; (op_loc >= 3) && (j < sc->max_show_stack_frames); op_loc -= 4, j++)
+    {
+      fprintf(stderr, "  %s: ", op_names[stack_op(sc->stack, op_loc)]);
+      if (s7_is_valid(sc, stack_code(sc->stack, op_loc)))
+	fprintf(stderr, "code: %s, ", display_truncated(stack_code(sc->stack, op_loc)));
+      if (s7_is_valid(sc, stack_args(sc->stack, op_loc)))
+	fprintf(stderr, "args: %s, ", display_truncated(stack_args(sc->stack, op_loc)));
+      if ((stack_op(sc->stack, op_loc) != OP_GC_PROTECT) && (s7_is_valid(sc, stack_let(sc->stack, op_loc)))) /* this probably won't work */
+	fprintf(stderr, "let: %s", display_truncated(stack_let(sc->stack, op_loc)));
+      fprintf(stderr, "\n");
+    }
+  sc->stop_at_error = old_stop;
+}
+
+void resize_stack_1(s7_scheme *sc, const char *func, int line)
+{
+  if ((sc->stack_size * 2) > sc->max_stack_size)
+    {
+      fprintf(stderr, "%s%s[%d]: stack will be too big after resize, %u > %u, trigger: %" ld64 "%s\n",
+	      bold_text, func, line, sc->stack_size * 2, sc->max_stack_size,
+	      (s7_int)((intptr_t)(sc->stack_resize_trigger - sc->stack_start)),
+	      unbold_text);
+      s7_show_stack(sc);
+      if (sc->stop_at_error) abort();
+    }
+  resize_stack_unchecked(sc);
+}
+
+void resize_stack(s7_scheme *sc)
+{
+  const uint32_t new_size = resize_stack_unchecked(sc);
+  if (show_stack_stats(sc))
+    s7_warn(sc, 128, "stack grows to %u\n", new_size);
+  if (new_size > sc->max_stack_size)
+    error_nr(sc, make_symbol(sc, "stack-too-big", 13),
+	     set_elist_3(sc, wrap_string(sc, "stack has grown past (*s7* 'max-stack-size): ~D > ~D", 52),
+			 wrap_integer(sc, new_size),
+			 wrap_integer(sc, sc->max_stack_size)));
+  /* error needs to follow realloc, else error -> catchers in error_nr -> let_temp* -> eval_done -> stack_resize -> infinite loop */
+}
+
+s7_pointer s7_gc_protect_via_stack(s7_scheme *sc, s7_pointer x)
+{
+  check_stack_size(sc); /* this can be called externally, so we need to be careful about this */
+  push_stack_no_code(sc, OP_GC_PROTECT, x);
+  return(x);
+}
+
+s7_pointer s7_gc_protect_2_via_stack(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  check_stack_size(sc);
+  push_stack(sc, OP_GC_PROTECT, x, y);
+  return(x);
+}
+
+s7_pointer s7_gc_unprotect_via_stack(s7_scheme *sc, s7_pointer x)
+{
+  unstack_gc_protect(sc); /* this might not be related to 'x' -- something got unprotected */
+  return(x);
 }
