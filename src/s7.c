@@ -1789,7 +1789,7 @@ s7_pointer make_let_with_slot(s7_scheme *sc, s7_pointer old_let, s7_pointer symb
   return(inline_make_let_with_slot(sc, old_let, symbol, value));
 }
 
-static Inline s7_pointer inline_make_let_with_two_slots(s7_scheme *sc, s7_pointer old_let,
+Inline s7_pointer inline_make_let_with_two_slots(s7_scheme *sc, s7_pointer old_let,
 							s7_pointer symbol1, s7_pointer value1, s7_pointer symbol2, s7_pointer value2)
 {
   /* we leave value1/value2 computation order to the C compiler here -- in the old macro, it was explicitly value1 then value2
@@ -1813,7 +1813,7 @@ static Inline s7_pointer inline_make_let_with_two_slots(s7_scheme *sc, s7_pointe
   return(new_let);
 }
 
-static s7_pointer make_let_with_two_slots(s7_scheme *sc, s7_pointer old_let, s7_pointer symbol1, s7_pointer value1, s7_pointer symbol2, s7_pointer value2)
+s7_pointer make_let_with_two_slots(s7_scheme *sc, s7_pointer old_let, s7_pointer symbol1, s7_pointer value1, s7_pointer symbol2, s7_pointer value2)
 {
   return(inline_make_let_with_two_slots(sc, old_let, symbol1, value1, symbol2, value2));
 }
@@ -1830,7 +1830,7 @@ extern inline void add_slot_unchecked(s7_scheme *sc, s7_pointer let, s7_pointer 
   symbol_set_local_slot(symbol, id, slot);
 }
 
-static s7_pointer add_slot_unchecked_no_local_slot(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value)
+s7_pointer add_slot_unchecked_no_local_slot(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value)
 {
   s7_pointer slot;
   new_cell_unchecked(sc, slot, T_SLOT);
@@ -1912,7 +1912,7 @@ s7_pointer add_slot_checked_at_end(s7_scheme *sc, s7_uint id, s7_pointer last_sl
   return(slot);
 }
 
-static s7_pointer add_slot_at_end_no_local(s7_scheme *sc, s7_pointer last_slot, s7_pointer symbol, s7_pointer value)
+s7_pointer add_slot_at_end_no_local(s7_scheme *sc, s7_pointer last_slot, s7_pointer symbol, s7_pointer value)
 {
   s7_pointer slot;
   new_cell_unchecked(sc, slot, T_SLOT);
@@ -15875,7 +15875,7 @@ static void transfer_macro_info(s7_scheme *sc, s7_pointer mac)
     }
 }
 
-static void check_c_macro_args(s7_scheme *sc, s7_pointer mac, s7_pointer args)
+void check_c_macro_args(s7_scheme *sc, s7_pointer mac, s7_pointer args)
 {
   const s7_int len = proper_list_length(args);
   if (len < c_macro_min_args(sc->code))
@@ -20861,263 +20861,37 @@ static goto_t op_do_end_true(s7_scheme *sc)
 
 
 /* -------------------------------- apply functions -------------------------------- */
-static inline s7_pointer apply_c_function(s7_scheme *sc, s7_pointer func, s7_pointer args) /* -------- C-based function -------- */
-{
-  const s7_int len = proper_list_length(args);
-  if (len < c_function_min_args(func))
-    error_nr(sc, sc->wrong_number_of_args_symbol,
-	     set_elist_4(sc, wrap_string(sc, "~A: not enough arguments: (~A~{~^ ~S~})", 39), func, func, args));
-  if (c_function_max_args(func) < len)
-    error_nr(sc, sc->wrong_number_of_args_symbol,
-	     set_elist_4(sc, wrap_string(sc, "~A: too many arguments: (~A~{~^ ~S~})", 37), func, func, args));
-  return(c_function_call(func)(sc, args));
-  /* just by chance, this code is identical to macroexpand_c_macro's code (after macro expansion)! So,
-   *   gcc -O2 uses the macroexpand code, but then valgrind shows us calling macros all the time, and
-   *   gdb with break apply_c_function breaks at macroexpand -- confusing!
-   */
-}
 
-s7_pointer apply_c_function_unopt(s7_scheme *sc, s7_pointer func, s7_pointer args) /* an experiment -- callgrind says this saves time */
-{
-  const s7_int len = proper_list_length(args);
-  if (len < c_function_min_args(func))
-    error_nr(sc, sc->wrong_number_of_args_symbol,
-	     set_elist_4(sc, wrap_string(sc, "~A: not enough arguments: (~A~{~^ ~S~})", 39), func, func, args));
-  if (c_function_max_args(func) < len)
-    error_nr(sc, sc->wrong_number_of_args_symbol,
-	     set_elist_4(sc, wrap_string(sc, "~A: too many arguments: (~A~{~^ ~S~})", 37), func, func, args));
-  return(c_function_call(func)(sc, args));
-}
 
-void apply_c_rst_no_req_function(s7_scheme *sc)      /* -------- C-based function that can take any number of arguments -------- */
-{
-  sc->value = c_function_call(sc->code)(sc, sc->args);
-}
 
-static void apply_c_macro(s7_scheme *sc)  	            /* -------- C-based macro -------- */
-{
-  check_c_macro_args(sc, sc->code, sc->args);
-  sc->code = c_macro_call(sc->code)(sc, sc->args);
-}
 
-static void apply_syntax(s7_scheme *sc)                    /* -------- syntactic keyword as applicable object -------- */
-{                                                          /* current reader-cond macro uses this via (map quote ...) */
-  s7_int len;                                              /*    ((apply lambda '((x) (+ x 1))) 4) */
-  if (is_pair(sc->args))                                   /* this is ((pars) . body) */
-    {
-      len = s7_list_length(sc, sc->args);
-      if (len == 0)
-	syntax_error_nr(sc, "attempt to evaluate a circular list: ~S", 39, sc->args);
-      if ((sc->safety > no_safety) && (tree_is_cyclic(sc, sc->args)))
-	error_nr(sc, sc->syntax_error_symbol,
-		 set_elist_3(sc, wrap_string(sc, "apply ~S: body is circular: ~S", 30), sc->code, sc->args));
-    }
-  else len = 0;
-  if (len < syntax_min_args(sc->code))
-    error_nr(sc, sc->wrong_number_of_args_symbol,
-	     set_elist_4(sc, wrap_string(sc, "~A: not enough arguments: (~A~{~^ ~S~})", 39), sc->code, sc->code, sc->args));
-  if (syntax_max_args(sc->code) < len)
-    error_nr(sc, sc->wrong_number_of_args_symbol,
-		set_elist_4(sc, wrap_string(sc, "~A: too many arguments: (~A~{~^ ~S~})", 37), sc->code, sc->code, sc->args));
-  sc->cur_op = syntax_opcode(sc->code);          /* (apply begin '((define x 3) (+ x 2))) */
-  /* I had elaborate checks here for embedded circular lists, but now I think that is the caller's problem */
-  sc->code = cons(sc, sc->code, sc->args);
-  set_current_code(sc, sc->code);
-  pair_set_syntax_op(sc->code, sc->cur_op);
-}
 
-static void apply_vector(s7_scheme *sc)                    /* -------- vector as applicable object -------- */
-{
-  /* sc->code is the vector, sc->args is the list of indices */
-  if (is_null(sc->args))                  /* (#2d((1 2) (3 4))) */
-    {
-      if (vector_length(sc->code) == 0)                    /* (#()) */
-	error_nr(sc, make_symbol(sc, "inapplicable-vector", 19),
-		 set_elist_2(sc, wrap_string(sc, "(~S) can't be treated as an implicit vector application", 55), sc->code));
-      wrong_number_of_arguments_error_nr(sc, "implicit vector-ref needs an index argument: (~A)", 49, sc->code);
-    }
-  if ((is_null(cdr(sc->args))) &&
-      (s7_is_integer(car(sc->args))) &&
-      (vector_rank(sc->code) == 1))
-    {
-      const s7_int index = s7_integer_clamped_if_gmp(sc, car(sc->args));
-      if ((index >= 0) &&
-	  (index < vector_length(sc->code)))
-	sc->value = vector_getter(sc->code)(sc, sc->code, index);
-      else out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, car(sc->args), (index < 0) ? it_is_negative_string : it_is_too_large_string);
-    }
-  else sc->value = s7i_vector_ref_1(sc, sc->code, sc->args);
-}
 
-static void apply_string(s7_scheme *sc)                    /* -------- string as applicable object -------- */
-{
-  if (!is_pair(sc->args))
-    {
-      if (string_length(sc->code) == 0)                    /* ("") */
-	error_nr(sc, make_symbol(sc, "inapplicable-string", 19),
-		 set_elist_2(sc, wrap_string(sc, "(~S) can't be treated as an implicit string application", 55), sc->code));
-      error_nr(sc, sc->wrong_number_of_args_symbol,        /* (a string") */
-	       set_elist_3(sc, wrap_string(sc, "impicit string-ref needs an index argument: (~S~{~^ ~S~})", 57), sc->code, sc->args));
-    }
-  if (!is_null(cdr(sc->args)))
-    error_nr(sc, sc->wrong_number_of_args_symbol,
-	     set_elist_3(sc, wrap_string(sc, "string ref: too many indices: (~S~{~^ ~S~})", 43), sc->code, sc->args));
 
-  if (s7_is_integer(car(sc->args)))
-    {
-      const s7_int index = s7_integer_clamped_if_gmp(sc, car(sc->args));
-      if ((index >= 0) &&
-	  (index < string_length(sc->code)))
-	{
-	  sc->value = chars[((uint8_t *)string_value(sc->code))[index]];
-	  return;
-	}}
-  sc->value = string_ref_1(sc, sc->code, car(sc->args));
-}
 
-static bool apply_pair(s7_scheme *sc)                       /* -------- list as applicable object -------- */
-{
-  if (is_multiple_value(sc->code))                          /* ((values + 2 3) 4) */
-    {
-      /* car of values can be anything, so conjure up a new expression, and apply again */
-      sc->args = pair_append(sc, cdr(sc->code), T_Lst(sc->args));  /* can't use pair_append_in_place here */
-      sc->code = car(sc->code);
-      return(false);
-    }
-  if (is_null(sc->args))
-    wrong_number_of_arguments_error_nr(sc, "implicit list-ref needs an index argument: (~S)", 47, sc->code);
-  sc->value = list_ref_1(sc, sc->code, car(sc->args));    /* (L 1) */
-  if (!is_null(cdr(sc->args)))
-    sc->value = implicit_index_checked(sc, sc->code, sc->value, sc->args);
-  return(true);
-}
 
-static void apply_hash_table(s7_scheme *sc)                /* -------- hash-table as applicable object -------- */
-{
-  if (is_null(sc->args))
-    wrong_number_of_arguments_error_nr(sc, "implicit hash-table-ref needs a key to lookup: (~S)", 51, sc->code);
-  sc->value = s7_hash_table_ref(sc, sc->code, car(sc->args));
-  if (!is_null(cdr(sc->args)))
-    sc->value = implicit_index_checked(sc, sc->code, sc->value, sc->args);
-}
 
-static void apply_let(s7_scheme *sc)                       /* -------- environment as applicable object -------- */
-{
-  if (is_null(sc->args))
-    wrong_number_of_arguments_error_nr(sc, "implicit let-ref needs a symbol to lookup: (~S)", 47, sc->code);
-  sc->value = let_ref(sc, sc->code, car(sc->args));
-  if (is_pair(cdr(sc->args)))
-    sc->value = implicit_index_checked(sc, sc->code, sc->value, sc->args);
-  /*    (let ((v #(1 2 3))) (let ((e (curlet))) ((e 'v) 1))) -> 2
-   * so (let ((v #(1 2 3))) (let ((e (curlet))) (e 'v 1))) -> 2
-   */
-}
 
-static void apply_iterator(s7_scheme *sc)                  /* -------- iterator as applicable object -------- */
-{
-  if (!is_null(sc->args))
-    error_nr(sc, sc->wrong_number_of_args_symbol,
-	     set_elist_3(sc, wrap_string(sc, "iterator takes no arguments: (~A~{~^ ~S~})", 42), sc->code, sc->args));
-  sc->value = s7_iterate(sc, sc->code);
-}
 
-static Inline void inline_apply_lambda(s7_scheme *sc)      /* -------- normal function (lambda), or macro --------, called once in eval */
-{             /* load up the current args into the ((args) (lambda)) layout [via the current environment] */
-  s7_pointer pars, args, last_slot = slot_end;
-  const s7_pointer let = sc->curlet;
-  const s7_uint id = let_id(sc->curlet);
 
-  for (pars = closure_pars(sc->code), args = T_Lst(sc->args); is_pair(pars); pars = cdr(pars), args = cdr(args)) /* closure_pars can be a symbol, for example */
-    {
-      const s7_pointer sym = car(pars);
-      s7_pointer slot;
-      if (is_null(args))
-	error_nr(sc, sc->wrong_number_of_args_symbol,
-		 set_elist_5(sc, wrap_string(sc, "~S: not enough arguments: ((~S ~S ...)~{~^ ~S~})", 48),
-			     closure_name(sc, sc->code),
-			     (is_closure(sc->code)) ? sc->lambda_symbol : ((is_bacro(sc->code)) ? sc->bacro_symbol : sc->macro_symbol),
-			     closure_pars(sc->code), sc->args));
-      slot = make_slot(sc, sym, T_Ext(car_unchecked(args)));
-      symbol_set_local_slot(sym, id, slot);
-      if (is_not_slot_end(last_slot))
-	slot_set_next(last_slot, slot);
-      else let_set_slots(let, slot);
-      last_slot = slot;
-      slot_set_next(slot, slot_end);
-    }
-  if (is_null(pars))
-    {
-      if (is_not_null(args))
-	error_nr(sc, sc->wrong_number_of_args_symbol,
-		 set_elist_5(sc, wrap_string(sc, "~S: too many arguments: ((~S ~S ...)~{~^ ~S~})", 46),
-			     closure_name(sc, sc->code),
-			     (is_closure(sc->code)) ? sc->lambda_symbol : ((is_bacro(sc->code)) ? sc->bacro_symbol : sc->macro_symbol),
-			     closure_pars(sc->code), sc->args));
-    }
-  else
-    {
-      const s7_pointer slot = make_slot(sc, T_Sym(pars), args);
-      symbol_set_local_slot(pars, id, slot);
-      if (is_not_slot_end(last_slot))
-	slot_set_next(last_slot, slot);
-      else let_set_slots(let, slot);
-      slot_set_next(slot, slot_end);
-    }
-  sc->code = closure_body(sc->code);
-}
 
-static void op_f(s7_scheme *sc)     /* sc->code: ((lambda () 32)) -> (let () 32) */
-{
-  set_curlet(sc, make_let(sc, sc->curlet));
-  sc->code = opt3_pair(sc->code); /* cddar */
-}
 
-static void op_f_a(s7_scheme *sc)   /* sc->code: ((lambda (x) (+ x 1)) i) -> (let ((x i)) (+ x 1)) */
-{
-  /* if caddar(sc->code) is fxable [(+ x 1) above], this could call fx and return to the top */
-  set_curlet(sc, inline_make_let_with_slot(sc, sc->curlet, opt3_sym(cdr(sc->code)), fx_call(sc, cdr(sc->code))));
-  sc->code = opt3_pair(sc->code);
-}
 
-static void op_f_aa(s7_scheme *sc)  /* sc->code: ((lambda (x y) (+ x y)) i j) -> (let ((x i) (y j)) (+ x y)) */
-{
-  gc_protect_via_stack(sc, fx_call(sc, cdr(sc->code)));
-  set_curlet(sc, make_let_with_two_slots(sc, sc->curlet, opt3_sym(cdr(sc->code)), gc_protected1(sc), cadadr(car(sc->code)), fx_call(sc, cddr(sc->code))));
-  unstack_gc_protect(sc);
-  sc->code = opt3_pair(sc->code);
-}
 
-static void op_f_np(s7_scheme *sc)   /* sc->code: ((lambda (x y) (+ x y)) (values i j)) -> (let ((x i) (y j)) (+ x y)) after splice */
-{
-  s7_pointer pars = cadar(sc->code);
-  const s7_pointer let = make_let(sc, sc->curlet);
-  if (is_pair(pars))
-    {
-      s7_pointer last_slot;
-      if (is_null(cdr(sc->code))) /* ((lambda (x) 21)) */
-	error_nr(sc, sc->wrong_number_of_args_symbol,
-		 set_elist_3(sc, wrap_string(sc, "not enough arguments: ((lambda ~S ...)~{~^ ~S~})", 48),
-			     cadar(sc->code), cdr(sc->code)));
-      if (is_constant(sc, car(pars)))
-	error_nr(sc, sc->syntax_error_symbol,        /* (lambda (a) 1) where 'a is immutable (locally perhaps) */
-		 set_elist_4(sc, wrap_string(sc, "lambda parameter ~S is a constant: ((lambda ~S ...)~{~^ ~S~})", 61),
-			     car(pars), cadar(sc->code), cdr(sc->code)));
 
-      last_slot = add_slot_unchecked_no_local_slot(sc, let, car(pars), sc->undefined);
-      for (pars = cdr(pars); is_pair(pars); pars = cdr(pars))
-	last_slot = add_slot_at_end_no_local(sc, last_slot, car(pars), sc->undefined);
-      /* last par might be rest par (dotted) */
-      if (!is_null(pars))
-	{
-	  last_slot = add_slot_at_end_no_local(sc, last_slot, pars, sc->undefined);
-	  set_is_rest_slot(last_slot);
-	}}
-  /* check_stack_size(sc); */
-  if ((sc->stack_end + 4) >= sc->stack_resize_trigger) resize_stack(sc);
-  push_stack(sc, OP_GC_PROTECT, let_slots(let), cddr(sc->code)); /* not for gc-protection, but as implicit loop vars */
-  push_stack(sc, OP_F_NP_1, let, sc->code);
-  sc->code = cadr(sc->code);
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 static bool op_f_np_1(s7_scheme *sc)
 {
