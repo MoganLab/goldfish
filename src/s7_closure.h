@@ -37,4 +37,10 @@ s7_pointer s7_signature(s7_scheme *sc, s7_pointer func);
 void op_unwind_output(s7_scheme *sc);
 void op_unwind_input(s7_scheme *sc);
 s7_pointer g_documentation(s7_scheme *sc, s7_pointer args);
+
+/* Functions migrated from src/s7.c */
+s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function fnc, /* same as above, but include sig */ s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc, s7_pointer signature);
+void s7_define_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc);
+void s7_define_safe_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc);
+void s7_define_typed_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc, s7_pointer signature);
 #endif

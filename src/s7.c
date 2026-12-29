@@ -4181,17 +4181,6 @@ static s7_pointer complex_vector_set_chooser(s7_scheme *sc, s7_pointer func, int
  * all c_func* are semipermanent, but they might be local: (let () (load "libm.scm" (curlet)) ...)
  */
 
-s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function fnc, /* same as above, but include sig */
-				    s7_int required_args, s7_int optional_args, bool rest_arg,
-				    const char *doc, s7_pointer signature)
-{
-  /* returns (string->symbol name), not the c_proc_t func */
-  s7_pointer func = s7_make_typed_function(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature); /* includes "safe" bit */
-  s7_pointer sym = T_Sym(c_function_symbol(func));
-  s7_define(sc, sc->rootlet, sym, func);
-  c_function_set_marker(func, NULL);
-  return(sym);
-}
 
 static s7_pointer define_bool_function(s7_scheme *sc, const char *name, s7_function fnc,
 				       s7_int optional_args, const char *doc, s7_pointer signature, int32_t sym_to_type,
@@ -4214,119 +4203,11 @@ static s7_pointer define_bool_function(s7_scheme *sc, const char *name, s7_funct
   return(sym);
 }
 
-s7_pointer s7_make_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc)
-{
-  const s7_int len = safe_strlen(arglist);
-  s7_pointer local_args;
-  s7_int gc_loc, n_args;
-  {
-    block_t *b = inline_mallocate(sc, len + 4);
-    char *internal_arglist = (char *)block_data(b);
-    internal_arglist[0] = '\'';
-    internal_arglist[1] = '(';
-    memcpy((void *)(internal_arglist + 2), (const void *)arglist, len);
-    internal_arglist[len + 2] = ')';
-    internal_arglist[len + 3] = '\0';
-    local_args = s7_eval_c_string(sc, internal_arglist);
-    gc_loc = gc_protect_1(sc, local_args);
-    liberate(sc, b);
-  }
-  n_args = s7_list_length(sc, local_args);
-  if (n_args < 0)
-    {
-      s7_warn(sc, 256, "%s rest argument is not supported in C-side define*: %s\n", name, arglist);
-      n_args = -n_args;
-    }
-  {
-    const s7_pointer func = s7_make_function(sc, NULL, fnc, 0, n_args, false, doc); /* null name to turn off the c_function_symbol stuff */
-    c_function_name(func) = name;            /* (procedure-name proc) => (format #f "~A" proc) */
-    c_function_name_length(func) = safe_strlen(name);
 
-    if (n_args > 0)
-      {
-	s7_pointer p = local_args;
-	s7_pointer *names = (s7_pointer *)permalloc(sc, n_args * sizeof(s7_pointer));
-	s7_pointer *defaults = (s7_pointer *)permalloc(sc, n_args * sizeof(s7_pointer));
 
-	set_full_type(func, T_C_FUNCTION_STAR | T_UNHEAP); /* unheap from s7_make_function */
-	c_function_call_args(func) = NULL;
-	c_function_par_names(func) = names;
-	c_function_arg_defaults(func) = defaults;
-	c_func_set_simple_defaults(func);                  /* mark that the defaults need GC protection */
-	/* (define* (f :allow-other-keys) 32) -> :allow-other-keys can't be the only parameter: (:allow-other-keys) */
 
-	for (s7_int i = 0; i < n_args; p = cdr(p), i++)
-	  {
-	    const s7_pointer arg = car(p);
-	    if (arg == sc->allow_other_keys_keyword)
-	      {
-		if (is_not_null(cdr(p)))
-		  s7_warn(sc, 256, "%s :allow-other-keys should be the last parameter: %s\n", name, arglist);
-		if (p == local_args)
-		  s7_warn(sc, 256, "%s :allow-other-keys can't be the only parameter: %s\n", name, arglist);
-		c_function_set_allow_other_keys(func); /* local_args is local, so it can't carry the bit */
-		n_args--;
-		c_function_optional_args(func) = n_args;
-		c_function_max_args(func) = n_args;    /* apparently not counting keywords */
-	      }
-	    else
-	      if (is_pair(arg))                        /* there is a default */
-		{
-		  names[i] = car(arg);                 /* key can be passed at runtime as :key or key: so we need both or the symbol */
-		  defaults[i] = cadr(arg);
-		  remove_from_heap(sc, cadr(arg)); /* ?? this is the default expr */
-		  if ((is_pair(defaults[i])) ||
-		      (is_normal_symbol(defaults[i])))
-		    {
-		      c_func_clear_simple_defaults(func);
-		      mark_function[T_C_FUNCTION_STAR] = mark_c_proc_star;
-		    }}
-	      else
-		{
-		  if (arg == sc->rest_keyword)
-		    s7_warn(sc, 256, "%s :rest is not supported in C-side define*: %s\n", name, arglist);
-		  names[i] = arg;
-		  defaults[i] = sc->F;
-		}}}
-    else set_full_type(func, T_C_FUNCTION | T_UNHEAP);
-    s7_gc_unprotect_at(sc, gc_loc);
-    return(func);
-  }
-}
 
-s7_pointer s7_make_safe_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc)
-{
-  s7_pointer func = s7_make_function_star(sc, name, fnc, arglist, doc);
-  set_full_type(func, full_type(func) | T_SAFE_PROCEDURE); /* don't step on the c_func_has_simple_defaults flag */
-  if (is_c_function_star(func))                            /* thunk -> c_function */
-    c_function_call_args(func) = semipermanent_list(sc, c_function_optional_args(func));
-  return(func);
-}
 
-static void define_function_star_1(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc, bool safe, s7_pointer signature)
-{
-  s7_pointer func;
-  if (safe)
-    func = s7_make_safe_function_star(sc, name, fnc, arglist, doc);
-  else func = s7_make_function_star(sc, name, fnc, arglist, doc);
-  s7_define(sc, sc->rootlet, make_symbol_with_strlen(sc, name), func); /* can't use c_function_symbol here (clobbered by c_function* args) */
-  if (signature) c_function_set_signature(func, signature);
-}
-
-void s7_define_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc)
-{
-  define_function_star_1(sc, name, fnc, arglist, doc, false, NULL);
-}
-
-void s7_define_safe_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc)
-{
-  define_function_star_1(sc, name, fnc, arglist, doc, true, NULL);
-}
-
-void s7_define_typed_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc, s7_pointer signature)
-{
-  define_function_star_1(sc, name, fnc, arglist, doc, true, signature);
-}
 
 
 
@@ -34382,3 +34263,92 @@ bool s7i_is_continuation(s7_pointer p) {return(is_continuation(p));}
 s7_double s7i_complex_vector_real(s7_pointer vec, s7_int index) { return creal(complex_vector(vec, index)); }
 s7_double s7i_complex_vector_imag(s7_pointer vec, s7_int index) { return cimag(complex_vector(vec, index)); }
 #endif
+
+s7_pointer s7_make_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc)
+{
+  const s7_int len = safe_strlen(arglist);
+  s7_pointer local_args;
+  s7_int gc_loc, n_args;
+  {
+    block_t *b = inline_mallocate(sc, len + 4);
+    char *internal_arglist = (char *)block_data(b);
+    internal_arglist[0] = '\'';
+    internal_arglist[1] = '(';
+    memcpy((void *)(internal_arglist + 2), (const void *)arglist, len);
+    internal_arglist[len + 2] = ')';
+    internal_arglist[len + 3] = '\0';
+    local_args = s7_eval_c_string(sc, internal_arglist);
+    gc_loc = gc_protect_1(sc, local_args);
+    liberate(sc, b);
+  }
+  n_args = s7_list_length(sc, local_args);
+  if (n_args < 0)
+    {
+      s7_warn(sc, 256, "%s rest argument is not supported in C-side define*: %s\n", name, arglist);
+      n_args = -n_args;
+    }
+  {
+    const s7_pointer func = s7_make_function(sc, NULL, fnc, 0, n_args, false, doc); /* null name to turn off the c_function_symbol stuff */
+    c_function_name(func) = name;            /* (procedure-name proc) => (format #f "~A" proc) */
+    c_function_name_length(func) = safe_strlen(name);
+
+    if (n_args > 0)
+      {
+	s7_pointer p = local_args;
+	s7_pointer *names = (s7_pointer *)permalloc(sc, n_args * sizeof(s7_pointer));
+	s7_pointer *defaults = (s7_pointer *)permalloc(sc, n_args * sizeof(s7_pointer));
+
+	set_full_type(func, T_C_FUNCTION_STAR | T_UNHEAP); /* unheap from s7_make_function */
+	c_function_call_args(func) = NULL;
+	c_function_par_names(func) = names;
+	c_function_arg_defaults(func) = defaults;
+	c_func_set_simple_defaults(func);                  /* mark that the defaults need GC protection */
+	/* (define* (f :allow-other-keys) 32) -> :allow-other-keys can't be the only parameter: (:allow-other-keys) */
+
+	for (s7_int i = 0; i < n_args; p = cdr(p), i++)
+	  {
+	    const s7_pointer arg = car(p);
+	    if (arg == sc->allow_other_keys_keyword)
+	      {
+		if (is_not_null(cdr(p)))
+		  s7_warn(sc, 256, "%s :allow-other-keys should be the last parameter: %s\n", name, arglist);
+		if (p == local_args)
+		  s7_warn(sc, 256, "%s :allow-other-keys can't be the only parameter: %s\n", name, arglist);
+		c_function_set_allow_other_keys(func); /* local_args is local, so it can't carry the bit */
+		n_args--;
+		c_function_optional_args(func) = n_args;
+		c_function_max_args(func) = n_args;    /* apparently not counting keywords */
+	      }
+	    else
+	      if (is_pair(arg))                        /* there is a default */
+		{
+		  names[i] = car(arg);                 /* key can be passed at runtime as :key or key: so we need both or the symbol */
+		  defaults[i] = cadr(arg);
+		  remove_from_heap(sc, cadr(arg)); /* ?? this is the default expr */
+		  if ((is_pair(defaults[i])) ||
+		      (is_normal_symbol(defaults[i])))
+		    {
+		      c_func_clear_simple_defaults(func);
+		      mark_function[T_C_FUNCTION_STAR] = mark_c_proc_star;
+		    }}
+	      else
+		{
+		  if (arg == sc->rest_keyword)
+		    s7_warn(sc, 256, "%s :rest is not supported in C-side define*: %s\n", name, arglist);
+		  names[i] = arg;
+		  defaults[i] = sc->F;
+		}}}
+    else set_full_type(func, T_C_FUNCTION | T_UNHEAP);
+    s7_gc_unprotect_at(sc, gc_loc);
+    return(func);
+  }
+}
+
+s7_pointer s7_make_safe_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc)
+{
+  s7_pointer func = s7_make_function_star(sc, name, fnc, arglist, doc);
+  set_full_type(func, full_type(func) | T_SAFE_PROCEDURE); /* don't step on the c_func_has_simple_defaults flag */
+  if (is_c_function_star(func))                            /* thunk -> c_function */
+    c_function_call_args(func) = semipermanent_list(sc, c_function_optional_args(func));
+  return(func);
+}
