@@ -3700,112 +3700,21 @@ s7_pointer s7_make_keyword(s7_scheme *sc, const char *key)
 
 /* -------------------------------- c-pointer -------------------------------- */
 
-void *s7_c_pointer_with_type(s7_scheme *sc, s7_pointer cptr, s7_pointer expected_type, const char *caller, s7_int argnum)
-{
-  if (!is_c_pointer(cptr))
-    wrong_type_error_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), argnum, cptr, sc->type_names[T_C_POINTER]);
-  if ((c_pointer(cptr) != NULL) &&
-      (c_pointer_type(cptr) != expected_type))
-    error_nr(sc, sc->wrong_type_arg_symbol,
-	     (argnum == 0) ?
-	     set_elist_4(sc, wrap_string(sc, "~S argument is a pointer of type ~S, but expected ~S", 52),
-			 wrap_string(sc, caller, safe_strlen(caller)), c_pointer_type(cptr), expected_type) :
-	     set_elist_5(sc, wrap_string(sc, "~S ~:D argument got a pointer of type ~S, but expected ~S", 57),
-			 wrap_string(sc, caller, safe_strlen(caller)),
-			 wrap_integer(sc, argnum), c_pointer_type(cptr), expected_type));
-  return(c_pointer(cptr));
-}
 
-s7_pointer s7_make_c_pointer_with_type(s7_scheme *sc, void *ptr, s7_pointer type, s7_pointer info)
-{
-  s7_pointer new_cptr;
-  new_cell(sc, new_cptr, T_C_POINTER);
-  c_pointer(new_cptr) = ptr;
-  c_pointer_type(new_cptr) = type;
-  c_pointer_info(new_cptr) = info;
-  c_pointer_weak1(new_cptr) = sc->F;
-  c_pointer_weak2(new_cptr) = sc->F;
-  return(new_cptr);
-}
 
-s7_pointer s7_make_c_pointer(s7_scheme *sc, void *ptr) {return(s7_make_c_pointer_with_type(sc, ptr, sc->F, sc->F));}
 
 #define NUM_C_POINTER_WRAPPERS 16 /* need at least 9 for gsl */
 
-s7_pointer s7_make_c_pointer_wrapper_with_type(s7_scheme *sc, void *ptr, s7_pointer type, s7_pointer info)
-{
-  s7_pointer new_cptr = car(sc->c_pointer_wrappers);
-#if S7_DEBUGGING
-  if ((full_type(new_cptr) & (~T_GC_MARK)) != (T_C_POINTER | T_UNHEAP)) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, new_cptr));
-  sc->c_pointer_wrapper_allocs++;
-#endif
-  sc->c_pointer_wrappers = cdr(sc->c_pointer_wrappers);
-  c_pointer(new_cptr) = ptr;
-  c_pointer_type(new_cptr) = type;
-  c_pointer_info(new_cptr) = info;
-  c_pointer_weak1(new_cptr) = sc->F;
-  c_pointer_weak2(new_cptr) = sc->F;
-  return(new_cptr);
-}
 
-static s7_pointer g_c_pointer(s7_scheme *sc, s7_pointer args)
-{
-
-  const s7_pointer ptr_as_int = car(args);
-  s7_pointer type = sc->F, info = sc->F, weak1 = sc->F, weak2 = sc->F;
-  intptr_t cptr;
-
-  if (!s7_is_integer(ptr_as_int))
-    return(method_or_bust(sc, ptr_as_int, sc->c_pointer_symbol, args, sc->type_names[T_INTEGER], 1));
-  cptr = (intptr_t)s7_integer_clamped_if_gmp(sc, ptr_as_int);     /* (c-pointer (bignum "1234")) */
-  args = cdr(args);
-  if (is_pair(args))
-    {
-      type = car(args);
-      args = cdr(args);
-      if (is_pair(args))
-	{
-	  info = car(args);
-	  args = cdr(args);
-	  if (is_pair(args))
-	    {
-	      weak1 = car(args);
-	      args = cdr(args);
-	      if (is_pair(args))
-		weak2 = car(args);
-	    }}}
-  {
-    s7_pointer cp = s7_make_c_pointer_with_type(sc, (void *)cptr, type, info);
-    c_pointer_set_weak1(cp, weak1);
-    c_pointer_set_weak2(cp, weak2);
-    if ((weak1 != sc->F) || (weak2 != sc->F))
-      add_weak_ref(sc, cp);
-    return(cp);
-  }
-}
 
 
 /* -------------------------------- c-pointer-info -------------------------------- */
 
 /* -------------------------------- c-pointer-type -------------------------------- */
-s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, uint8_t typ)
-{ /* weird -- overhead goes berserk in callgrind if using the simpler method_or_bust_p! */
-  if (!has_active_methods(sc, obj))
-    wrong_type_error_nr(sc, method, 1, obj, sc->type_names[typ]);
-  return(find_and_apply_method(sc, obj, method, set_plist_1(sc, obj)));
-}
 
 /* -------------------------------- c-pointer-weak1/2 -------------------------------- */
 
 /* -------------------------------- c-pointer->list -------------------------------- */
-static s7_pointer g_c_pointer_to_list(s7_scheme *sc, s7_pointer args)
-{
-
-  s7_pointer cptr = car(args);
-  if (!is_c_pointer(cptr))
-    return(method_or_bust(sc, cptr, sc->c_pointer_to_list_symbol, args, sc->type_names[T_C_POINTER], 1));
-  return(list_3(sc, make_integer(sc, (s7_int)((intptr_t)c_pointer(cptr))), c_pointer_type(cptr), c_pointer_info(cptr)));
-}
 
 s7_pointer b_simple_setter(s7_scheme *sc, int32_t typer, s7_pointer args);
 
