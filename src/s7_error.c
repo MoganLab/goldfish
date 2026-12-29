@@ -67,6 +67,8 @@ s7_pointer s7i_err_object_to_string_truncated(s7_scheme *sc, s7_pointer obj);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let);
+
 
 /* -------------------------------- error -------------------------------- */
 void fill_error_location(s7_scheme *sc)
@@ -1133,3 +1135,303 @@ void op_error_hook_quit(s7_scheme *sc)
   if (sc->longjmp_ok)
     LongJmp(*(sc->goto_start), error_quit_jump);
 }
+
+/* Functions migrated from src/s7.c */
+const char *make_type_name(s7_scheme *sc, const char *name, article_t article)
+{
+  s7_int i;
+  const s7_int slen = safe_strlen(name);
+  const s7_int len = slen + 8;
+  if (len > sc->typnam_len)
+    {
+      if (sc->typnam) free(sc->typnam);
+      sc->typnam = (char *)Malloc(len);
+      sc->typnam_len = len;
+    }
+  if (article == indefinite_article)
+    {
+      i = 1;
+      sc->typnam[0] = 'a';
+      if ((name[0] == 'a') || (name[0] == 'e') || (name[0] == 'i') || (name[0] == 'o') || (name[0] == 'u'))
+	sc->typnam[i++] = 'n';
+      sc->typnam[i++] = ' ';
+    }
+  else i = 0;
+  memcpy((void *)(sc->typnam + i), (const void *)name, slen);
+  sc->typnam[i + slen] = '\0';
+  return(sc->typnam);
+}
+
+const char *type_name_from_type(int32_t typ, article_t article)
+{
+  /* if the type enum never changed, this could just be an array lookup, but it doesn't matter -- this function isn't called much */
+  const bool not_articled = (article == no_article);
+  switch (typ)
+    {
+    case T_BACRO:           return((not_articled) ? "bacro"             : "a bacro");
+    case T_BACRO_STAR:      return((not_articled) ? "bacro*"            : "a bacro*");
+    case T_BOOLEAN:         return("boolean");
+    case T_BYTE_VECTOR:     return((not_articled) ? "byte-vector"       : "a byte-vector");
+    case T_CATCH:           return((not_articled) ? "catch"             : "a catch");
+    case T_CHARACTER:       return((not_articled) ? "character"         : "a character");
+    case T_CLOSURE:         return((not_articled) ? "function"          : "a function");
+    case T_CLOSURE_STAR:    return((not_articled) ? "function*"         : "a function*");
+    case T_COMPLEX:         return((not_articled) ? "complex-number"    : "a complex number");
+    case T_EXACT_COMPLEX:   return((not_articled) ? "exact-complex-number" : "an exact complex number");
+    case T_COMPLEX_VECTOR:  return((not_articled) ? "complex-vector"    : "a complex-vector");
+    case T_CONTINUATION:    return((not_articled) ? "continuation"      : "a continuation");
+    case T_COUNTER:         return((not_articled) ? "internal-counter"  : "an internal counter");
+    case T_C_FUNCTION:      return((not_articled) ? "c-function"        : "a c-function");
+    case T_C_FUNCTION_STAR: return((not_articled) ? "c-function*"       : "a c-function*");
+    case T_C_MACRO:         return((not_articled) ? "c-macro"           : "a c-macro");
+    case T_C_OBJECT:        return((not_articled) ? "c-object"          : "a c_object");
+    case T_C_POINTER:       return((not_articled) ? "c-pointer"         : "a c-pointer");
+    case T_C_RST_NO_REQ_FUNCTION: return((not_articled) ? "c-function"  : "a c-function");
+    case T_DYNAMIC_WIND:    return((not_articled) ? "dynamic-wind"      : "a dynamic-wind");
+    case T_EOF:             return((not_articled) ? "#<eof>"            : "the end-of-file object");
+    case T_FLOAT_VECTOR:    return((not_articled) ? "float-vector"      : "a float-vector");
+    case T_FREE:            return((not_articled) ? "free-cell"         : "a free cell");
+    case T_GOTO:            return((not_articled) ? "goto"              : "a goto (from call-with-exit)");
+    case T_HASH_TABLE:      return((not_articled) ? "hash-table"        : "a hash-table");
+    case T_INPUT_PORT:      return((not_articled) ? "input-port"        : "an input port");
+    case T_INTEGER:         return((not_articled) ? "integer"           : "an integer");
+    case T_INT_VECTOR:      return((not_articled) ? "int-vector"        : "an int-vector");
+    case T_ITERATOR:        return((not_articled) ? "iterator"          : "an iterator");
+    case T_LET:             return((not_articled) ? "let"               : "a let");
+    case T_MACRO:           return((not_articled) ? "macro"             : "a macro");
+    case T_MACRO_STAR:      return((not_articled) ? "macro*"            : "a macro*");
+    case T_NIL:             return("nil");
+    case T_OUTPUT_PORT:     return((not_articled) ? "output-port"       : "an output port");
+    case T_PAIR:            return((not_articled) ? "pair"              : "a pair");
+    case T_RANDOM_STATE:    return((not_articled) ? "random-state"      : "a random-state");
+    case T_RATIO:           return((not_articled) ? "ratio"             : "a ratio");
+    case T_REAL:            return((not_articled) ? "real"              : "a real");
+    case T_SLOT:            return((not_articled) ? "slot"              : "a slot (variable binding)");
+    case T_STACK:           return((not_articled) ? "stack"             : "a stack");
+    case T_STRING:          return((not_articled) ? "string"            : "a string");
+    case T_SYMBOL:          return((not_articled) ? "symbol"            : "a symbol");
+    case T_SYNTAX:          return((not_articled) ? "syntax"            : "syntactic");
+    case T_UNDEFINED:       return((not_articled) ? "undefined"         : "an undefined object");
+    case T_UNSPECIFIED:     return((not_articled) ? "#<unspecified>"    : "the unspecified object");
+    case T_UNUSED:          return((not_articled) ? "#<unused>"         : "the unused object");
+    case T_VECTOR:          return((not_articled) ? "vector"            : "a vector");
+    }
+  return(NULL);
+}
+
+s7_pointer find_let(s7_scheme *sc, s7_pointer obj)
+{
+  if ((S7_DEBUGGING) && (is_let(obj))) {fprintf(stderr, "let passed to find_let: %s\n", display(obj)); if (sc->stop_at_error) abort();}
+  if (has_closure_let(obj)) return(closure_let(obj)); /* some of these are immutable -- they hold the parameter names */
+  switch (type(obj))
+    {
+    case T_C_OBJECT:
+      if (is_let(c_object_let(obj))) return(c_object_let(obj));
+      return(sc->rootlet);
+    case T_C_POINTER:
+      if (is_let(c_pointer_info(obj))) return(c_pointer_info(obj));
+      return(sc->rootlet);
+    case T_C_MACRO: case T_C_FUNCTION_STAR: case T_C_FUNCTION: case T_C_RST_NO_REQ_FUNCTION:
+      return(c_function_let(obj));
+    }
+  return(sc->nil);
+}
+
+s7_pointer s7_function_let(s7_scheme *sc, s7_pointer obj) {return(c_function_let(obj));}
+
+s7_pointer find_method(s7_scheme *sc, s7_pointer let, s7_pointer symbol)
+{
+  s7_pointer slot;
+  if (is_global(symbol)) /* this means the symbol has never been bound locally, so how can it be a method? */
+    return(sc->undefined);
+  slot = lookup_slot_from(symbol, let);
+  if (slot != global_slot(symbol))
+    return(slot_value(slot));
+  return(sc->undefined);
+}
+
+s7_pointer find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol)
+{
+  if (!is_let(let)) let = find_let(sc, let);
+  return(find_method(sc, let, symbol));
+}
+
+s7_pointer s7i_find_method_with_let(s7_scheme *sc, s7_pointer obj, s7_pointer method)
+{
+  return(find_method_with_let(sc, obj, method));
+}
+
+bool s7i_has_active_methods(s7_scheme *sc, s7_pointer obj)
+{
+  return(has_active_methods(sc, obj));
+}
+
+s7_pointer find_method_with_c_object(s7_scheme *sc, s7_pointer c_obj, s7_pointer symbol)
+{
+  s7_pointer let = c_object_let(c_obj);
+  return(find_method(sc, (is_let(let)) ? let : sc->rootlet, symbol));
+}
+
+const char *type_name(s7_scheme *sc, s7_pointer arg, article_t article)
+{
+  switch (type_unchecked(arg))
+    {
+    case T_C_OBJECT:    return(make_type_name(sc, string_value(c_object_scheme_name(sc, arg)), article));
+    case T_INPUT_PORT:  return(make_type_name(sc, (is_file_port(arg)) ? "input file port" : ((is_string_port(arg)) ? "input string port" : "input port"), article));
+    case T_OUTPUT_PORT: return(make_type_name(sc, (is_file_port(arg)) ? "output file port" : ((is_string_port(arg)) ? "output string port" : "output port"), article));
+    case T_LET:
+      if (has_active_methods(sc, arg))
+	{
+	  s7_pointer class_name = find_method(sc, arg, sc->class_name_symbol);
+	  if (is_symbol(class_name))
+	    return(make_type_name(sc, symbol_name(class_name), article));
+	}
+    default:
+      {
+	const char *str = type_name_from_type(type_unchecked(arg), article);
+	if (str) return(str);
+      }}
+  return("messed up object");
+}
+
+s7_pointer object_type_name(s7_scheme *sc, s7_pointer obj) /* used only by the error handlers */
+{
+  uint8_t typ;
+  if (has_active_methods(sc, obj))
+    {
+      s7_pointer func = find_method_with_let(sc, obj, sc->class_name_symbol);
+      if (func != sc->undefined)
+	return(s7_apply_function(sc, func, set_plist_1(sc, obj)));
+      if (is_symbol(func))
+	return(symbol_name_cell(func));
+    }
+  typ = type(obj);
+  if (typ < NUM_TYPES)
+    {
+      if (typ == T_C_OBJECT) return(c_object_scheme_name(sc, obj));
+      return(sc->type_names[typ]);
+    }
+  return(wrap_string(sc, "unknown type!", 13));
+}
+
+s7_pointer type_name_string(s7_scheme *sc, s7_pointer arg)
+{
+  if (type(arg) < NUM_TYPES)
+    {
+      s7_pointer p = sc->type_names[type(arg)]; /* these use indefinite_article */
+      if (is_string(p)) return(p);
+    }
+  return(s7_make_string_wrapper(sc, type_name(sc, arg, indefinite_article)));
+}
+
+void sole_arg_wrong_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer typ)
+{
+  set_wlist_4(cdr(sc->sole_arg_wrong_type_info), caller, arg, object_type_name(sc, arg), typ);
+  error_nr(sc, sc->wrong_type_arg_symbol, sc->sole_arg_wrong_type_info);
+}
+
+void s7i_wrong_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_int arg_num, s7_pointer arg, s7_pointer typ)
+{
+  wrong_type_error_nr(sc, caller, arg_num, arg, typ);
+}
+
+void sole_arg_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer typ)
+{
+  set_wlist_4(cdr(sc->sole_arg_wrong_type_info), caller, arg, object_type_name(sc, arg), typ);
+  error_nr(sc, sc->type_error_symbol, sc->sole_arg_wrong_type_info);
+}
+
+s7_pointer s7_type_error(s7_scheme *sc, const char *caller, s7_int arg_n, s7_pointer arg, const char *descr)
+{
+  if (arg_n > 0)
+    type_error_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), arg_n, arg, wrap_string(sc, descr, safe_strlen(descr)));
+  sole_arg_type_error_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), arg, wrap_string(sc, descr, safe_strlen(descr)));
+  return(sc->type_error_symbol);
+}
+
+s7_pointer s7_wrong_type_arg_error(s7_scheme *sc, const char *caller, s7_int arg_n, s7_pointer arg, const char *descr)
+{
+  if (arg_n > 0)
+    wrong_type_error_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), arg_n, arg, wrap_string(sc, descr, safe_strlen(descr)));
+  sole_arg_wrong_type_error_nr(sc, wrap_string(sc, caller, safe_strlen(caller)), arg, wrap_string(sc, descr, safe_strlen(descr)));
+  return(sc->wrong_type_arg_symbol);
+}
+
+s7_pointer s7_wrong_type_error(s7_scheme *sc, s7_pointer caller, s7_int arg_n, s7_pointer arg, s7_pointer descr)
+{
+  if (arg_n > 0) wrong_type_error_nr(sc, caller, arg_n, arg, descr);
+  sole_arg_wrong_type_error_nr(sc, caller, arg, descr);
+  return(sc->wrong_type_arg_symbol); /* never happens */
+}
+
+no_return void sole_arg_out_of_range_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer descr)
+{
+  set_wlist_3(cdr(sc->sole_arg_out_of_range_info), caller, arg, descr);
+  error_nr(sc, sc->out_of_range_symbol, sc->sole_arg_out_of_range_info);
+}
+
+no_return void out_of_range_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg_n, s7_pointer arg, s7_pointer descr)
+{
+  set_wlist_4(cdr(sc->out_of_range_info), caller, arg_n, arg, descr);
+  error_nr(sc, sc->out_of_range_symbol, sc->out_of_range_info);
+}
+
+s7_pointer s7_out_of_range_error(s7_scheme *sc, const char *caller, s7_int arg_n, s7_pointer arg, const char *descr)
+{
+  if (arg_n > 0)
+    {
+      set_wlist_4(cdr(sc->out_of_range_info), wrap_string(sc, caller, safe_strlen(caller)),
+		  wrap_integer(sc, arg_n), arg, wrap_string(sc, descr, safe_strlen(descr)));
+      error_nr(sc, sc->out_of_range_symbol, sc->out_of_range_info);
+    }
+  set_wlist_3(cdr(sc->sole_arg_out_of_range_info), wrap_string(sc, caller, safe_strlen(caller)),
+	      arg, wrap_string(sc, descr, safe_strlen(descr)));
+  error_nr(sc, sc->out_of_range_symbol, sc->sole_arg_out_of_range_info);
+  return(sc->out_of_range_symbol);
+}
+
+no_return void wrong_number_of_arguments_error_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer args)
+{
+  error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_2(sc, wrap_string(sc, errmsg, len), args));
+}
+
+s7_pointer s7_wrong_number_of_args_error(s7_scheme *sc, const char *caller, s7_pointer args)
+{
+  error_nr(sc, sc->wrong_number_of_args_symbol,
+	   set_elist_2(sc, wrap_string(sc, caller, safe_strlen(caller)), args)); /* "caller" includes the format directives */
+  return(sc->wrong_number_of_args_symbol);
+}
+
+void syntax_error_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer obj)
+{
+  error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, errmsg, len), obj));
+}
+
+no_return void syntax_error_with_caller_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer caller, s7_pointer obj)
+{
+  error_nr(sc, sc->syntax_error_symbol, set_elist_3(sc, wrap_string(sc, errmsg, len), caller, obj));
+}
+
+no_return void syntax_error_with_caller2_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer caller, s7_pointer name, s7_pointer obj)
+{
+  error_nr(sc, sc->syntax_error_symbol, set_elist_4(sc, wrap_string(sc, errmsg, len), caller, name, obj));
+}
+
+static s7_pointer missing_method_class_name(s7_scheme *sc, s7_pointer obj)
+{
+  s7_pointer class_name = find_method(sc, obj, sc->class_name_symbol);
+  if (is_symbol(class_name)) return(class_name);
+  return(sc->is_openlet_symbol);
+}
+
+no_return void missing_method_error_nr(s7_scheme *sc, s7_pointer method, s7_pointer obj)
+{
+  error_nr(sc, sc->missing_method_symbol,
+	   set_elist_4(sc, wrap_string(sc, "~S method is not defined in ~A ~A", 33), method,
+		       (is_c_object(obj)) ? c_object_scheme_name(sc, obj) :
+                         (((is_let(obj)) && (is_openlet(obj))) ? missing_method_class_name(sc, obj) :
+                          s7_make_string_wrapper(sc, type_name(sc, obj, no_article))),
+		       object_to_string_truncated(sc, obj)));
+}
+
+void immutable_object_error_nr(s7_scheme *sc, s7_pointer info) {error_nr(sc, sc->immutable_error_symbol, info);}
