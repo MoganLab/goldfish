@@ -768,3 +768,12 @@ int32_t closure_length(s7_scheme *sc, s7_pointer clo);
 
 
 #endif /* S7_INTERNAL_H */
+
+extern s7_pointer sc, is;
+
+s7_pointer wrap_integer(s7_scheme *sc, s7_int x);
+block_t *reallocate(s7_scheme *sc, block_t *old_blk, size_t bytes);
+char *permalloc(s7_scheme *sc, size_t len);
+s7_cell *alloc_pointer(s7_scheme *sc);
+s7_pointer block_to_string(s7_scheme *sc, block_t *block, s7_int len);
+s7_pointer inline_make_let(s7_scheme *sc, s7_pointer old_let);
