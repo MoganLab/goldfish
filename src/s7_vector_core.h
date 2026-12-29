@@ -78,4 +78,16 @@ s7_pointer float_vector_getter(s7_scheme *sc, s7_pointer vec, s7_int loc);
 s7_pointer complex_vector_getter(s7_scheme *sc, s7_pointer vec, s7_int loc);
 s7_pointer int_vector_getter(s7_scheme *sc, s7_pointer vec, s7_int loc);
 s7_pointer byte_vector_getter(s7_scheme *sc, s7_pointer vec, s7_int loc);
+
+/* Functions migrated from src/s7.c */
+s7_pointer reverse_in_place_unchecked(s7_scheme *sc, s7_pointer term, s7_pointer list);
+s7_pointer proper_list_reverse_in_place(s7_scheme *sc, s7_pointer list);
+s7_pointer s7i_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data);
+s7_pointer s7i_int_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data);
+s7_pointer s7i_byte_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data);
+s7_pointer s7i_float_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data);
+s7_pointer s7i_complex_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data);
+s7_pointer s7_vector_copy(s7_scheme *sc, s7_pointer old_vec);
+s7_pointer univect_ref(s7_scheme *sc, s7_pointer args, s7_pointer caller, int32_t typ);
+s7_pointer univect_set(s7_scheme *sc, s7_pointer args, s7_pointer caller, int32_t typ);
 #endif /* S7_VECTOR_CORE_H */
