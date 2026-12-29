@@ -1105,3 +1105,150 @@ s7_pointer g_list_append(s7_scheme *sc, s7_pointer args)
   unstack_gc_protect(sc);
   return(tp);
 }
+
+/* Functions migrated from src/s7.c */
+s7_pointer set_elist_1(s7_scheme *sc, s7_pointer x1)
+{
+  set_car(sc->elist_1, x1);
+  return(sc->elist_1);
+}
+
+s7_pointer set_elist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2)
+{
+  set_car(sc->elist_2, x1);
+  set_cadr(sc->elist_2, x2);
+  return(sc->elist_2);
+}
+
+s7_pointer set_elist_3(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3)
+{
+  s7_pointer p = sc->elist_3;
+  set_car(p, x1); p = cdr(p);
+  set_car(p, x2); p = cdr(p);
+  set_car(p, x3);
+  return(sc->elist_3);
+}
+
+s7_pointer set_elist_4(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4)
+{
+  s7_pointer p = sc->elist_4;
+  set_car(p, x1); p = cdr(p);
+  set_car(p, x2); p = cdr(p);
+  set_car(p, x3); p = cdr(p);
+  set_car(p, x4);
+  return(sc->elist_4);
+}
+
+s7_pointer set_elist_5(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4, s7_pointer x5)
+{
+  set_car(sc->elist_5, x1);
+  set_elist_4(sc, x2, x3, x4, x5);
+  return(sc->elist_5);
+}
+
+s7_pointer set_elist_6(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4, s7_pointer x5, s7_pointer x6)
+{
+  set_car(sc->elist_6, x1);
+  set_elist_5(sc, x2, x3, x4, x5, x6);
+  return(sc->elist_6);
+}
+
+s7_pointer set_elist_7(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4, s7_pointer x5, s7_pointer x6, s7_pointer x7)
+{
+  set_car(sc->elist_7, x1);
+  set_elist_6(sc, x2, x3, x4, x5, x6, x7);
+  return(sc->elist_7);
+}
+
+s7_pointer set_wlist_3(s7_pointer lst, s7_pointer x1, s7_pointer x2, s7_pointer x3)
+{
+  s7_pointer p = lst;
+  set_car(p, x1); p = cdr(p);
+  set_car(p, x2); p = cdr(p);
+  set_car(p, x3);
+  return(lst);
+}
+
+s7_pointer set_wlist_4(s7_pointer lst, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4)
+{
+  s7_pointer p = lst;
+  set_car(p, x1); p = cdr(p);
+  set_car(p, x2); p = cdr(p);
+  set_car(p, x3); p = cdr(p);
+  set_car(p, x4);
+  return(lst);
+}
+
+s7_pointer set_mlist_1(s7_scheme *sc, s7_pointer x1)
+{
+  set_car(sc->mlist_1, x1);
+  return(sc->mlist_1);
+}
+
+s7_pointer set_mlist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2) /* mlist_3 saves 3 in tmock -- see ~/old/s7-mlist_3.c */
+{
+  set_car(sc->mlist_2, x1);
+  set_cadr(sc->mlist_2, x2);
+  return(sc->mlist_2);
+}
+
+s7_pointer set_plist_1(s7_scheme *sc, s7_pointer x1)
+{
+  set_car(sc->plist_1, x1);
+  return(sc->plist_1);
+}
+
+s7_pointer set_plist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2)
+{
+  set_car(sc->plist_2, x1);
+  set_car(sc->plist_2_2, x2);
+  return(sc->plist_2);
+}
+
+s7_pointer set_plist_3(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3)
+{
+  return(set_wlist_3(sc->plist_3, x1, x2, x3));
+}
+
+s7_pointer set_plist_4(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4)
+{
+  return(set_wlist_4(sc->plist_4, x1, x2, x3, x4));
+}
+
+s7_pointer set_qlist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2) /* let_ref_fallback */
+{
+  set_car(sc->qlist_2, x1);
+  set_cadr(sc->qlist_2, x2);
+  return(sc->qlist_2);
+}
+
+s7_pointer set_qlist_3(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3) /* let_set_fallback */
+{
+  return(set_wlist_3(sc->qlist_3, x1, x2, x3));
+}
+
+s7_pointer set_clist_1(s7_scheme *sc, s7_pointer x1) /* for c_object length method etc, a "weak" list */
+{
+  set_car(sc->clist_1, x1);
+  return(sc->clist_1);
+}
+
+s7_pointer set_clist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2) /* for c_object equal method etc, a "weak" list */
+{
+  set_car(sc->clist_2, x1);
+  set_cadr(sc->clist_2, x2);
+  return(sc->clist_2);
+}
+
+s7_pointer set_dlist_1(s7_scheme *sc, s7_pointer x1) /* another like clist: temp usage, "weak" (not gc_marked), but semipermanent list */
+{
+  set_car(sc->dlist_1, x1);
+  return(sc->dlist_1);
+}
+
+s7_pointer set_ulist_1(s7_scheme *sc, s7_pointer x1, s7_pointer x2)
+{
+  set_car(sc->u1_1, x1);
+  set_cdr_unchecked(sc->u1_1, x2);
+  return(sc->u1_1);
+}
