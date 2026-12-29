@@ -2438,69 +2438,15 @@ void s7_show_full_stack(s7_scheme *sc);
 
 
 /* -------------------------------- symbols -------------------------------- */
-static inline s7_uint raw_string_hash(const uint8_t *key, s7_int len) /* used in symbols, hash-tables */
-{
-  if (len <= 8)
-    {
-      s7_uint xs[1] = {0};
-      memcpy((void *)xs, (const void *)key, len);
-      return(xs[0]);
-    }
-  else
-    {
-#if 0
-      s7_uint xs[2] = {0, 0};
-      memcpy((void *)xs, (const void *)key, (len > 16) ? 16 : len);
-      return(xs[0] + xs[1]);
-#else
-      /* this seems to be slightly faster.  Using start and end portions is worse. */
-      if (len <= 16)
-	{
-	  s7_uint xs[2] = {0, 0};
-	  memcpy((void *)xs, (const void *)key, len);
-	  return(xs[0] + xs[1]);
-	}
-      else
-	{
-	  s7_uint xs[3] = {0, 0, 0};
-	  memcpy((void *)xs, (const void *)key, (len > 24) ? 24 : len);
-	  return(xs[0] + xs[1] + xs[2]);
-	}
-#endif
-    }
-}
 
-static Inline s7_pointer inline_make_symbol(s7_scheme *sc, const char *name, s7_int len) /* inline out: ca 40=2% in tload */
-{ /* name here might not be null-terminated or aligned */
-  const s7_uint hash = raw_string_hash((const uint8_t *)name, len);
-  const uint32_t location = hash % SYMBOL_TABLE_SIZE;
 
-  if (len <= 8)
-    {
-      for (s7_pointer syms = vector_element(sc->symbol_table, location); is_pair(syms); syms = cdr(syms))
-	if ((hash == pair_raw_hash(syms)) &&
-	    ((s7_uint)len == pair_raw_len(syms)))
-	  return(car(syms));
-    }
-  else /* checking name[len=='\0' and using strcmp if so was not a big win */
-    for (s7_pointer syms = vector_element(sc->symbol_table, location); is_pair(syms); syms = cdr(syms))
-      if ((hash == pair_raw_hash(syms)) &&
-	  ((s7_uint)len == pair_raw_len(syms)) &&
-	  (strings_are_equal_with_length(name, pair_raw_name(syms), len))) /* length here because name might not be null-terminated or aligned */
-	return(car(syms));
-  return(new_symbol(sc, name, len, hash, location));
-}
 
-s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len) {return(inline_make_symbol(sc, name, len));}
-
-s7_pointer s7_make_symbol(s7_scheme *sc, const char *name) {return(inline_make_symbol(sc, name, safe_strlen(name)));}
 
 /* -------------------------------- symbol-table -------------------------------- */
 s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
 
 /* -------------------------------- gensym -------------------------------- */
 
-bool is_gensym_b_p(s7_pointer g) {return((is_symbol(g)) && (is_gensym(g)));}
 
 /* -------------------------------- syntax? -------------------------------- */
 
@@ -2508,14 +2454,9 @@ bool is_gensym_b_p(s7_pointer g) {return((is_symbol(g)) && (is_gensym(g)));}
 /* s7i_is_gensym migrated to s7_scheme_symbol.c (uses is_gensym macro directly) */
 /* s7i_symbol_name_cell migrated to s7_scheme_symbol.c (uses symbol_name_cell macro directly) */
 /* s7i_symbol_name_length migrated to s7_scheme_symbol.c (uses symbol_name_length macro directly) */
-s7_pointer s7i_make_symbol_with_length(s7_scheme *sc, const char *name, s7_int len) {return(make_symbol(sc, name, len));}
-s7_pointer s7i_initial_value(s7_pointer symbol) {return(initial_value(symbol));}
-void s7i_set_initial_value(s7_pointer symbol, s7_pointer value) {set_initial_value(symbol, value);}
-bool s7i_initial_value_is_defined(s7_scheme *sc, s7_pointer symbol) {return(initial_value_is_defined(sc, symbol));}
 
 /* -------------------------------- symbol? -------------------------------- */
 
-s7_pointer s7_name_to_value(s7_scheme *sc, const char *name) {return(s7_symbol_value(sc, make_symbol_with_strlen(sc, name)));}
 /* should this also handle non-symbols such as "+nan.0"? */
 
 
@@ -2523,44 +2464,14 @@ s7_pointer s7_name_to_value(s7_scheme *sc, const char *name) {return(s7_symbol_v
 s7_pointer nil_string; /* permanent "" */
 /* nil_vector is complicated by the many vector types, and s7test assumes it is mutable! and not eq? to other nil_vectors (watch out for add_vector!) */
 
-s7_pointer s7i_nil_string(void) {return(nil_string);}
 
-s7_pointer s7i_set_plist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2) {return(set_plist_2(sc, x1, x2));}
-s7_pointer s7i_set_ulist_1(s7_scheme *sc, s7_pointer x1, s7_pointer x2) {return(set_ulist_1(sc, x1, x2));}
 
-void s7i_set_string_value(s7_pointer str, const char *val) {string_value(str) = (char *)val;}
-char *s7i_string_value_ptr(s7_pointer str) {return(string_value(str));}
 
 /* string comparison bridge functions (defined after scheme_strcmp etc.) */
 
-static Inline s7_pointer inline_make_string_with_length(s7_scheme *sc, const char *str, s7_int len)
-{
-  s7_pointer new_string;
-  new_cell(sc, new_string, T_STRING | T_SAFE_PROCEDURE);
-  string_block(new_string) = inline_mallocate(sc, len + 1);
-  string_value(new_string) = (char *)block_data(string_block(new_string));
-  if (str) memcpy((void *)string_value(new_string), (const void *)str, len);
-  string_value(new_string)[len] = 0;
-  string_length(new_string) = len;
-  string_hash(new_string) = 0;
-  add_string(sc, new_string);
-  return(new_string);
-}
 
-s7_pointer make_string_with_length(s7_scheme *sc, const char *str, s7_int len)
-{
-  return(inline_make_string_with_length(sc, str, len)); /* packaged to avoid inlining everywhere */
-}
 
 /* g_string_to_symbol_1 still needed by g_symbol in s7.c */
-static inline s7_pointer g_string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_pointer caller)
-{
-  if (!is_string(str))
-    return(method_or_bust_p(sc, str, caller, sc->type_names[T_STRING]));
-  if (string_length(str) <= 0)
-    sole_arg_wrong_type_error_nr(sc, caller, str, wrap_string(sc, "a non-null string", 17));
-  return(make_symbol(sc, string_value(str), string_length(str)));
-}
 
 
 /* -------------------------------- symbol -------------------------------- */
@@ -2568,8 +2479,85 @@ s7_pointer s7i_string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer caller
 
 /* -------- symbol-initial-value -------- */
 
-s7_pointer s7_symbol_initial_value(s7_pointer symbol) {return(initial_value(symbol));}
 
+/* -------- small symbol set -------- */
+
+#if S7_DEBUGGING
+enum {set_ignore, set_begin, set_end};
+
+#if S7_DEBUGGING
+#define symbol_is_in_small_symbol_set(Sc, Sym) symbol_is_in_small_symbol_set_1(Sc, Sym, __func__, __LINE__)
+
+#define add_symbol_to_small_symbol_set(Sc, Sym) add_symbol_to_small_symbol_set_1(Sc, Sym, __func__, __LINE__)
+
+#define clear_small_symbol_set(Sc) clear_small_symbol_set_1(Sc, set_ignore, __func__, __LINE__)
+
+#define begin_small_symbol_set(Sc) clear_small_symbol_set_1(Sc, set_begin, __func__, __LINE__)
+#define end_small_symbol_set(Sc)   clear_small_symbol_set_1(Sc, set_end, __func__, __LINE__)
+
+#else
+
+#define symbol_is_in_small_symbol_set(Sc, Sym) (small_symbol_tag(Sym) == Sc->small_symbol_tag)
+
+
+
+#define begin_small_symbol_set(Sc) clear_small_symbol_set(Sc)
+#define end_small_symbol_set(Sc)
+#endif
+
+
+/* -------- big symbol set -------- */
+#define symbol_is_in_big_symbol_set(Sc, Sym) (big_symbol_tag(Sym) == Sc->big_symbol_tag)
+#define clear_big_symbol_set(Sc) Sc->big_symbol_tag++
+
+
+
+static void clear_small_symbol_set_1(s7_scheme *sc, int status, const char *func, int line)
+{
+  /* if running end is ok, begin is an error, if not running end is error, begin is ok */
+  if (status == set_begin)
+    {
+      if (sc->small_symbol_set_state == set_begin)
+	{
+	  fprintf(stderr, "%s[%d]: small_symbol_set is running but begin requested (started at %s[%d])\n",
+		  func, line, sc->small_symbol_set_func, sc->small_symbol_set_line);
+	  if (sc->stop_at_error) abort();
+	}
+      sc->small_symbol_set_func = func;
+      sc->small_symbol_set_line = line;
+    }
+  if ((status == set_end) && (sc->small_symbol_set_state == set_end))
+    fprintf(stderr, "%s[%d]: small_symbol_set is not running but end requested (started at %s[%d])\n",
+	    func, line, sc->small_symbol_set_func, sc->small_symbol_set_line);
+  sc->small_symbol_set_state = status;
+
+  if (sc->small_symbol_tag == 0) /* see comment below */
+    {
+      s7_pointer *els = vector_elements(sc->symbol_table);
+      for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++) /* clear old small_symbol_tags */
+	for (s7_pointer syms = els[i]; is_pair(syms); syms = cdr(syms))
+	  set_small_symbol_tag(car(syms), 0);
+      sc->small_symbol_tag = 1;
+    }
+  else sc->small_symbol_tag++;
+}
+
+static s7_pointer add_symbol_to_small_symbol_set_1(s7_scheme *sc, s7_pointer sym, const char *func, int line)
+{
+  if (sc->small_symbol_set_state == set_end)
+    fprintf(stderr, "%s[%d]: small_symbol_set add member but it's not running\n", func, line);
+  set_small_symbol_tag(sym, sc->small_symbol_tag);
+  return(sym);
+}
+
+static bool symbol_is_in_small_symbol_set_1(s7_scheme *sc, s7_pointer sym, const char *func, int line)
+{
+  if (sc->small_symbol_set_state == set_end)
+    fprintf(stderr, "%s[%d]: small_symbol_set membership test but it's not running\n", func, line);
+  return(small_symbol_tag(sym) == sc->small_symbol_tag);
+}
+
+#endif
 /* -------- small symbol set -------- */
 
 #if S7_DEBUGGING
@@ -2658,7 +2646,10 @@ void s7i_end_small_symbol_set(s7_scheme *sc) { end_small_symbol_set(sc); }
 s7_pointer s7i_add_symbol_to_small_symbol_set(s7_scheme *sc, s7_pointer sym) { return(add_symbol_to_small_symbol_set(sc, sym)); }
 bool s7i_symbol_is_in_small_symbol_set(s7_scheme *sc, s7_pointer sym) { return(symbol_is_in_small_symbol_set(sc, sym)); }
 
-/* -------- big symbol set -------- */
+
+
+
+
 #define symbol_is_in_big_symbol_set(Sc, Sym) (big_symbol_tag(Sym) == Sc->big_symbol_tag)
 #define clear_big_symbol_set(Sc) Sc->big_symbol_tag++
 
@@ -2668,6 +2659,7 @@ static s7_pointer add_symbol_to_big_symbol_set(s7_scheme *sc, s7_pointer sym)
   set_big_symbol_tag(sym, sc->big_symbol_tag);
   return(sym);
 }
+
 
 
 /* -------------------------------- lets/slots -------------------------------- */
