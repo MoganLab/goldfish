@@ -114,4 +114,6 @@ hash_entry_t *hash_empty(s7_scheme *sc, s7_pointer table, s7_pointer key);
 #define hash_loc(Sc, Table, Key) (*(hash_table_mapper(Table)[type(Key)]))(Sc, Table, Key)
 #endif
 
-#endif /* S7_HASH_H */
+
+s7_pointer s7_length(s7_scheme *sc, s7_pointer obj);
+#endif
