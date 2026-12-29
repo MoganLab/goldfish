@@ -843,6 +843,9 @@ GoldfishChannel::~GoldfishChannel () {
   for (auto& v : buffer) {
     gfvalue_destroy_deep (v);
   }
+  for (auto& kv : completed_recvs) {
+    gfvalue_destroy_deep (kv.second);
+  }
 }
 
 GoldfishChannel::SendStatus
@@ -851,14 +854,11 @@ GoldfishChannel::send (GFValue val, int64_t timeout_ms) {
   if (closed) return SendStatus::Closed;
 
   if (capacity == 0) {
-    // Unbuffered channel: rendezvous
-    if (!waiting_receivers.empty ()) {
-      RendezvousReceiver* r= waiting_receivers.front ();
-      waiting_receivers.pop_front ();
-      *(r->out)   = std::move (val);
-      r->completed= true;
-      r->cv.notify_one ();
-      return SendStatus::Ok;
+    // Unbuffered channel: rendezvous。先通过统一的非阻塞配对尝试与已挂起的
+    // 接收方（原生线程等待者或 fiber recv watcher）直接交接。
+    SendStatus st= try_send_unlocked (val);
+    if (st != SendStatus::Timeout) {
+      return st;
     }
 
     if (timeout_ms == 0) {
@@ -868,7 +868,8 @@ GoldfishChannel::send (GFValue val, int64_t timeout_ms) {
     RendezvousSender s;
     s.val= std::move (val);
     waiting_senders.push_back (&s);
-    notify_select_recv_ready (); // 出现 rendezvous 发送者，select 接收方可就绪
+    // 出现 rendezvous 发送者：唤醒 select 与 fiber 接收者前来配对。
+    notify_select_recv_ready ();
 
     if (timeout_ms < 0) {
       s.cv.wait (lock, [&s, this] () { return s.completed || closed; });
@@ -920,17 +921,11 @@ GoldfishChannel::recv (GFValue& out, int64_t timeout_ms) {
   std::unique_lock<std::mutex> lock (mtx);
 
   if (capacity == 0) {
-    if (!waiting_senders.empty ()) {
-      RendezvousSender* s= waiting_senders.front ();
-      waiting_senders.pop_front ();
-      out         = std::move (s->val);
-      s->completed= true;
-      s->cv.notify_one ();
-      return RecvStatus::Ok;
-    }
-
-    if (closed) {
-      return RecvStatus::Closed;
+    // 先通过统一的非阻塞配对尝试与已挂起的发送方（原生线程或 fiber send
+    // watcher 携带的载荷）直接交接。
+    RecvStatus st= try_recv_unlocked (out);
+    if (st != RecvStatus::Timeout) {
+      return st;
     }
 
     if (timeout_ms == 0) {
@@ -940,7 +935,8 @@ GoldfishChannel::recv (GFValue& out, int64_t timeout_ms) {
     RendezvousReceiver r;
     r.out= &out;
     waiting_receivers.push_back (&r);
-    notify_select_send_ready (); // 出现 rendezvous 接收者，select 发送方可就绪
+    // 出现 rendezvous 接收者：唤醒 select 与 fiber 发送方前来配对。
+    notify_select_send_ready ();
 
     if (timeout_ms < 0) {
       r.cv.wait (lock, [&r, this] () { return r.completed || closed; });
@@ -1064,6 +1060,9 @@ GoldfishChannel::notify_select_send_ready () {
 }
 
 // 前置：调用方持有 mtx。与 send (val, 0) 等价；成功时才移动 val。
+// 无缓冲时同时与原生阻塞接收者（waiting_receivers）和 fiber 接收 watcher
+// （watch_recv_entries）配对：投递给 fiber 时把载荷记入 completed_recvs 并
+// fire 其 gate，recv fiber 被唤醒后以同 id 重试取走载荷，保证恰好交付一次。
 GoldfishChannel::SendStatus
 GoldfishChannel::try_send_unlocked (GFValue& val) {
   if (closed) return SendStatus::Closed;
@@ -1076,6 +1075,16 @@ GoldfishChannel::try_send_unlocked (GFValue& val) {
       r->cv.notify_one ();
       return SendStatus::Ok;
     }
+    while (!watch_recv_entries.empty ()) {
+      WatchEntry e= std::move (watch_recv_entries.front ());
+      watch_recv_entries.pop_front ();
+      // 跳过已失效的 thunk 不在 C++ 侧感知；所有 entry 都是一次性且由 gate 驱动，
+      // 队首即有效接收者。
+      WatchKey k{e.gate->uid (), e.id};
+      completed_recvs[k]= std::move (val);
+      e.gate->fire (e.id);
+      return SendStatus::Ok;
+    }
     return SendStatus::Timeout;
   }
   if (buffer.size () >= capacity) return SendStatus::Timeout;
@@ -1086,6 +1095,9 @@ GoldfishChannel::try_send_unlocked (GFValue& val) {
 }
 
 // 前置：调用方持有 mtx。与 recv (out, 0) 等价。
+// 无缓冲时同时匹配原生阻塞发送者（waiting_senders）与 fiber 发送 watcher
+// （watch_send_entries 中携带的载荷）：取走载荷后记入 completed_sends 并 fire
+// 其 gate，send fiber 唤醒重试时据此确认完成而不重发。
 GoldfishChannel::RecvStatus
 GoldfishChannel::try_recv_unlocked (GFValue& out) {
   if (capacity == 0) {
@@ -1096,6 +1108,19 @@ GoldfishChannel::try_recv_unlocked (GFValue& out) {
       s->completed= true;
       s->cv.notify_one ();
       return RecvStatus::Ok;
+    }
+    while (!watch_send_entries.empty ()) {
+      WatchEntry e= std::move (watch_send_entries.front ());
+      watch_send_entries.pop_front ();
+      if (e.has_payload) {
+        WatchKey k{e.gate->uid (), e.id};
+        out               = std::move (e.payload);
+        completed_sends[k]= true;
+        e.gate->fire (e.id);
+        return RecvStatus::Ok;
+      }
+      // 无载荷的条目不应存在；若存在则唤醒其重试并继续检查后续条目
+      e.gate->fire (e.id);
     }
     return closed ? RecvStatus::Closed : RecvStatus::Timeout;
   }
@@ -1145,45 +1170,56 @@ GoldfishChannel::select_remove_waiter (SelectWaiter* w) {
 GoldfishChannel::RecvStatus
 GoldfishChannel::recv_or_watch (GFValue& out, std::shared_ptr<GoGate> gate, int64_t id) {
   std::unique_lock<std::mutex> lock (mtx);
-  RecvStatus                   st= try_recv_unlocked (out);
-  if (st != RecvStatus::Timeout) return st;
-
-  // fiber↔fiber rendezvous：send watcher 带载荷等待时直接交接——
-  // 取走载荷、fire 该 send watcher（其重试经 completed_send_ids 确认完成）
-  for (auto it= watch_send_entries.begin (); it != watch_send_entries.end (); ++it) {
-    if (it->has_payload) {
-      out           = std::move (it->payload);
-      auto    s_gate= it->gate;
-      int64_t s_id  = it->id;
-      completed_send_ids.insert (s_id);
-      watch_send_entries.erase (it);
-      s_gate->fire (s_id);
-      return RecvStatus::Ok;
-    }
+  WatchKey                     key{gate->uid (), id};
+  // 发送方已直接把载荷投递给本 watcher：取走载荷并消费完成标记
+  auto it= completed_recvs.find (key);
+  if (it != completed_recvs.end ()) {
+    out= std::move (it->second);
+    completed_recvs.erase (it);
+    return RecvStatus::Ok;
   }
 
+  RecvStatus st= try_recv_unlocked (out);
+  if (st != RecvStatus::Timeout) return st;
+
+  // 登记一次性 recv watcher（同一 (gate, id) 只保留最新一条，防止唤醒重试
+  // 时重复登记），并唤醒挂起的 select 发送方来配对。
+  for (auto q= watch_recv_entries.begin (); q != watch_recv_entries.end ();) {
+    if (q->gate->uid () == gate->uid () && q->id == id) q= watch_recv_entries.erase (q);
+    else ++q;
+  }
   watch_recv_entries.push_back ({std::move (gate), id, false, GFValue{}});
+  notify_select_send_ready ();
   return RecvStatus::Timeout;
 }
 
 GoldfishChannel::SendStatus
 GoldfishChannel::send_or_watch (GFValue& val, std::shared_ptr<GoGate> gate, int64_t id) {
   std::unique_lock<std::mutex> lock (mtx);
-  // 载荷已被 recv watcher 取走（fire 唤醒后的重试）：确认完成，不重发
-  if (completed_send_ids.count (id) != 0) {
-    completed_send_ids.erase (id);
+  WatchKey                     key{gate->uid (), id};
+  // 载荷已被接收方取走（fire 唤醒后的重试）：确认完成，不重发
+  auto it= completed_sends.find (key);
+  if (it != completed_sends.end ()) {
+    completed_sends.erase (it);
     return SendStatus::Ok;
   }
+
   SendStatus st= try_send_unlocked (val);
   if (st == SendStatus::Timeout) {
-    // 登记带载荷的 watcher，并唤醒所有挂起的 recv watcher 来竞争交接
-    // （竞争输家重试 recv_or_watch 时载荷已被取走，会重新登记 watcher）
-    watch_send_entries.push_back ({std::move (gate), id, true, std::move (val)});
-    while (!watch_recv_entries.empty ()) {
-      auto e= std::move (watch_recv_entries.front ());
-      watch_recv_entries.pop_front ();
-      e.gate->fire (e.id);
+    // 登记带载荷的 watcher（同一 (gate, id) 去重，旧载荷显式释放防泄漏），
+    // 并唤醒挂起的 select 接收者来取走载荷。此时 try_send_unlocked 未命中
+    // 任何挂起接收者，watch_recv_entries 为空。
+    for (auto q= watch_send_entries.begin (); q != watch_send_entries.end ();) {
+      if (q->gate->uid () == gate->uid () && q->id == id) {
+        gfvalue_destroy_deep (q->payload);
+        q= watch_send_entries.erase (q);
+      }
+      else {
+        ++q;
+      }
     }
+    watch_send_entries.push_back ({std::move (gate), id, true, std::move (val)});
+    notify_select_recv_ready ();
   }
   return st;
 }
