@@ -80,4 +80,27 @@ s7_pointer g_greater(s7_scheme *sc, s7_pointer args);
 s7_pointer g_greater_2(s7_scheme *sc, s7_pointer args);
 s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indices);
 
+
+/* Functions migrated from src/s7.c */
+s7_pointer set_elist_1(s7_scheme *sc, s7_pointer x1);
+s7_pointer set_elist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2);
+s7_pointer set_elist_3(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3);
+s7_pointer set_elist_4(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4);
+s7_pointer set_elist_5(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4, s7_pointer x5);
+s7_pointer set_elist_6(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4, s7_pointer x5, s7_pointer x6);
+s7_pointer set_elist_7(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4, s7_pointer x5, s7_pointer x6, s7_pointer x7);
+s7_pointer set_wlist_3(s7_pointer lst, s7_pointer x1, s7_pointer x2, s7_pointer x3);
+s7_pointer set_wlist_4(s7_pointer lst, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4);
+s7_pointer set_mlist_1(s7_scheme *sc, s7_pointer x1);
+s7_pointer set_mlist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2) /* mlist_3 saves 3 in tmock -- see ~/old/s7-mlist_3.c */;
+s7_pointer set_plist_1(s7_scheme *sc, s7_pointer x1);
+s7_pointer set_plist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2);
+s7_pointer set_plist_3(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3);
+s7_pointer set_plist_4(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4);
+s7_pointer set_qlist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2) /* let_ref_fallback */;
+s7_pointer set_qlist_3(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3) /* let_set_fallback */;
+s7_pointer set_clist_1(s7_scheme *sc, s7_pointer x1) /* for c_object length method etc, a "weak" list */;
+s7_pointer set_clist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2) /* for c_object equal method etc, a "weak" list */;
+s7_pointer set_dlist_1(s7_scheme *sc, s7_pointer x1) /* another like clist: temp usage, "weak" (not gc_marked), but semipermanent list */;
+s7_pointer set_ulist_1(s7_scheme *sc, s7_pointer x1, s7_pointer x2);
 #endif /* S7_LIST_CORE_H */
