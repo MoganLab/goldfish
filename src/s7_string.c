@@ -527,14 +527,12 @@ s7_pointer s7i_is_continuation_symbol(s7_scheme *sc) {return(sc->is_continuation
 /* s7i_is_gensym_symbol migrated to s7_scheme_symbol.c (g_is_gensym uses sc->is_gensym_symbol directly) */
 /* s7i_is_syntax_symbol migrated to s7_scheme_symbol.c (g_is_syntax uses sc->is_syntax_symbol directly) */
 /* s7i_is_let_symbol migrated to s7_scheme_let.c (g_is_let uses sc->is_let_symbol directly) */
-bool s7i_is_goto(s7_pointer p) {return(s7i_is_goto(p));}
 bool s7i_is_constant(s7_scheme *sc, s7_pointer p) {return(is_constant(sc, p));}
 /* s7i_is_c_object_symbol migrated to s7_c_object.c (g_is_c_object uses sc->is_c_object_symbol directly) */
 s7_pointer s7i_help_symbol(s7_scheme *sc) {return(sc->help_symbol);}
 bool s7i_is_undefined(s7_pointer p) {return(is_undefined(p));}
 bool s7i_is_eof(s7_pointer p) {return(is_eof(p));}
 bool s7i_is_t_real(s7_pointer p) {return(is_t_real(p));}
-bool s7i_is_continuation(s7_pointer p) {return(s7i_is_continuation(p));}
 const uint8_t *s7i_uppers_ptr(void) {return(uppers);}
 
 /* bridge functions for s7_scheme_predicate.c migration */

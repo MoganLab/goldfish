@@ -42105,3 +42105,6 @@ static bool arg_findable(s7_scheme *sc, s7_pointer arg1, s7_pointer let_or_list)
 static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer symbol, s7_pointer symbols);
 bool s7i_safe_arg_findable(s7_scheme *sc, s7_pointer a, s7_pointer l) { return arg_findable(sc, a, l); }
 s7_pointer s7i_safe_find_uncomplicated_symbol(s7_scheme *sc, s7_pointer s, s7_pointer l) { return find_uncomplicated_symbol(sc, s, l); }
+
+bool s7i_is_goto(s7_pointer p) {return(is_goto(p));}
+bool s7i_is_continuation(s7_pointer p) {return(is_continuation(p));}
