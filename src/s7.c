@@ -149,6 +149,7 @@
 #include "s7_iterator.h"
 #include "s7_port.h"
 #include "s7_string.h"
+#include "s7_iterator_core.h"
 #include "s7_liii_bitwise.h"
 #include "s7_liii_string.h"
 #include "s7_liii_hash_table.h"
@@ -3944,7 +3945,7 @@ s7_pointer block_to_string(s7_scheme *sc, block_t *block, s7_int len) {return(in
 
 static bool is_zero(s7_pointer x);
 static bool is_positive(s7_scheme *sc, s7_pointer x);
-static bool is_negative(s7_scheme *sc, s7_pointer x);
+bool is_negative(s7_scheme *sc, s7_pointer x);
 
 /* is_NaN is declared in s7_scheme_inexact.h and defined in s7_scheme_inexact.c */
 /* callgrind says this is faster than isnan, I think (very confusing data...) */
@@ -4230,7 +4231,7 @@ s7_pointer make_complex_raw(s7_scheme *sc, s7_double a, s7_double b)
   return(x);
 }
 
-static s7_pointer make_mutable_complex(s7_scheme *sc, s7_double rl, s7_double im)
+s7_pointer make_mutable_complex(s7_scheme *sc, s7_double rl, s7_double im)
 {
   s7_pointer x;
   new_cell(sc, x, T_COMPLEX | T_MUTABLE); /* do we need to change to real if imag==0? */
@@ -5925,966 +5926,94 @@ s7_pointer s7i_remainder_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return
 s7_pointer s7i_modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(modulo_p_pp(sc, x, y));}
 
 /* ---------------------------------------- max ---------------------------------------- */
-static bool is_real_via_method_1(s7_scheme *sc, s7_pointer p)
-{
-  s7_pointer func = find_method_with_let(sc, p, sc->is_real_symbol);
-  if (func != sc->undefined)
-    return(is_true(sc, s7_apply_function(sc, func, set_plist_1(sc, p))));
-  return(false);
-}
 
 #define is_real_via_method(sc, p) ((is_real(p)) || ((has_active_methods(sc, p)) && (is_real_via_method_1(sc, p))))
 
 #define max_out_x(Sc, X, Y) method_or_bust_pp(Sc, X, Sc->max_symbol, X, Y, Sc->type_names[T_REAL], 1)
 #define max_out_y(Sc, X, Y) method_or_bust_pp(Sc, Y, Sc->max_symbol, X, Y, Sc->type_names[T_REAL], 2)
 
-s7_pointer max_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  /* same basic code as lt_b_7_pp (or any relop) but max returns NaN if NaN encountered, and methods for < and max return
-   *    different results, so it seems simpler to repeat the other code.
-   */
-  if (type(x) == type(y))
-    {
-      if (is_t_integer(x))
-	return((integer(x) < integer(y)) ? y : x);
-      if (is_t_real(x))
-	/* return(((is_NaN(real(x))) || (real(x) >= real(y))) ? x : y); */
-	return(((real(x) >= real(y)) || (is_NaN(real(x)))) ? x : y);
-      if (is_t_ratio(x))
-	return((fraction(x) < fraction(y)) ? y : x);
-    }
-  switch (type(x))
-    {
-    case T_INTEGER:
-      switch (type(y))
-	{
-	case T_RATIO:
-	  return((integer(x) < fraction(y)) ? y : x);
-	case T_REAL:
-	  return(((integer(x) < real(y)) || (is_NaN(real(y)))) ? y : x);
-	default:
-	  return(max_out_y(sc, x, y));
-	}
-      break;
-    case T_RATIO:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return((fraction(x) < integer(y)) ? y : x);
-	case T_REAL:
-	  return(((fraction(x) < real(y)) || (is_NaN(real(y)))) ? y : x);
-	default:
-	  return(max_out_y(sc, x, y));
-	}
-    case T_REAL:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return(((real(x) >= integer(y)) || (is_NaN(real(x)))) ? x : y);
-	case T_RATIO:
-	  return((real(x) < fraction(y)) ? y : x);
-	default:
-	  return(max_out_y(sc, x, y));
-	}
-      break;
 
-    default:
-      return(max_out_x(sc, x, y));
-    }
-  return(x);
-}
 
-static s7_pointer max_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
-{
-  return((args == 2) ? sc->max_2 : ((args == 3) ? sc->max_3 : func));
-}
-
-static s7_int max_i_ii(s7_int i1, s7_int i2) {return((i1 > i2) ? i1 : i2);}
-static s7_int max_i_iii(s7_int i1, s7_int i2, s7_int i3) {return((i1 > i2) ? ((i1 > i3) ? i1 : i3) : ((i2 > i3) ? i2 : i3));}
-static s7_double max_d_dd(s7_double x1, s7_double x2) {return(((x1 > x2) || (is_NaN(x1))) ? x1 : x2);}
-static s7_double max_d_ddd(s7_double x1, s7_double x2, s7_double x3) {return(max_d_dd(x1, max_d_dd(x2, x3)));}
-static s7_double max_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double x4) {return(max_d_dd(x1, max_d_ddd(x2, x3, x4)));}
 
 
 /* ---------------------------------------- min ---------------------------------------- */
 #define min_out_x(Sc, X, Y) method_or_bust_pp(Sc, X, Sc->min_symbol, X, Y, Sc->type_names[T_REAL], 1)
 #define min_out_y(Sc, X, Y) method_or_bust_pp(Sc, Y, Sc->min_symbol, X, Y, Sc->type_names[T_REAL], 2)
 
-s7_pointer min_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (type(x) == type(y))
-    {
-      if (is_t_integer(x))
-	return((integer(x) > integer(y)) ? y : x);
-      if (is_t_real(x))
-	return(((real(x) <= real(y)) || (is_NaN(real(x)))) ? x : y);
-      if (is_t_ratio(x))
-	return((fraction(x) > fraction(y)) ? y : x);
-    }
-  switch (type(x))
-    {
-    case T_INTEGER:
-      switch (type(y))
-	{
-	case T_RATIO:       return((integer(x) > fraction(y)) ? y : x);
-	case T_REAL:
-	  return(((integer(x) > real(y)) || (is_NaN(real(y)))) ? y : x);
-	default:
-	  return(min_out_y(sc, x, y));
-	}
-      break;
-    case T_RATIO:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return((fraction(x) > integer(y)) ? y : x);
-	case T_REAL:
-	  return(((fraction(x) > real(y)) || (is_NaN(real(y)))) ? y : x);
-	default:
-	  return(min_out_y(sc, x, y));
-	}
-    case T_REAL:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return(((real(x) <= integer(y)) || (is_NaN(real(x)))) ? x : y);
-	case T_RATIO:
-	  return((real(x) > fraction(y)) ? y : x);
-	default:
-	  return(min_out_y(sc, x, y));
-	}
-      break;
 
-    default:
-      return(min_out_x(sc, x, y));
-    }
-  return(x);
-}
 
-static s7_pointer min_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
-{
-  return((args == 2) ? sc->min_2 : ((args == 3) ? sc->min_3 : func));
-}
-
-static s7_int min_i_ii(s7_int i1, s7_int i2) {return((i1 < i2) ? i1 : i2);}
-static s7_int min_i_iii(s7_int i1, s7_int i2, s7_int i3) {return((i1 < i2) ? ((i1 < i3) ? i1 : i3) : ((i2 < i3) ? i2 : i3));}
-static s7_double min_d_dd(s7_double x1, s7_double x2) {return(((x1 < x2) || (is_NaN(x1))) ? x1 : x2);}
-static s7_double min_d_ddd(s7_double x1, s7_double x2, s7_double x3) {return(min_d_dd(x1, min_d_dd(x2, x3)));}
-static s7_double min_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double x4) {return(min_d_dd(x1, min_d_ddd(x2, x3, x4)));}
 
 
 /* ---------------------------------------- = ---------------------------------------- */
-static bool eq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (has_active_methods(sc, x))
-    return(find_and_apply_method(sc, x, sc->num_eq_symbol, set_plist_2(sc, x, y)) != sc->F);
-  wrong_type_error_nr(sc, sc->num_eq_symbol, 1, x, a_number_string);
-  return(false);
-}
 
-static bool eq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (has_active_methods(sc, y))
-    return(find_and_apply_method(sc, y, sc->num_eq_symbol, set_plist_2(sc, x, y)) != sc->F);
-  wrong_type_error_nr(sc, sc->num_eq_symbol, 2, y, a_number_string);
-  return(false);
-}
 
-bool num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  /* (= float int) here can be confusing if the float is the result of (say) (* 4478554083/3166815962 4478554083/3166815962) -- sometimes
-   *   the extra low order bits are lost somewhere, so it looks like (= 2.0 2) returning #t.  Maybe the caller should have used eqv?
-   */
-  if (xc_involved(x, y))
-    {
-      /* both exact complex: compare the (normalized) parts exactly, otherwise compare as doubles */
-      if ((is_t_exact_complex(x)) && (is_t_exact_complex(y)))
-	return(xc_parts_equal(x, y));
-      return(num_eq_b_7pp(sc, xc_operand_to_inexact(sc, x), xc_operand_to_inexact(sc, y)));
-    }
-  if (type(x) == type(y))
-    {
-      if (is_t_integer(x))
-	return(integer(x) == integer(y));
-      if (is_t_real(x))
-	return(real(x) == real(y));
-      if (is_t_complex(x))
-	return((real_part(x) == real_part(y)) && (imag_part(x) == imag_part(y)));
-      if (is_t_ratio(x))
-	return((numerator(x) == numerator(y)) && (denominator(x) == denominator(y)));
-    }
 
-  switch (type(x))
-    {
-    case T_INTEGER:
-      switch (type(y))
-	{
-	case T_RATIO:
-	  return(false);
-	case T_REAL:
-	  return(integer(x) == real(y));
-	case T_COMPLEX:
-	  return((integer(x) == real_part(y)) && (imag_part(y) == 0.0));
-	default: return(eq_out_y(sc, x, y));
-	}
-      break;
-    case T_RATIO:
-      switch (type(y))
-	{
-	case T_INTEGER: return(false);
-	case T_REAL:    return(fraction(x) == real(y));
-	case T_COMPLEX: return((fraction(x) == real_part(y)) && (imag_part(y) == 0.0));
-	default: return(eq_out_y(sc, x, y));
-	}
-      break;
-    case T_REAL:
-      switch (type(y))
-	{
-	case T_INTEGER:
-	  return(real(x) == integer(y));
-	case T_RATIO:
-	  return(real(x) == fraction(y));
-	case T_COMPLEX:
-	  return((real(x) == real_part(y)) && (imag_part(y) == 0.0));
-	default: return(eq_out_y(sc, x, y));
-	}
-      break;
-    case T_COMPLEX:
-      if (is_real(y)) return((real_part(x) == real(y)) && (imag_part(x) == 0.0));
-      return(eq_out_y(sc, x, y));
 
-    default: return(eq_out_x(sc, x, y));
-    }
-  return(false);
-}
 
-bool s7i_num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(num_eq_b_7pp(sc, x, y));}
 
-static bool is_number_via_method(s7_scheme *sc, s7_pointer p)
-{
-  if (is_number(p))
-    return(true);
-  if (has_active_methods(sc, p))
-    {
-      s7_pointer func = find_method_with_let(sc, p, sc->is_number_symbol);
-      if (func != sc->undefined)
-	return(is_true(sc, s7_apply_function(sc, func, set_plist_1(sc, p))));
-    }
-  return(false);
-}
 
-s7_pointer g_num_eq(s7_scheme *sc, s7_pointer args)
-{
 
-  const s7_pointer x = car(args);
-  s7_pointer nums = cdr(args);
-  if (is_null(cdr(nums)))
-    return(make_boolean(sc, num_eq_b_7pp(sc, x, car(nums))));
 
-  for (; is_pair(nums); nums = cdr(nums))
-    if (!num_eq_b_7pp(sc, x, car(nums)))
-      {
-	for (nums = cdr(nums); is_pair(nums); nums = cdr(nums))
-	  if (!is_number_via_method(sc, car(nums)))
-	    wrong_type_error_nr(sc, sc->num_eq_symbol, position_of(nums, args), car(nums), a_number_string);
-	return(sc->F);
-      }
-  return(sc->T);
-}
 
-bool num_eq_b_ii(s7_int i1, s7_int i2) {return(i1 == i2);}
-bool num_eq_b_dd(s7_double i1, s7_double i2) {return(i1 == i2);}
-static s7_pointer num_eq_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 == x2));}
-static s7_pointer num_eq_p_ii(s7_scheme *sc, s7_int x1, s7_int x2)       {return(make_boolean(sc, x1 == x2));}
-s7_pointer num_eq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, num_eq_b_7pp(sc, x, y)));}
 
-static s7_pointer num_eq_p_pi(s7_scheme *sc, s7_pointer x, s7_int y)
-{
-  if (is_t_integer(x))
-    return(make_boolean(sc, integer(x) == y));
-  if (is_t_real(x))
-    return(make_boolean(sc, real(x) == y));
-  if (is_number(x))
-    return(sc->F); /* complex/ratio can't == int */
-  if (has_active_methods(sc, x))
-    return(find_and_apply_method(sc, x, sc->num_eq_symbol, set_plist_2(sc, x, make_integer(sc, y))));
-  wrong_type_error_nr(sc, sc->num_eq_symbol, 1, x, a_number_string);
-#ifdef __TINYC__
-  return(sc->F);
-#endif
-}
-
-bool num_eq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
-{
-  if (is_t_integer(x))
-    return(integer(x) == y);
-  if (is_t_real(x))
-    return(real(x) == y);
-  if (!is_number(x)) /* complex/ratio can't == int */
-    wrong_type_error_nr(sc, sc->num_eq_symbol, 1, x, a_number_string);
-  return(false);
-}
-
-static inline s7_pointer num_eq_xx(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (is_t_integer(x))
-    return(make_boolean(sc, integer(x) == integer(y)));
-  if (is_t_real(x))
-    return(make_boolean(sc, real(x) == integer(y)));
-  if (!is_number(x))
-    return(make_boolean(sc, eq_out_x(sc, x, y)));
-  return(sc->F);
-}
-
-s7_pointer s7i_num_eq_xx(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(num_eq_xx(sc, x, y));}
-
-static s7_pointer num_eq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  s7_pointer arg1, arg2;
-  if (args != 2) return(func);
-  arg1 = cadr(expr);
-  arg2 = caddr(expr);
-  if ((is_pair(arg1)) && (has_fn(arg1)) && (fn_proc(arg1) == g_add_3)) set_fn_direct(arg1, g_add_3_wrapped);
-  if (is_t_integer(arg2)) return(sc->num_eq_xi);
-  return((is_t_integer(arg1)) ? sc->num_eq_ix : sc->num_eq_2);
-}
 
 
 /* ---------------------------------------- < ---------------------------------------- */
-static bool lt_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (has_active_methods(sc, x))
-    return(find_and_apply_method(sc, x, sc->lt_symbol, list_2(sc, x, y)) != sc->F); /* not plist */
-  wrong_type_error_nr(sc, sc->lt_symbol, 1, x, sc->type_names[T_REAL]);
-  return(false);
-}
 
-static bool lt_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (has_active_methods(sc, y))
-    return(find_and_apply_method(sc, y, sc->lt_symbol, list_2(sc, x, y)) != sc->F);
-  wrong_type_error_nr(sc, sc->lt_symbol, 2, y, sc->type_names[T_REAL]);
-  return(false);
-}
 
-bool lt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (type(x) == type(y))
-    {
-      if (is_t_integer(x))
-	return(integer(x) < integer(y));
-      if (is_t_real(x))
-	return(real(x) < real(y));
-      if (is_t_ratio(x))
-	return(fraction(x) < fraction(y));
-    }
-  switch (type(x))
-    {
-    case T_INTEGER:
-      switch (type(y))
-	{
-	case T_RATIO:	return(integer(x) < fraction(y)); /* ?? */
-	case T_REAL:	return(integer(x) < real(y));
-	default: return(lt_out_y(sc, x, y));
-	}
-      break;
-    case T_RATIO:
-      switch (type(y))
-	{
-	case T_INTEGER: return(fraction(x) < integer(y));
-	case T_REAL:    return(fraction(x) < real(y));
-	default: return(lt_out_y(sc, x, y));
-	}
-    case T_REAL:
-      switch (type(y))
-	{
-	case T_INTEGER: return(real(x) < integer(y));
-	case T_RATIO:	return(real(x) < fraction(y));
-	default: return(lt_out_y(sc, x, y));
-	}
-      break;
 
-    default: return(lt_out_x(sc, x, y));
-    }
-  return(true);
-}
 
-s7_pointer g_less(s7_scheme *sc, s7_pointer args)
-{
 
-  s7_pointer x = car(args), p = cdr(args);
-  if (is_null(cdr(p)))
-    return(make_boolean(sc, lt_b_7pp(sc, x, car(p))));
 
-  for (; is_pair(p); p = cdr(p))
-    {
-      if (!lt_b_7pp(sc, x, car(p)))
-	{
-	  for (p = cdr(p); is_pair(p); p = cdr(p))
-	    if (!is_real_via_method(sc, car(p)))
-	      wrong_type_error_nr(sc, sc->lt_symbol, position_of(p, args), car(p), sc->type_names[T_REAL]);
-	  return(sc->F);
-	}
-      x = car(p);
-    }
-  return(sc->T);
-}
 
-static bool ratio_lt_pi(s7_pointer x, s7_int y)
-{
-  if ((y >= 0) && (numerator(x) < 0))
-    return(true);
-  if ((y <= 0) && (numerator(x) > 0))
-    return(false);
-  if (denominator(x) < S7_INT32_MAX)
-    return(numerator(x) < (y * denominator(x)));
-  return(fraction(x) < y);
-}
 
-static s7_pointer g_less_x0(s7_scheme *sc, s7_pointer args)
-{
-  const s7_pointer x = car(args);
-  if (is_t_integer(x))
-    return(make_boolean(sc, integer(x) < 0));
-  if (is_small_real(x))
-    return(make_boolean(sc, is_negative(sc, x)));
-  return(method_or_bust(sc, x, sc->lt_symbol, args, sc->type_names[T_REAL], 1));
-}
 
-static s7_pointer g_less_xi(s7_scheme *sc, s7_pointer args)
-{
-  const s7_int y = integer(cadr(args));
-  const s7_pointer x = car(args);
 
-  if (is_t_integer(x))
-    return(make_boolean(sc, integer(x) < y));
-  if (is_t_real(x))
-    return(make_boolean(sc, real(x) < y));
-  if (is_t_ratio(x))
-    return(make_boolean(sc, ratio_lt_pi(x, y)));
-  return(method_or_bust(sc, x, sc->lt_symbol, args, sc->type_names[T_REAL], 1));
-}
 
-static s7_pointer g_less_xf(s7_scheme *sc, s7_pointer args)
-{
-  const s7_double y = real(cadr(args)); /* chooser below checks is_t_real(y) */
-  const s7_pointer x = car(args);
 
-  if (is_t_real(x))
-    return(make_boolean(sc, real(x) < y));
-  if (is_t_integer(x))
-    return(make_boolean(sc, integer(x) < y));
-  if (is_t_ratio(x))
-    return(make_boolean(sc, fraction(x) < y));
-  return(method_or_bust(sc, x, sc->lt_symbol, args, sc->type_names[T_REAL], 1));
-}
 
-s7_pointer lt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, lt_b_7pp(sc, x, y)));}
-
-s7_pointer s7i_lt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(lt_p_pp(sc, x, y));}
-
-bool lt_b_ii(s7_int i1, s7_int i2) {return(i1 < i2);}
-bool lt_b_dd(s7_double i1, s7_double i2) {return(i1 < i2);}
-static s7_pointer lt_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 < x2));}
-static s7_pointer lt_p_ii(s7_scheme *sc, s7_int x1, s7_int x2) {return(make_boolean(sc, x1 < x2));}
-
-static bool lt_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
-{
-  if (is_t_integer(x)) return(integer(x) < y);
-  if (is_t_real(x))  return(real(x) < y);
-  if (is_t_ratio(x)) return(ratio_lt_pi(x, y));
-  return(lt_out_x(sc, x, make_integer(sc, y)));
-}
-
-static s7_pointer lt_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) {return(make_boolean(sc, lt_b_pi(sc, x, y)));}
-
-static s7_pointer less_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  s7_pointer arg2;
-  if (args != 2) return(func);
-  arg2 = caddr(expr);
-  if (is_t_integer(arg2))
-    {
-      if (integer(arg2) == 0)
-	return(sc->less_x0);
-      if ((integer(arg2) < S7_INT32_MAX) && (integer(arg2) > S7_INT32_MIN))
-	return(sc->less_xi);
-    }
-  if (is_t_real(arg2))
-    return(sc->less_xf);
-  return(sc->less_2);
-}
 
 
 /* ---------------------------------------- <= ---------------------------------------- */
-static bool leq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (has_active_methods(sc, x))
-    return(find_and_apply_method(sc, x, sc->leq_symbol, list_2(sc, x, y)) != sc->F); /* not plist */
-  wrong_type_error_nr(sc, sc->leq_symbol, 1, x, sc->type_names[T_REAL]);
-  return(false);
-}
 
-static bool leq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (has_active_methods(sc, y))
-    return(find_and_apply_method(sc, y, sc->leq_symbol, list_2(sc, x, y)) != sc->F);
-  wrong_type_error_nr(sc, sc->leq_symbol, 2, y, sc->type_names[T_REAL]);
-  return(false);
-}
 
-static bool leq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (type(x) == type(y))
-    {
-      if (is_t_integer(x))
-	return(integer(x) <= integer(y));
-      if (is_t_real(x))
-	return(real(x) <= real(y));
-      if (is_t_ratio(x))
-	return(fraction(x) <= fraction(y));
-    }
-  switch (type(x))
-    {
-    case T_INTEGER:
-      switch (type(y))
-	{
-	case T_RATIO:	return(integer(x) <= fraction(y)); /* ?? */
-	case T_REAL:	return(integer(x) <= real(y));
-	default: return(leq_out_y(sc, x, y));
-	}
-      break;
-    case T_RATIO:
-      switch (type(y))
-	{
-	case T_INTEGER: return(fraction(x) <= integer(y));
-	case T_REAL:    return(fraction(x) <= real(y));
-	default: return(leq_out_y(sc, x, y));
-	}
-    case T_REAL:
-      switch (type(y))
-	{
-	case T_INTEGER: return(real(x) <= integer(y));
-	case T_RATIO:	return(real(x) <= fraction(y));
-	default: return(leq_out_y(sc, x, y));
-	}
-      break;
 
-    default: return(leq_out_x(sc, x, y));
-    }
-  return(true);
-}
 
-static s7_pointer g_less_or_equal(s7_scheme *sc, s7_pointer args)
-{
 
-  s7_pointer x = car(args), p = cdr(args);
 
-  if (is_null(cdr(p)))
-    return(make_boolean(sc, leq_b_7pp(sc, x, car(p))));
-  for (; is_pair(p); x = car(p), p = cdr(p))
-    if (!leq_b_7pp(sc, x, car(p)))
-      {
-	for (p = cdr(p); is_pair(p); p = cdr(p))
-	  if (!is_real_via_method(sc, car(p)))
-	    wrong_type_error_nr(sc, sc->leq_symbol, position_of(p, args), car(p), sc->type_names[T_REAL]);
-	return(sc->F);
-      }
-  return(sc->T);
-}
 
-static inline s7_pointer leq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, leq_b_7pp(sc, x, y)));}
-bool leq_b_ii(s7_int i1, s7_int i2) {return(i1 <= i2);}
-static bool leq_b_dd(s7_double i1, s7_double i2) {return(i1 <= i2);}
-static s7_pointer leq_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 <= x2));}
-static s7_pointer leq_p_ii(s7_scheme *sc, s7_int x1, s7_int x2) {return(make_boolean(sc, x1 <= x2));}
 
-static bool ratio_leq_pi(s7_pointer x, s7_int y)
-{
-  if ((y >= 0) && (numerator(x) <= 0))
-    return(true);
-  if ((y <= 0) && (numerator(x) > 0))
-    return(false);
-  if (denominator(x) < S7_INT32_MAX)
-    return(numerator(x) <= (y * denominator(x)));
-  return(fraction(x) <= y);
-}
-
-static s7_pointer g_leq_xi(s7_scheme *sc, s7_pointer args)
-{
-  const s7_int y = integer(cadr(args));
-  const s7_pointer x = car(args);
-
-  if (is_t_integer(x))
-    return(make_boolean(sc, integer(x) <= y));
-  if (is_t_real(x))
-    return(make_boolean(sc, real(x) <= y));
-  if (is_t_ratio(x))
-    return(make_boolean(sc, ratio_leq_pi(x, y)));
-  return(method_or_bust(sc, x, sc->leq_symbol, args, sc->type_names[T_REAL], 1));
-}
-
-static bool leq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
-{
-  if (is_t_integer(x)) return(integer(x) <= y);
-  if (is_t_real(x))  return(real(x) <= y);
-  if (is_t_ratio(x)) return(ratio_leq_pi(x, y));
-  if (has_active_methods(sc, x))
-    return(find_and_apply_method(sc, x, sc->leq_symbol, list_2(sc, x, make_integer(sc, y)))); /* not plist */
-  wrong_type_error_nr(sc, sc->leq_symbol, 1, x, sc->type_names[T_REAL]);
-#ifdef __TINYC__
-  return(false);
-#endif
-}
-
-static s7_pointer leq_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) {return(make_boolean(sc, leq_b_pi(sc, x, y)));}
 
 /* bridge for g_leq_2 migration */
-bool s7i_leq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(leq_b_7pp(sc, x, y));}
 
-static s7_pointer g_leq_ixx(s7_scheme *sc, s7_pointer args)
-{
-  const s7_pointer nums = cdr(args);
-  if (is_t_integer(car(nums)))
-    {
-      if (integer(car(args)) > integer(car(nums)))
-	{
-	  if (!is_real_via_method(sc, cadr(nums)))
-	    wrong_type_error_nr(sc, sc->leq_symbol, 3, cadr(nums), sc->type_names[T_REAL]);
-	  return(sc->F);
-	}
-      if (is_t_integer(cadr(nums)))
-	return((integer(car(nums)) > integer(cadr(nums))) ? sc->F : sc->T);
-    }
-  return(g_less_or_equal(sc, args));
-}
 
-static s7_pointer leq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  if (args == 2)
-    {
-      const s7_pointer arg2 = caddr(expr);
-      if ((is_t_integer(arg2)) && (integer(arg2) < S7_INT32_MAX) && (integer(arg2) > S7_INT32_MIN))
-	return(sc->leq_xi);
-      return(sc->leq_2);
-    }
-  if ((args == 3) && (is_t_integer(cadr(expr))))
-    return(sc->leq_ixx);
-  return(func);
-}
 
 
 /* ---------------------------------------- > ---------------------------------------- */
-static bool gt_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (has_active_methods(sc, x))
-    return(find_and_apply_method(sc, x, sc->gt_symbol, list_2(sc, x, y)) != sc->F); /* not plist */
-  wrong_type_error_nr(sc, sc->gt_symbol, 1, x, sc->type_names[T_REAL]);
-  return(false);
-}
 
-static bool gt_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (has_active_methods(sc, y))
-    return(find_and_apply_method(sc, y, sc->gt_symbol, list_2(sc, x, y)) != sc->F);
-  wrong_type_error_nr(sc, sc->gt_symbol, 2, y, sc->type_names[T_REAL]);
-  return(false);
-}
 
-bool gt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (type(x) == type(y))
-    {
-      if (is_t_integer(x))
-	return(integer(x) > integer(y));
-      if (is_t_real(x))
-	return(real(x) > real(y));
-      if (is_t_ratio(x))
-	return(fraction(x) > fraction(y));
-    }
-  switch (type(x))
-    {
-    case T_INTEGER:
-      switch (type(y))
-	{
-	case T_RATIO:	return(integer(x) > fraction(y)); /* ?? */
-	case T_REAL:	return(integer(x) > real(y));
-	default: return(gt_out_y(sc, x, y));
-	}
-      break;
-    case T_RATIO:
-      switch (type(y))
-	{
-	case T_INTEGER: return(fraction(x) > integer(y));
-	case T_REAL:    return(fraction(x) > real(y));
-	default: return(gt_out_y(sc, x, y));
-	}
-    case T_REAL:
-      switch (type(y))
-	{
-	case T_INTEGER: return(real(x) > integer(y));
-	case T_RATIO:	return(real(x) > fraction(y));
-	default: return(gt_out_y(sc, x, y));
-	}
-      break;
 
-    default: return(gt_out_x(sc, x, y));
-    }
-  return(true);
-}
 
-s7_pointer g_greater(s7_scheme *sc, s7_pointer args)
-{
 
-  s7_pointer x = car(args), p = cdr(args);
 
-  if (is_null(cdr(p)))
-    return(make_boolean(sc, gt_b_7pp(sc, x, car(p))));
 
-  for (; is_pair(p); x = car(p), p = cdr(p))
-    if (!gt_b_7pp(sc, x, car(p)))
-      {
-	for (p = cdr(p); is_pair(p); p = cdr(p))
-	  if (!is_real_via_method(sc, car(p)))
-	    wrong_type_error_nr(sc, sc->gt_symbol, position_of(p, args), car(p), sc->type_names[T_REAL]);
-	return(sc->F);
-      }
-  return(sc->T);
-}
 
-static s7_pointer g_greater_xi(s7_scheme *sc, s7_pointer args)
-{
-  const s7_int y = integer(cadr(args));
-  const s7_pointer x = car(args);
 
-  if (is_t_integer(x))
-    return(make_boolean(sc, integer(x) > y));
-  if (is_t_real(x))
-    return(make_boolean(sc, real(x) > y));
-  if (is_t_ratio(x))
-    return(make_boolean(sc, !ratio_leq_pi(x, y)));
-  return(method_or_bust(sc, x, sc->gt_symbol, args, a_number_string, 1));
-}
 
-static s7_pointer g_greater_xf(s7_scheme *sc, s7_pointer args)
-{
-  const s7_double y = real(cadr(args));
-  const s7_pointer x = car(args);
-
-  if (is_t_real(x))
-    return(make_boolean(sc, real(x) > y));
-
-  switch (type(x))
-    {
-    case T_INTEGER:
-      return(make_boolean(sc, integer(x) > y));
-    case T_RATIO:
-      /* (> 9223372036854775807/9223372036854775806 1.0) */
-      if (denominator(x) < S7_INT32_MAX) /* y range check was handled in greater_chooser */
-	return(make_boolean(sc, (numerator(x) > (y * denominator(x)))));
-      return(make_boolean(sc, fraction(x) > y));
-
-    default:
-      return(method_or_bust(sc, x, sc->gt_symbol, args, a_number_string, 1));
-    }
-  return(sc->T);
-}
-
-s7_pointer gt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, gt_b_7pp(sc, x, y)));}
-bool gt_b_ii(s7_int i1, s7_int i2) {return(i1 > i2);}
-bool gt_b_dd(s7_double i1, s7_double i2) {return(i1 > i2);}
-static s7_pointer gt_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 > x2));}
-static s7_pointer gt_p_ii(s7_scheme *sc, s7_int x1, s7_int x2) {return(make_boolean(sc, x1 > x2));}
-
-static bool gt_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
-{
-  if (is_t_integer(x)) return(integer(x) > y);
-  if (is_t_real(x))  return(real(x) > y);
-  if (is_t_ratio(x)) return(!ratio_leq_pi(x, y));
-  return(gt_out_x(sc, x, make_integer(sc, y)));
-}
-
-static s7_pointer gt_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) {return(make_boolean(sc, gt_b_pi(sc, x, y)));}
-
-s7_pointer g_greater_2(s7_scheme *sc, s7_pointer args)
-{
-  /* ridiculous repetition, but overheads are killing this poor thing */
-  const s7_pointer x = car(args), y = cadr(args);
-  if (type(x) == type(y))
-    {
-      if (is_t_integer(x)) return(make_boolean(sc, integer(x) > integer(y)));
-      if (is_t_real(x))    return(make_boolean(sc, real(x) > real(y)));
-      if (is_t_ratio(x))   return(make_boolean(sc, fraction(x) > fraction(y)));
-    }
-  switch (type(x))
-    {
-    case T_INTEGER:
-      switch (type(y))
-	{
-	case T_RATIO:
-	  return(gt_p_pp(sc, x, y));
-	case T_REAL:
-	  return(make_boolean(sc, integer(x) > real(y)));
-	default:        return(make_boolean(sc, gt_out_y(sc, x, y)));
-	}
-      break;
-    case T_RATIO:
-      return(gt_p_pp(sc, x, y));
-    case T_REAL:
-      switch (type(y))
-	{
-	case T_INTEGER: return(make_boolean(sc, real(x) > integer(y)));
-	case T_RATIO:   return(make_boolean(sc, real(x) > fraction(y)));
-	default:        return(make_boolean(sc, gt_out_y(sc, x, y)));
-	}
-      break;
-
-    default:            return(make_boolean(sc, gt_out_x(sc, x, y)));
-    }
-  return(sc->T);
-}
-
-static s7_pointer greater_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  s7_pointer arg2;
-  if (args != 2) return(func);
-  arg2 = caddr(expr);
-  if ((is_t_integer(arg2)) && (integer(arg2) < S7_INT32_MAX) && (integer(arg2) > S7_INT32_MIN))
-    return(sc->greater_xi);
-  if ((is_t_real(arg2)) && (real(arg2) < S7_INT32_MAX) && (real(arg2) > S7_INT32_MIN))
-    return(sc->greater_xf);
-  return(sc->greater_2);
-}
 
 
 /* ---------------------------------------- >= ---------------------------------------- */
-static bool geq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (!has_active_methods(sc, x))
-    wrong_type_error_nr(sc, sc->geq_symbol, 1, x, sc->type_names[T_REAL]);
-  return(find_and_apply_method(sc, x, sc->geq_symbol, list_2(sc, x, y)) != sc->F);   /* not plist */
-}
 
-static bool geq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (!has_active_methods(sc, y))
-    wrong_type_error_nr(sc, sc->geq_symbol, 2, y, sc->type_names[T_REAL]);
-  return(find_and_apply_method(sc, y, sc->geq_symbol, list_2(sc, x, y)) != sc->F);   /* not plist */
-}
 
-static bool geq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
-{
-  if (type(x) == type(y))
-    {
-      if (is_t_integer(x))
-	return(integer(x) >= integer(y));
-      if (is_t_real(x))
-	return(real(x) >= real(y));
-      if (is_t_ratio(x))
-	return(fraction(x) >= fraction(y));
-    }
-  switch (type(x))
-    {
-    case T_INTEGER:
-      switch (type(y))
-	{
-	case T_RATIO:	return(integer(x) >= fraction(y)); /* ?? */
-	case T_REAL:	return(integer(x) >= real(y));
-	default: return(geq_out_y(sc, x, y));
-	}
-      break;
-    case T_RATIO:
-      switch (type(y))
-	{
-	case T_INTEGER: return(fraction(x) >= integer(y));
-	case T_REAL:    return(fraction(x) >= real(y));
-	default: return(geq_out_y(sc, x, y));
-	}
-    case T_REAL:
-      switch (type(y))
-	{
-	case T_INTEGER: return(real(x) >= integer(y));
-	case T_RATIO:	return(real(x) >= fraction(y));
-	default: return(geq_out_y(sc, x, y));
-	}
-      break;
 
-    default: return(geq_out_x(sc, x, y));
-    }
-  return(true);
-}
 
-static s7_pointer g_greater_or_equal(s7_scheme *sc, s7_pointer args)
-{
-
-  s7_pointer x = car(args), p = cdr(args);
-  if (is_null(cdr(p)))
-    return(make_boolean(sc, geq_b_7pp(sc, x, car(p))));
-
-  for (; is_pair(p); x = car(p), p = cdr(p))
-    if (!geq_b_7pp(sc, x, car(p)))
-      {
-	for (p = cdr(p); is_pair(p); p = cdr(p))
-	  if (!is_real_via_method(sc, car(p)))
-	    wrong_type_error_nr(sc, sc->geq_symbol, position_of(p, args), car(p), sc->type_names[T_REAL]);
-	return(sc->F);
-      }
-  return(sc->T);
-}
-
-static inline s7_pointer geq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, geq_b_7pp(sc, x, y)));}
-bool geq_b_ii(s7_int i1, s7_int i2) {return(i1 >= i2);}
-bool geq_b_dd(s7_double i1, s7_double i2) {return(i1 >= i2);}
-static s7_pointer geq_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 >= x2));}
-static s7_pointer geq_p_ii(s7_scheme *sc, s7_int x1, s7_int x2) {return(make_boolean(sc, x1 >= x2));}
 
 /* bridge for g_geq_2 migration */
-bool s7i_geq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(geq_b_7pp(sc, x, y));}
 
-static s7_pointer g_geq_xf(s7_scheme *sc, s7_pointer args)
-{
-  s7_double y = real(cadr(args));
-  s7_pointer x = car(args);
-  return(make_boolean(sc, ((is_t_real(x)) ? (real(x) >= y) : geq_b_7pp(sc, car(args), cadr(args)))));
-}
 
-static s7_pointer g_geq_xi(s7_scheme *sc, s7_pointer args)
-{
-  const s7_int y = integer(cadr(args));
-  const s7_pointer x = car(args);
 
-  if (is_t_integer(x))
-    return(make_boolean(sc, integer(x) >= y));
-  if (is_t_real(x))
-    return(make_boolean(sc, real(x) >= y));
-  if (is_t_ratio(x))
-    return(make_boolean(sc, !ratio_lt_pi(x, y)));
-  return(method_or_bust(sc, x, sc->geq_symbol, args, sc->type_names[T_REAL], 1));
-}
 
-static bool geq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
-{
-  if (is_t_integer(x)) return(integer(x) >= y);
-  if (is_t_real(x))  return(real(x) >= y);
-  if (is_t_ratio(x)) return(!ratio_lt_pi(x, y));
-  if (!has_active_methods(sc, x))
-    wrong_type_error_nr(sc, sc->geq_symbol, 1, x, sc->type_names[T_REAL]);
-  return(find_and_apply_method(sc, x, sc->geq_symbol, list_2(sc, x, make_integer(sc, y))));   /* not plist */
-}
 
-static s7_pointer geq_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) {return(make_boolean(sc, geq_b_pi(sc, x, y)));}
-
-static s7_pointer geq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-  s7_pointer arg2;
-  if (args != 2) return(func);
-  arg2 = caddr(expr);
-  if ((is_t_integer(arg2)) && (integer(arg2) < S7_INT32_MAX) && (integer(arg2) > S7_INT32_MIN))
-    return(sc->geq_xi);
-  if ((is_t_real(arg2)) && (real(arg2) < S7_INT32_MAX) && (real(arg2) > S7_INT32_MIN))
-    return(sc->geq_xf);
-  return(sc->geq_2);
-}
 
 
 /* ---------------------------------------- real-part ---------------------------------------- */
@@ -6964,7 +6093,7 @@ static bool is_positive(s7_scheme *sc, s7_pointer x)
   return false;
 }
 
-static bool is_negative(s7_scheme *sc, s7_pointer x)
+bool is_negative(s7_scheme *sc, s7_pointer x)
 {
   if (s7_is_integer(x))
     return s7_integer(x) < 0;
@@ -7367,561 +6496,56 @@ static void check_for_substring_temp(s7_scheme *sc, s7_pointer expr);
 
 /* -------------------------------- iterators -------------------------------- */
 #if S7_DEBUGGING
-static s7_pointer titr_let(s7_scheme *sc, s7_pointer iter, const char *func, int32_t line)
-{
-  if (!is_let(iterator_sequence(iter)))
-    {
-      fprintf(stderr, "%s%s[%d]: let iterator sequence is %s%s\n",
-	      bold_text, func, line, checked_type_name(sc, type_unchecked(iterator_sequence(iter))), unbold_text);
-      if (sc->stop_at_error) abort();
-    }
-  return(iter);
-}
 
-static s7_pointer titr_pair(s7_scheme *sc, s7_pointer iter, const char *func, int32_t line)
-{
-  if (!is_pair(iterator_sequence(iter)))
-    {
-      fprintf(stderr, "%s%s[%d]: pair iterator sequence is %s%s\n",
-	      bold_text, func, line, checked_type_name(sc, type_unchecked(iterator_sequence(iter))), unbold_text);
-      if (sc->stop_at_error) abort();
-    }
-  return(iter);
-}
 
-static s7_pointer titr_hash(s7_scheme *sc, s7_pointer iter, const char *func, int32_t line)
-{
-  if (!is_hash_table(iterator_sequence(iter)))
-    {
-      fprintf(stderr, "%s%s[%d]: hash iterator sequence is %s%s\n",
-	      bold_text, func, line, checked_type_name(sc, type_unchecked(iterator_sequence(iter))), unbold_text);
-      if (sc->stop_at_error) abort();
-    }
-  return(iter);
-}
 
-static s7_pointer titr_len(s7_scheme *sc, s7_pointer iter, const char *func, int32_t line)
-{
-  if ((is_hash_table(iterator_sequence(iter))) || (is_pair(iterator_sequence(iter))))
-    {
-      fprintf(stderr, "%s%s[%d]: iterator length sequence is %s%s\n",
-	      bold_text, func, line, checked_type_name(sc, type_unchecked(iterator_sequence(iter))), unbold_text);
-      if (sc->stop_at_error) abort();
-    }
-  return(iter);
-}
 
-static s7_pointer titr_pos(s7_scheme *sc, s7_pointer iter, const char *func, int32_t line)
-{
-  if (((is_let(iterator_sequence(iter))) && (iterator_sequence(iter) != sc->rootlet) && (iterator_sequence(iter) != sc->starlet)) ||
-      (is_pair(iterator_sequence(iter))))
-    {
-      fprintf(stderr, "%s%s[%d]: iterator-position sequence is %s%s\n",
-	      bold_text, func, line, checked_type_name(sc, type_unchecked(iterator_sequence(iter))), unbold_text);
-      if (sc->stop_at_error) abort();
-    }
-  return(iter);
-}
 #endif
 
 
 /* -------------------------------- iterator? -------------------------------- */
 
-static bool is_iterator_b_7p(s7_scheme *sc, s7_pointer obj) {return(g_is_iterator(sc, set_plist_1(sc, obj)) != sc->F);}
 
 
-s7_pointer iterator_copy(s7_scheme *sc, s7_pointer old_iter)
-{
-  s7_pointer iter;
-  new_cell(sc, iter, T_ITERATOR | T_SAFE_PROCEDURE);
-  memcpy((void *)iter, (void *)old_iter, sizeof(s7_cell)); /* picks up ITER_OK I hope */
-  return(iter);
-}
 
-static s7_pointer iterator_finished(s7_scheme *sc, s7_pointer iterator) {return(sc->iterator_at_end_value);}
 
-s7_pointer iterator_quit(s7_scheme *sc, s7_pointer iterator)
-{
-  iterator_next(iterator) = iterator_finished;
-  clear_iter_ok(iterator);
-  return(sc->iterator_at_end_value);
-}
 
-static s7_pointer let_iterate_uncarried(s7_scheme *sc, s7_pointer iterator)
-{
-  s7_pointer slot = let_iterator_slot(iterator);
-  if (!is_not_slot_end(slot))
-    return(iterator_quit(sc, iterator));
-  let_iterator_set_slot(iterator, next_slot(slot));
-  return(cons(sc, slot_symbol(slot), slot_value(slot)));
-}
 
-static s7_pointer let_iterate_carried(s7_scheme *sc, s7_pointer iterator)
-{
-  s7_pointer result, slot = let_iterator_slot(iterator);
-  if (!is_not_slot_end(slot))
-    return(iterator_quit(sc, iterator));
-  let_iterator_set_slot(iterator, next_slot(slot));
-  result = iterator_carrier(iterator);
-  set_car(result, slot_symbol(slot));
-  set_cdr(result, slot_value(slot));
-  return(result);
-}
 
-static s7_pointer hash_entry_to_cons(s7_scheme *sc, hash_entry_t *entry, s7_pointer p)
-{
-  if (!p)
-    return(cons(sc, hash_entry_key(entry), hash_entry_value(entry)));
-  set_car(p, hash_entry_key(entry));
-  set_cdr(p, hash_entry_value(entry));
-  return(p);
-}
 
-s7_pointer hash_table_iterate(s7_scheme *sc, s7_pointer iterator)
-{
-  s7_pointer table;
-  hash_entry_t **elements;
-  hash_entry_t *lst = hash_iterator_entry(iterator);
 
-  if (lst)
-    {
-      hash_iterator_entry(iterator) = hash_entry_next(lst);
-      return(hash_entry_to_cons(sc, lst, iterator_carrier(iterator)));
-    }
-  table = iterator_sequence(iterator); /* using iterator_length and hash_table_entries here was slightly slower */
-  elements = hash_table_elements(table);
-  for (s7_int len = (s7_int)hash_table_size(table), loc = iterator_position(iterator) + 1; loc < len;  loc++)
-    {
-      hash_entry_t *x = elements[loc];
-      if (x)
-	{
-	  iterator_position(iterator) = loc;
-	  hash_iterator_entry(iterator) = hash_entry_next(x);
-	  return(hash_entry_to_cons(sc, x, iterator_carrier(iterator)));
-	}}
-  if (is_weak_hash_table(table))
-    {
-      clear_weak_hash_iterator(iterator);
-      weak_hash_iters(table)--;
-    }
-  return(iterator_quit(sc, iterator));
-}
 
-s7_pointer string_iterate(s7_scheme *sc, s7_pointer iter)
-{
-  if (iterator_position(iter) < iterator_length(iter))
-    return(chars[(uint8_t)(string_value(iterator_sequence(iter))[iterator_position(iter)++])]);
-  return(iterator_quit(sc, iter));
-}
 
-static s7_pointer byte_vector_iterate(s7_scheme *sc, s7_pointer iter)
-{
-  if (iterator_position(iter) < iterator_length(iter))
-    return(small_int(byte_vector(iterator_sequence(iter), iterator_position(iter)++)));
-  return(iterator_quit(sc, iter));
-}
 
-static s7_pointer float_vector_iterate_uncarried(s7_scheme *sc, s7_pointer iter)
-{
-  if (iterator_position(iter) < iterator_length(iter))
-    return(make_real(sc, float_vector(iterator_sequence(iter), iterator_position(iter)++)));
-  return(iterator_quit(sc, iter));
-}
 
-static s7_pointer float_vector_iterate_carried(s7_scheme *sc, s7_pointer iter)
-{
-  if (iterator_position(iter) < iterator_length(iter))
-    {
-      set_real(iterator_carrier(iter), float_vector(iterator_sequence(iter), iterator_position(iter)++));
-      return(iterator_carrier(iter));
-    }
-  clear_mutable_number(iterator_carrier(iter));
-  return(iterator_quit(sc, iter));
-}
 
-static s7_pointer complex_vector_iterate_uncarried(s7_scheme *sc, s7_pointer iter)
-{
-  if (iterator_position(iter) < iterator_length(iter))
-    return(c_complex_to_s7(sc, complex_vector(iterator_sequence(iter), iterator_position(iter)++)));
-  return(iterator_quit(sc, iter));
-}
 
-static s7_pointer complex_vector_iterate_carried(s7_scheme *sc, s7_pointer iter)
-{
-  if (iterator_position(iter) < iterator_length(iter))
-    {
-#if WITH_CLANG_PP
-      return(c_complex_to_s7(sc, complex_vector(iterator_sequence(iter), iterator_position(iter)++)));
-#else
-      set_a_bi(iterator_carrier(iter), complex_vector(iterator_sequence(iter), iterator_position(iter)++));
-      return(iterator_carrier(iter));
-#endif
-    }
-  clear_mutable_number(iterator_carrier(iter));
-  return(iterator_quit(sc, iter));
-}
 
-static s7_pointer int_vector_iterate_uncarried(s7_scheme *sc, s7_pointer iter)
-{
-  if (iterator_position(iter) < iterator_length(iter))
-    return(make_integer(sc, int_vector(iterator_sequence(iter), iterator_position(iter)++)));
-  return(iterator_quit(sc, iter));
-}
 
-static s7_pointer int_vector_iterate_carried(s7_scheme *sc, s7_pointer iter)
-{
-  if (iterator_position(iter) < iterator_length(iter))
-    {
-      set_integer(iterator_carrier(iter), int_vector(iterator_sequence(iter), iterator_position(iter)++));
-      return(iterator_carrier(iter));
-    }
-  clear_mutable_integer(iterator_carrier(iter));
-  return(iterator_quit(sc, iter));
-}
 
-static s7_pointer vector_iterate(s7_scheme *sc, s7_pointer iter)
-{
-  if (iterator_position(iter) < iterator_length(iter))
-    return(vector_element(iterator_sequence(iter), iterator_position(iter)++));
-  return(iterator_quit(sc, iter));
-}
 
-static s7_pointer closure_iterate(s7_scheme *sc, s7_pointer iter)
-{
-  /* this can be confusing: below a hash-table is the "function", and a function is the "iterator" only because with-let exports +iterator+=#t -> infinite loop!
-       (with-let
-         (let ((+iterator+ #t))
-           (lambda () #<eof>))    ; this works because a function has an associated let??  with-let first arg should be a let.
-         (for-each
-          (make-hash-table)       ; (hash-table) -- ((hash-table) ()) is #f (not an error)
-             ;(vector 1)          ; error: vector-ref second argument, (), is nil but should be an integer
-             ;(vector)            ; error: for-each first argument #() called with 1 argument?
-             ;(list)              ; for-each first argument, (), is nil but should be a procedure or something applicable
-          (lambda args args)      ; function as iterator because local +iterator+ above is #t, never returns #<eof> (always () because iterator func takes no args)
-             ;(lambda (asd) ())   ; error: make-iterator argument, #<lambda (asd)>, is a function but should be a thunk
-          ))
-   * similarly:
-       (with-let
-         (let ((+documentation+ "hiho")) (curlet))
-         (define (f) 1)                         ; (define (f) "a string" 1) would return doc as "a string"
-         (display (documentation f)) (newline)) ; "hiho" -- should we block +documentation+ in with-let?
-   */
-  s7_pointer result = s7_call(sc, iterator_sequence(iter), sc->nil);
-  /* this can't use s7_apply_function -- we need to catch the error handler's longjmp here */
-  if (result == sc->iterator_at_end_value)
-    {
-      iterator_next(iter) = iterator_finished;
-      clear_iter_ok(iter);
-    }
-  return(result);
-}
-
-static s7_pointer c_object_iterate(s7_scheme *sc, s7_pointer iter)
-{
-  s7_pointer result, p, cur;
-  if (iterator_position(iter) >= iterator_length(iter))
-    return(iterator_quit(sc, iter));
-  p = iterator_sequence(iter);
-  cur = iterator_carrier(iter);
-  set_car(cur, p);
-  set_car(cdr(cur), wrap_integer(sc, iterator_position(iter))); /* was make_integer 7-May-25, c_object_ref->c_object_getter is c_function in scheme? */
-  result = (*(c_object_ref(sc, p)))(sc, cur);
-  iterator_position(iter)++;
-  if (result == sc->iterator_at_end_value)
-    {
-      iterator_next(iter) = iterator_finished;
-      clear_iter_ok(iter);
-    }
-  return(result);
-}
 
 static s7_pointer pair_iterate_1(s7_scheme *sc, s7_pointer iter);
-static s7_pointer pair_iterate(s7_scheme *sc, s7_pointer iter)
-{
-  s7_pointer result;
-  if (!is_pair(iterator_current(iter))) return(iterator_quit(sc, iter));
-  result = car(iterator_current(iter));
-  iterator_current(iter) = cdr(iterator_current(iter));
-  if (iterator_current(iter) == pair_iterator_slow(iter))
-    iterator_current(iter) = sc->nil;
-  iterator_next(iter) = pair_iterate_1;
-  return(result);
-}
 
-static s7_pointer pair_iterate_1(s7_scheme *sc, s7_pointer iter)
-{
-  s7_pointer result;
-  if (!is_pair(iterator_current(iter))) return(iterator_quit(sc, iter));
-  result = car(iterator_current(iter));
-  iterator_current(iter) = cdr(iterator_current(iter));
-  if (iterator_current(iter) == pair_iterator_slow(iter))
-    iterator_current(iter) = sc->nil;
-  else pair_iterator_set_slow(iter, cdr(pair_iterator_slow(iter)));
-  iterator_next(iter) = pair_iterate;
-  return(result);
-}
 
-static s7_pointer find_make_iterator_method(s7_scheme *sc, s7_pointer let, s7_pointer iter)
-{
-  s7_pointer func;
-  if ((has_active_methods(sc, let)) &&
-      ((func = find_method_with_let(sc, let, sc->make_iterator_symbol)) != sc->undefined))
-    {
-      s7_pointer it;
-      gc_protect_via_stack(sc, iter);
-      it = s7_apply_function(sc, func, set_plist_1(sc, let));
-      unstack_gc_protect(sc);
-      if (!is_iterator(it))
-	error_nr(sc, sc->wrong_type_arg_symbol,
-		 set_elist_2(sc, wrap_string(sc, "make-iterator method must return an iterator: ~S", 48), it));
-      return(it);
-    }
-  return(NULL);
-}
 
 
 /* -------------------------------- make-iterator -------------------------------- */
-static bool is_iterable_closure(s7_scheme *sc, s7_pointer x)
-{
-  s7_pointer iter;
-  if (!is_thunk(sc, x))
-    sole_arg_wrong_type_error_nr(sc, sc->make_iterator_symbol, x, a_thunk_string);
-  iter = funclet_entry(sc, x, sc->local_iterator_symbol);
-  return((iter) && (iter != sc->F));
-}
 
 s7_pointer starlet_make_iterator(s7_scheme *sc, s7_pointer iter);
 s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
 
-s7_pointer s7_make_iterator(s7_scheme *sc, s7_pointer seq)
-{
-  s7_pointer iter;
-  new_cell(sc, iter, T_ITERATOR | T_SAFE_PROCEDURE | T_ITER_OK);
-  iterator_sequence(iter) = seq;
-  if (is_pair(seq)) /* by far the most common case */
-    {
-      iterator_current(iter) = seq;
-      iterator_next(iter) = pair_iterate;
-      pair_iterator_set_slow(iter, seq);
-      return(iter);
-    }
-  iterator_carrier(iter) = NULL;
-  if (!is_let(seq))
-    iterator_position(iter) = 0;
 
-  switch (type(seq))
-    {
-    case T_LET:
-      if (seq == sc->rootlet)
-	{
-	  let_iterator_set_slot(iter, sc->rootlet_slots);
-	  iterator_next(iter) = let_iterate_uncarried;
-	  return(iter);
-	}
-      if (seq == sc->starlet)
-	return(starlet_make_iterator(sc, iter));
-      {
-	s7_pointer func = find_make_iterator_method(sc, seq, iter);
-	if (func) return(func);
-      }
-      let_iterator_set_slot(iter, let_slots(seq));
-      iterator_next(iter) = let_iterate_uncarried;
-      break;
-
-    case T_HASH_TABLE:
-      hash_iterator_entry(iter) = NULL;
-      iterator_position(iter) = -1;
-      iterator_next(iter) = hash_table_iterate;
-      if (is_weak_hash_table(seq))
-	{
-	  set_weak_hash_iterator(iter);
-	  weak_hash_iters(seq)++;
-	  add_weak_hash_iterator(sc, iter);
-	}
-      break;
-
-    case T_STRING:
-      iterator_length(iter) = string_length(seq);
-      iterator_next(iter) = string_iterate;
-      break;
-
-    case T_BYTE_VECTOR:
-      iterator_length(iter) = byte_vector_length(seq);
-      iterator_next(iter) = byte_vector_iterate;
-      break;
-
-    case T_VECTOR:
-      iterator_length(iter) = vector_length(seq);
-      iterator_next(iter) = vector_iterate;
-      break;
-
-    case T_INT_VECTOR:
-      iterator_length(iter) = vector_length(seq);
-      iterator_next(iter) = int_vector_iterate_uncarried;
-      break;
-
-    case T_FLOAT_VECTOR:
-      iterator_length(iter) = vector_length(seq);
-      iterator_next(iter) = float_vector_iterate_uncarried;
-      break;
-
-    case T_COMPLEX_VECTOR:
-      iterator_length(iter) = vector_length(seq);
-      iterator_next(iter) = complex_vector_iterate_uncarried;
-      break;
-
-    case T_NIL: /* (make-iterator #()) -> #<iterator: vector>, so I guess () should also work */
-      iterator_length(iter) = 0;
-      iterator_next(iter) = iterator_finished;
-      clear_iter_ok(iter);
-      break;
-
-    case T_MACRO:   case T_MACRO_STAR:
-    case T_BACRO:   case T_BACRO_STAR:
-    case T_CLOSURE: case T_CLOSURE_STAR:
-      if (is_iterable_closure(sc, seq))
-	{
-	  iterator_carrier(iter) = list_1_unchecked(sc, int_zero);
-	  set_has_carrier(iter);
-	  iterator_next(iter) = closure_iterate;
-	  iterator_length(iter) = (has_active_methods(sc, seq)) ? closure_length(sc, seq) : S7_INT64_MAX;
-	}
-      else
-	sole_arg_wrong_type_error_nr(sc, sc->make_iterator_symbol, seq,
-				     wrap_string(sc, "a function or macro with a '+iterator+ local that is not #f", 59));
-      break;
-
-    case T_C_OBJECT:
-      iterator_length(iter) = c_object_length_to_int(sc, seq);
-      {
-	s7_pointer func = find_make_iterator_method(sc, seq, iter);
-	if (func) return(func);
-      }
-      iterator_carrier(iter) = list_2_unchecked(sc, seq, int_zero); /* if not unchecked, gc protect iter */
-      set_has_carrier(iter);
-      iterator_next(iter) = c_object_iterate;
-      break;
-
-    default:
-      sole_arg_wrong_type_error_nr(sc, sc->make_iterator_symbol, seq, a_sequence_string);
-    }
-  return(iter);
-}
-
-static s7_pointer g_make_iterator(s7_scheme *sc, s7_pointer args)
-{
-
-  /* we need to call s7_make_iterator before fixing up the optional second arg in case let->method */
-  const s7_pointer seq = car(args);
-  const s7_pointer carrier = (is_pair(cdr(args))) ? cadr(args) : NULL;
-  s7_pointer iter = s7_make_iterator(sc, seq);
-
-  if (carrier)
-    {
-      /* no carrier needed if seq is t_vector, byte_vector, string, c-object, nil or list, else cons for hash/let,
-       *   mutable int|float|complex if int|byte|float|complex-vector, but scheme code can't create a mutable number, so use #t as carrier arg.
-       */
-      if (carrier == sc->T)  /* #t = conjure up an appropriate carrier */
-	{
-	  switch (type(seq)) /* all types that have carriers use iterator_carrier */
-	    {
-	    case T_INT_VECTOR:
-	      iterator_carrier(iter) = make_mutable_integer(sc, 0);
-	      iterator_next(iter) = int_vector_iterate_carried;
-	      break;
-	    case T_FLOAT_VECTOR:
-	      iterator_carrier(iter) = make_mutable_real(sc, 0.0);
-	      iterator_next(iter) = float_vector_iterate_carried;
-	      break;
-	    case T_COMPLEX_VECTOR:
-	      iterator_carrier(iter) = make_mutable_complex(sc, 0.0, 0.0);
-	      iterator_next(iter) = complex_vector_iterate_carried;
-	      break;
-	    case T_HASH_TABLE:
-	      iterator_carrier(iter) = cons(sc, sc->F, sc->F);
-	      break;
-	    case T_LET:
-	      iterator_carrier(iter) = cons(sc, sc->F, sc->F);
-	      if (seq != sc->starlet)
-		{
-		  s7_pointer func = find_make_iterator_method(sc, seq, iter); /* (iterate (make-iterator (mock-string #\h #\i) #t)) */
-		  if (func) iter = func; /* should this free the previous iterator? */
-		  if (iterator_next(iter) == let_iterate_uncarried)
-		    iterator_next(iter) = let_iterate_carried;
-		  else
-		    if (!iterator_carrier(iter))
-		      return(iter); /* don't set has_carrier because GC will segfault upon gc_mark(iterator_carrier(iter)) */
-		}
-	      break;
-	    default:
-	      return(iter);
-	    }
-	  set_has_carrier(iter);
-	}
-      else
-	{
-	  if (!is_pair(carrier))
-	    sole_arg_wrong_type_error_nr(sc, sc->make_iterator_symbol, carrier, sc->type_names[T_PAIR]);
-	  if (is_immutable_pair(carrier))
-	    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->make_iterator_symbol, carrier));
-	  if ((!is_hash_table(seq)) && (!is_let(seq)))
-	    error_nr(sc, sc->wrong_type_arg_symbol,
-		     set_elist_4(sc, wrap_string(sc, "make-iterator carrier argument ~S is a pair, but ~S is ~S, not a hash-table or let", 79),
-				 carrier, seq, object_type_name(sc, seq)));
-	  if (seq != sc->rootlet)
-	    {
-	      iterator_carrier(iter) = carrier;
-	      if ((is_let(seq)) && (seq != sc->starlet))
-		{
-		  s7_pointer func = find_make_iterator_method(sc, seq, iter); /* mock-hash-table for example */
-		  if (func) iter = func;                                         /*   (iterate (make-iterator (mock-hash-table 'b 2) (list #f))) */
-		  if (iterator_next(iter) == let_iterate_uncarried)
-		    iterator_next(iter) = let_iterate_carried;
-		  else
-		    if (!iterator_carrier(iter))
-		      return(iter); /* don't set has_carrier because GC will segfault upon gc_mark(iterator_carrier(iter)) */
-		}
-	      set_has_carrier(iter);
-	    }}}
-  return(iter);
-}
 
 
 /* -------------------------------- iterate -------------------------------- */
-static s7_pointer g_iterate(s7_scheme *sc, s7_pointer args)
-{
-  s7_pointer iter = car(args);
-  if (!is_iterator(iter))
-    return(sole_arg_method_or_bust(sc, iter, sc->iterate_symbol, args, sc->type_names[T_ITERATOR]));
-  return((iterator_next(iter))(sc, iter));
-}
 
-s7_pointer iterate_p_p(s7_scheme *sc, s7_pointer iter)
-{
-  if (!is_iterator(iter))
-    return(method_or_bust_p(sc, iter, sc->iterate_symbol, sc->type_names[T_ITERATOR]));
-  return((iterator_next(iter))(sc, iter));
-}
 
-s7_pointer s7_iterate(s7_scheme *sc, s7_pointer obj) {return((iterator_next(obj))(sc, obj));}
 
-static bool op_implicit_iterate(s7_scheme *sc)
-{
-  s7_pointer iter = lookup_checked(sc, car(sc->code));
-  if (!is_iterator(iter)) {sc->last_function = iter; return(false);}
-  sc->value = (iterator_next(iter))(sc, iter);
-  return(true);
-}
 
 
 /* -------------------------------- iterator-at-end? -------------------------------- */
 
-bool iterator_is_at_end_b_7p(s7_scheme *sc, s7_pointer obj)
-{
-  if (!is_iterator(obj))
-    sole_arg_wrong_type_error_nr(sc, sc->iterator_is_at_end_symbol, obj, sc->type_names[T_ITERATOR]);
-  return(!iter_ok(obj));
-}
 
 /* -------------------------------- iterator-sequence -------------------------------- */
 
