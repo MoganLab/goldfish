@@ -129,4 +129,18 @@ static inline void gc_mark(s7_pointer p) { if (!is_marked(p)) (*mark_function[ty
 #define mark_current_code(Sc)          gc_mark(Sc->cur_code)
 #endif
 
+
+/* Functions migrated from src/s7.c */
+void add_saved_pointer(s7_scheme *sc, void *p);
+void memclr(void *s, size_t n);
+void init_block_lists(s7_scheme *sc);
+extern inline void liberate(s7_scheme *sc, block_t *blk);
+void liberate_block(s7_scheme *sc, block_t *blk);
+void fill_block_list(s7_scheme *sc);
+extern inline block_t *mallocate_block(s7_scheme *sc);
+extern inline char *permalloc(s7_scheme *sc, size_t len);
+block_t *inline_mallocate(s7_scheme *sc, s7_int bytes);
+block_t *mallocate(s7_scheme *sc, s7_int bytes);
+block_t *callocate(s7_scheme *sc, s7_int bytes);
+block_t *reallocate(s7_scheme *sc, block_t *old_blk, size_t bytes);
 #endif /* S7_GC_H */
