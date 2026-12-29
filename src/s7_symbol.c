@@ -10,6 +10,8 @@
 
 #include "s7_internal.h"
 #include "s7_symbol.h"
+#include "s7_gc.h"
+extern block_t *s7i_inline_mallocate(s7_scheme *sc, s7_int bytes);
 #define make_symbol_with_strlen(Sc, Name) make_symbol(Sc, Name, safe_strlen(Name))
 s7_pointer copy_tree_with_type(s7_scheme *sc, s7_pointer tree);
 s7_pointer copy_tree(s7_scheme *sc, s7_pointer tree);
@@ -587,3 +589,126 @@ s7_pointer s7_define_constant_with_documentation(s7_scheme *sc, const char *name
   add_saved_pointer(sc, symbol_help(sym));
   return(value); /* inconsistent with variable above, but consistent with define_function? */
 }
+
+/* Functions migrated from src/s7.c */
+s7_uint raw_string_hash(const uint8_t *key, s7_int len) /* used in symbols, hash-tables */
+{
+  if (len <= 8)
+    {
+      s7_uint xs[1] = {0};
+      memcpy((void *)xs, (const void *)key, len);
+      return(xs[0]);
+    }
+  else
+    {
+#if 0
+      s7_uint xs[2] = {0, 0};
+      memcpy((void *)xs, (const void *)key, (len > 16) ? 16 : len);
+      return(xs[0] + xs[1]);
+#else
+      /* this seems to be slightly faster.  Using start and end portions is worse. */
+      if (len <= 16)
+	{
+	  s7_uint xs[2] = {0, 0};
+	  memcpy((void *)xs, (const void *)key, len);
+	  return(xs[0] + xs[1]);
+	}
+      else
+	{
+	  s7_uint xs[3] = {0, 0, 0};
+	  memcpy((void *)xs, (const void *)key, (len > 24) ? 24 : len);
+	  return(xs[0] + xs[1] + xs[2]);
+	}
+#endif
+    }
+}
+
+s7_pointer inline_make_symbol(s7_scheme *sc, const char *name, s7_int len) /* inline out: ca 40=2% in tload */
+{ /* name here might not be null-terminated or aligned */
+  const s7_uint hash = raw_string_hash((const uint8_t *)name, len);
+  const uint32_t location = hash % SYMBOL_TABLE_SIZE;
+
+  if (len <= 8)
+    {
+      for (s7_pointer syms = vector_element(sc->symbol_table, location); is_pair(syms); syms = cdr(syms))
+	if ((hash == pair_raw_hash(syms)) &&
+	    ((s7_uint)len == pair_raw_len(syms)))
+	  return(car(syms));
+    }
+  else /* checking name[len=='\0' and using strcmp if so was not a big win */
+    for (s7_pointer syms = vector_element(sc->symbol_table, location); is_pair(syms); syms = cdr(syms))
+      if ((hash == pair_raw_hash(syms)) &&
+	  ((s7_uint)len == pair_raw_len(syms)) &&
+	  (strings_are_equal_with_length(name, pair_raw_name(syms), len))) /* length here because name might not be null-terminated or aligned */
+	return(car(syms));
+  return(new_symbol(sc, name, len, hash, location));
+}
+
+s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len) {return(inline_make_symbol(sc, name, len));}
+
+s7_pointer s7_make_symbol(s7_scheme *sc, const char *name) {return(inline_make_symbol(sc, name, safe_strlen(name)));}
+
+bool is_gensym_b_p(s7_pointer g) {return((is_symbol(g)) && (is_gensym(g)));}
+
+s7_pointer s7i_make_symbol_with_length(s7_scheme *sc, const char *name, s7_int len) {return(make_symbol(sc, name, len));}
+
+s7_pointer s7i_initial_value(s7_pointer symbol) {return(initial_value(symbol));}
+
+void s7i_set_initial_value(s7_pointer symbol, s7_pointer value) {set_initial_value(symbol, value);}
+
+bool s7i_initial_value_is_defined(s7_scheme *sc, s7_pointer symbol) {return(initial_value_is_defined(sc, symbol));}
+
+s7_pointer s7_name_to_value(s7_scheme *sc, const char *name) {return(s7_symbol_value(sc, make_symbol_with_strlen(sc, name)));}
+
+s7_pointer s7i_nil_string(void) {return(nil_string);}
+
+s7_pointer s7i_set_plist_2(s7_scheme *sc, s7_pointer x1, s7_pointer x2) {return(set_plist_2(sc, x1, x2));}
+
+s7_pointer s7i_set_ulist_1(s7_scheme *sc, s7_pointer x1, s7_pointer x2) {return(set_ulist_1(sc, x1, x2));}
+
+void s7i_set_string_value(s7_pointer str, const char *val) {string_value(str) = (char *)val;}
+
+char *s7i_string_value_ptr(s7_pointer str) {return(string_value(str));}
+
+static Inline s7_pointer inline_make_string_with_length(s7_scheme *sc, const char *str, s7_int len)
+{
+  s7_pointer new_string;
+  new_cell(sc, new_string, T_STRING | T_SAFE_PROCEDURE);
+  string_block(new_string) = s7i_inline_mallocate(sc, len + 1);
+  string_value(new_string) = (char *)block_data(string_block(new_string));
+  if (str) memcpy((void *)string_value(new_string), (const void *)str, len);
+  string_value(new_string)[len] = 0;
+  string_length(new_string) = len;
+  string_hash(new_string) = 0;
+  add_string(sc, new_string);
+  return(new_string);
+}
+
+s7_pointer make_string_with_length(s7_scheme *sc, const char *str, s7_int len)
+{
+  return(inline_make_string_with_length(sc, str, len)); /* packaged to avoid inlining everywhere */
+}
+
+s7_pointer g_string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_pointer caller)
+{
+  if (!is_string(str))
+    return(method_or_bust_p(sc, str, caller, sc->type_names[T_STRING]));
+  if (string_length(str) <= 0)
+    sole_arg_wrong_type_error_nr(sc, caller, str, wrap_string(sc, "a non-null string", 17));
+  return(make_symbol(sc, string_value(str), string_length(str)));
+}
+
+s7_pointer s7_symbol_initial_value(s7_pointer symbol) {return(initial_value(symbol));}
+
+
+
+
+
+
+
+
+
+
+
+
+
