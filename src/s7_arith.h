@@ -118,5 +118,7 @@ s7_pointer geq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer 
 s7_int modulo_i_ii_unchecked(s7_int i1, s7_int i2);
 
 bool is_real_via_method_1(s7_scheme *sc, s7_pointer p);
+s7_pointer find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol);
+bool is_negative(s7_scheme *sc, s7_pointer x);
 
 #endif /* S7_ARITH_H */

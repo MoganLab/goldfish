@@ -573,7 +573,7 @@ s7_int modulo_i_ii_unchecked(s7_int i1, s7_int i2) { s7_int z = i1 % i2; return(
  * Additional functions migrated from src/s7.c
  * ======================================================================== */
 
-static bool is_real_via_method_1(s7_scheme *sc, s7_pointer p);
+
 static bool eq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y);
 static bool eq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y);
 static bool is_number_via_method(s7_scheme *sc, s7_pointer p);
