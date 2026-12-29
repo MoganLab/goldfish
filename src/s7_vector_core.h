@@ -18,7 +18,7 @@ s7_pointer t_vector_setter(s7_scheme *sc, s7_pointer vec, s7_int loc, s7_pointer
 s7_pointer typed_vector_typer_symbol(s7_scheme *sc, s7_pointer vec);
 const char *typed_vector_typer_name(s7_scheme *sc, s7_pointer vec);
 void port_write_vector_typer(s7_scheme *sc, s7_pointer vect, s7_pointer port);
-no_return void typed_vector_type_error_nr(s7_scheme *sc, s7_pointer vec, s7_pointer val);
+void typed_vector_type_error_nr(s7_scheme *sc, s7_pointer vec, s7_pointer val);
 s7_pointer typed_vector_setter(s7_scheme *sc, s7_pointer vec, s7_int loc, s7_pointer val);
 s7_pointer int_vector_setter(s7_scheme *sc, s7_pointer vec, s7_int loc, s7_pointer val);
 s7_pointer float_vector_setter(s7_scheme *sc, s7_pointer vec, s7_int loc, s7_pointer val);
@@ -90,4 +90,32 @@ s7_pointer s7i_complex_multivector_1(s7_scheme *sc, s7_int dims, s7_pointer data
 s7_pointer s7_vector_copy(s7_scheme *sc, s7_pointer old_vec);
 s7_pointer univect_ref(s7_scheme *sc, s7_pointer args, s7_pointer caller, int32_t typ);
 s7_pointer univect_set(s7_scheme *sc, s7_pointer args, s7_pointer caller, int32_t typ);
+
+/* Functions migrated from src/s7.c */
+bool s7i_is_any_vector(s7_pointer p);
+bool s7i_is_t_vector(s7_pointer p);
+bool s7i_is_typed_vector(s7_pointer p);
+bool s7i_is_immutable_vector(s7_pointer p);
+s7_pointer s7i_vector_element(s7_pointer p, s7_int i);
+void s7i_vector_element_set(s7_pointer p, s7_int i, s7_pointer v);
+s7_pointer s7i_vector_getter_ref(s7_scheme *sc, s7_pointer p, s7_int i);
+s7_pointer s7i_vector_setter_set(s7_scheme *sc, s7_pointer p, s7_int i, s7_pointer v);
+s7_pointer s7i_typed_vector_setter(s7_scheme *sc, s7_pointer p, s7_int i, s7_pointer v);
+s7_int s7i_vector_offset(s7_pointer p, s7_int i);
+s7_pointer s7i_small_int(s7_int val);
+uint8_t s7i_byte_vector_element(s7_pointer p, s7_int i);
+void s7i_byte_vector_element_set(s7_pointer p, s7_int i, uint8_t v);
+s7_pointer s7i_g_vector_set(s7_scheme *sc, s7_pointer plist);
+s7_pointer s7i_set_plist_4(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4);
+s7_pointer s7i_vector_append_2(s7_scheme *sc, s7_pointer v1, s7_pointer v2);
+s7_pointer s7i_vector_append_3(s7_scheme *sc, s7_pointer v1, s7_pointer v2, s7_pointer v3);
+s7_pointer vector_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr);
+s7_pointer vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr);
+void check_vector_typer_c_function(s7_scheme *sc, s7_pointer caller, s7_pointer typf);
+s7_pointer make_multivector(s7_scheme *sc, s7_pointer vec, s7_pointer lst);
+s7_pointer s7i_make_vector_1(s7_scheme *sc, s7_pointer args, s7_pointer caller);
+s7_pointer make_float_vector_p_pp(s7_scheme *sc, s7_pointer len, s7_pointer fill);
+s7_pointer make_int_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init);
+s7_pointer make_byte_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init);
+s7_int s7_vector_rank(s7_pointer vec);
 #endif /* S7_VECTOR_CORE_H */

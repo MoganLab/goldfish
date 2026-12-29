@@ -193,8 +193,8 @@
 #include "s7_eval.h"
 #include "s7_closure.h"
 #include "s7_arith.h"
-#include "s7_vector_core.h"
 #include "s7_number.h"
+#include "s7_vector_core.h"
 #include "s7_number_reader.h"
 #include "s7_hash.h"
 void free_hash_table(s7_scheme *sc, s7_pointer table);
@@ -3930,271 +3930,31 @@ s7_complex s7_complex_vector_set(s7_pointer vec, s7_int index, s7_complex value)
 
 
 /* -------------------------------- subvector subvector? subvector-vector subvector-position -------------------------------- */
-static bool s7_is_subvector(s7_pointer vec) {return((is_any_vector(vec)) && (is_subvector(vec)));}
 
 /* -------------------------------- vector-ref -------------------------------- */
 
 /* -------- s7i_ bridges for vector p_p migration to s7_liii_vector.c -------- */
-bool s7i_is_any_vector(s7_pointer p) {return(is_any_vector(p));}
-bool s7i_is_t_vector(s7_pointer p) {return(is_t_vector(p));}
-bool s7i_is_typed_vector(s7_pointer p) {return(is_typed_vector(p));}
-bool s7i_is_immutable_vector(s7_pointer p) {return(is_immutable_vector(p));}
-s7_pointer s7i_vector_element(s7_pointer p, s7_int i) {return(vector_element(p, i));}
-void s7i_vector_element_set(s7_pointer p, s7_int i, s7_pointer v) {vector_element(p, i) = v;}
-s7_pointer s7i_vector_getter_ref(s7_scheme *sc, s7_pointer p, s7_int i) {return(vector_getter(p)(sc, p, i));}
-s7_pointer s7i_vector_setter_set(s7_scheme *sc, s7_pointer p, s7_int i, s7_pointer v) {vector_setter(p)(sc, p, i, v);}
-s7_pointer s7i_typed_vector_setter(s7_scheme *sc, s7_pointer p, s7_int i, s7_pointer v) {return(typed_vector_setter(sc, p, i, v));}
-s7_int s7i_vector_offset(s7_pointer p, s7_int i) {return(vector_offset(p, i));}
-s7_pointer s7i_small_int(s7_int val) {return(small_int(val));}
-uint8_t s7i_byte_vector_element(s7_pointer p, s7_int i) {return(byte_vector(p, i));}
-void s7i_byte_vector_element_set(s7_pointer p, s7_int i, uint8_t v) {byte_vector(p, i) = v;}
-s7_pointer s7i_g_vector_set(s7_scheme *sc, s7_pointer plist) {return(g_vector_set(sc, plist));}
-s7_pointer s7i_set_plist_4(s7_scheme *sc, s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer x4) {return(set_plist_4(sc, x1, x2, x3, x4));}
-s7_pointer s7i_vector_append_2(s7_scheme *sc, s7_pointer v1, s7_pointer v2)
-{
-  s7_pointer val;
-  sc->temp7 = list_2(sc, v1, v2); /* ideally this list would be gc_protected, avoiding temp7 (method call above) */
-  val = g_vector_append(sc, sc->temp7);
-  sc->temp7 = sc->unused;
-  return(val);
-}
-s7_pointer s7i_vector_append_3(s7_scheme *sc, s7_pointer v1, s7_pointer v2, s7_pointer v3)
-{
-  s7_pointer val;
-  sc->temp7 = list_3(sc, v1, v2, v3);
-  val = g_vector_append(sc, sc->temp7);
-  sc->temp7 = sc->unused;
-  return(val);
-}
-
-static s7_pointer vector_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
-{
-  if (args == 2)
-    return(sc->vector_ref_2);
-  return((args == 3) ? sc->vector_ref_3 : func);
-}
 
 
 /* -------------------------------- vector-set! -------------------------------- */
 
-static s7_pointer vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
-{
-  if (args == 3) return(sc->vector_set_3);
-  return((args == 4) ? sc->vector_set_4 : func);
-}
-
 
 /* -------------------------------- make-vector -------------------------------- */
-static s7_int multivector_length(s7_scheme *sc, s7_pointer dim_list, s7_pointer caller)
-{
-  s7_int len = 1;
-  const s7_int num_dims = s7_list_length(sc, dim_list);
-  if (num_dims <= 0)                /* 0 if circular, negative if dotted */
-    type_error_nr(sc, caller, 1, dim_list, a_proper_list_string);
-  if (num_dims > sc->max_vector_dimensions)
-    error_nr(sc, sc->out_of_range_symbol,
-	     set_elist_3(sc, wrap_string(sc, "~S specifies too many dimensions: '~S, but (*s7* 'max-vector-dimensions) is ~D", 78),
-			 dim_list, wrap_integer(sc, sc->max_vector_dimensions)));
-  for (s7_pointer dims = dim_list; is_pair(dims); dims = cdr(dims))
-    {
-      const s7_pointer dim = car(dims);
-      if (!s7_is_integer(dim))
-	type_error_nr(sc, caller, position_of(dims, dim_list), dim, sc->type_names[T_INTEGER]);
-#if HAVE_OVERFLOW_CHECKS
-      if (multiply_overflow(len, s7_integer_clamped_if_gmp(sc, dim), &len)) /* or better perhaps len > sc->max_vector_length */
-	out_of_range_error_nr(sc, caller, wrap_integer(sc, position_of(dims, dim_list)), dim, it_is_too_large_string);
-#else
-      len *= s7_integer_clamped_if_gmp(sc, dim);
-#endif
-      if (len < 0)
-	type_error_nr(sc, caller, position_of(dims, dim_list), dim, a_non_negative_integer_string);
-    }
-  return(len);
-}
-
-static void check_vector_typer_c_function(s7_scheme *sc, s7_pointer caller, s7_pointer typf)
-{
-  const s7_pointer sig = c_function_signature(typf);
-  if ((sig != sc->pl_bt) &&
-      (is_pair(sig)) &&
-      ((car(sig) != sc->is_boolean_symbol) || (cadr(sig) != sc->T) || (!is_null(cddr(sig)))))
-    type_error_nr(sc, caller, 2, typf, wrap_string(sc, "a boolean procedure", 19));
-  if (!c_function_name(typf))
-    type_error_nr(sc, caller, 2, typf, wrap_string(sc, "a named function", 16));
-  if (!c_function_marker(typf))
-    c_function_set_marker(typf, mark_vector_1);
-}
-
-s7_pointer make_multivector(s7_scheme *sc, s7_pointer vec, s7_pointer lst)
-{
-  vdims_t *vd = list_to_vdims(sc, lst);
-  vdims_original(vd) = sc->F;
-  vector_set_dimension_info(vec, vd);
-  add_multivector(sc, vec);
-  return(vec);
-}
-
-s7_pointer s7i_make_vector_1(s7_scheme *sc, s7_pointer args, s7_pointer caller)
-{
-  s7_int len;
-  const s7_pointer dims = car(args);
-  s7_pointer fill = sc->unspecified, typf = sc->T;
-  int32_t result_type = T_VECTOR;
-
-  if (s7_is_integer(dims))
-    {
-      len = s7_integer_clamped_if_gmp(sc, dims);
-      if (len < 0)
-	type_error_nr(sc, caller, 1, dims, a_non_negative_integer_string);
-    }
-  else
-    {
-      if (!is_pair(dims))
-	return(vector_method_or_bust(sc, dims, caller, args, wrap_string(sc, "an integer or a list of integers", 32), 1));
-      if (!s7_is_integer(car(dims)))
-	type_error_nr(sc, caller, 1, car(dims), sc->type_names[T_INTEGER]);
-      len = (is_null(cdr(dims))) ? s7_integer_clamped_if_gmp(sc, car(dims)) : multivector_length(sc, dims, caller);
-    }
-
-  if (is_pair(cdr(args)))
-    {
-      fill = cadr(args);
-      if (caller == sc->make_int_vector_symbol)
-	result_type = T_INT_VECTOR;
-      else
-	if (caller == sc->make_float_vector_symbol)
-	  result_type = T_FLOAT_VECTOR;
-	else
-	  if (caller == sc->make_byte_vector_symbol)
-	    result_type = T_BYTE_VECTOR;
-	  else
-	    if (caller == sc->make_complex_vector_symbol)
-	      result_type = T_COMPLEX_VECTOR;
-      if (is_pair(cddr(args)))
-	{
-	  typf = caddr(args);
-	  if ((!is_c_function(typf)) &&
-	      (!is_any_closure(typf)) &&
-	      (typf != sc->T))  /* default value */
-	    type_error_nr(sc, caller, 3, typf, wrap_string(sc, "a built-in procedure, a closure or #t", 37));
-	  if (is_any_closure(typf))
-	    {
-	      if (!is_symbol(find_closure(sc, typf, closure_let(typf))))
-		type_error_nr(sc, caller, 3, typf, wrap_string(sc, "a named function", 16));
-	      /* the name is needed primarily by the error handler: "vector-set! third argument, ..., is a ... but should be a <...>" */
-	    }
-	  else
-	    if (is_c_function(typf))
-	      {
-		if (typf == global_value(sc->is_float_symbol))
-		  {
-		    if (!is_real(fill)) type_error_nr(sc, caller, 2, fill, sc->type_names[T_REAL]);
-		    result_type = T_FLOAT_VECTOR;
-		  }
-		else
-		  if (typf == global_value(sc->is_integer_symbol))
-		    {
-		      if (!s7_is_integer(fill)) type_error_nr(sc, caller, 2, fill, sc->type_names[T_INTEGER]);
-		      result_type = T_INT_VECTOR;
-		    }
-		  else
-		    if (typf == global_value(sc->is_byte_symbol))
-		      {
-			if (!is_byte(fill)) type_error_nr(sc, caller, 2, fill, an_unsigned_byte_string);
-			result_type = T_BYTE_VECTOR;
-		      }
-		    else
-		      if (typf == global_value(sc->is_complex_symbol))
-			{
-			  if (!is_number(fill)) type_error_nr(sc, caller, 2, fill, sc->type_names[T_COMPLEX]);
-			  result_type = T_COMPLEX_VECTOR;
-			}
-		      else check_vector_typer_c_function(sc, caller, typf);
-	      }}}
-  /* before making the new vector, if fill is specified and the vector is typed, we have to check for a type error.
-   *    otherwise we can end up with a vector whose elements are NULL, causing a segfault in the gc.
-   */
-  if ((result_type == T_VECTOR) &&
-      (typf != sc->T) &&            /* default value */
-      (s7_apply_function(sc, typf, set_plist_1(sc, fill)) == sc->F))
-    {
-      const char *tstr = make_type_name(sc, (is_c_function(typf)) ? c_function_name(typf) : symbol_name(find_closure(sc, typf, closure_let(typf))), indefinite_article);
-      type_error_nr(sc, sc->make_vector_symbol, 2, fill, wrap_string(sc, tstr, safe_strlen(tstr)));
-    }
-  {
-    s7_pointer vec = make_vector_1(sc, len, NOT_FILLED, result_type);
-    if ((result_type == T_VECTOR) &&
-	(typf != sc->T))  /* default value */
-      {
-	set_typed_vector(vec);
-	typed_vector_set_typer(vec, typf);
-
-	if ((is_c_function(typf)) &&
-	    (c_function_has_simple_elements(typf)))
-	  set_has_simple_elements(vec);
-      }
-    s7_vector_fill(sc, vec, fill);
-    if ((is_pair(dims)) &&
-	(is_pair(cdr(dims))))
-      return(make_multivector(sc, vec, dims));
-    add_vector(sc, vec);
-    return(vec);
-  }
-}
 
 /* -------------------------------- make-float-vector -------------------------------- */
-
-static s7_pointer make_float_vector_p_pp(s7_scheme *sc, s7_pointer len, s7_pointer fill)
-{
-  if ((is_t_integer(len)) && (is_t_real(fill)) &&
-      (integer(len)>= 0) && (integer(len) < sc->max_vector_length))
-    {
-      s7_pointer fv = make_simple_float_vector(sc, integer(len));
-      float_vector_fill(fv, real(fill));
-      return(fv);
-    }
-  return(g_make_float_vector(sc, set_plist_2(sc, len, fill)));
-}
 
 
 /* -------------------------------- make-complex-vector -------------------------------- */
 
 /* -------------------------------- make-int-vector -------------------------------- */
 
-static s7_pointer make_int_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init)
-{
-  s7_pointer vec = make_vector_1(sc, len, NOT_FILLED, T_INT_VECTOR);
-  int_vector_fill(vec, init);
-  add_vector(sc, vec);
-  return(vec);
-}
-
 
 /* -------------------------------- make-byte-vector -------------------------------- */
-
-static s7_pointer make_byte_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init)
-{
-  if (len < 0)
-    out_of_range_error_nr(sc, sc->make_byte_vector_symbol, int_one, wrap_integer(sc, len), it_is_negative_string);
-  if (len > sc->max_vector_length)
-    error_nr(sc, sc->out_of_range_symbol,
-	     set_elist_3(sc, wrap_string(sc, "make-byte-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 80),
-			 wrap_integer(sc, len), wrap_integer(sc, sc->max_vector_length)));
-  if ((init < 0) || (init > 255))
-    type_error_nr(sc, sc->make_byte_vector_symbol, 2, wrap_integer(sc, init), an_unsigned_byte_string);
-  {
-    s7_pointer bvect = make_simple_byte_vector(sc, len);
-    if (len > 0)
-      local_memset((void *)(byte_vector_bytes(bvect)), init, len);
-    return(bvect);
-  }
-}
 
 
 /* -------------------------------- vector? -------------------------------- */
 
 /* -------------------------------- vector-rank -------------------------------- */
-s7_int s7_vector_rank(s7_pointer vec) {return((s7_int)(vector_rank(vec)));}
 
 /* -------------------------------- vector-dimension -------------------------------- */
 
