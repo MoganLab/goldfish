@@ -29,10 +29,94 @@ s7_double modulo_d_7dd(s7_scheme *sc, s7_double x, s7_double y);
 s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
 s7_pointer modulo_p_pi(s7_scheme *sc, s7_pointer x, s7_int y);
 
+
+/* Additional functions migrated from src/s7.c */
+s7_pointer max_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer max_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr);
+s7_int max_i_ii(s7_int i1, s7_int i2);
+s7_int max_i_iii(s7_int i1, s7_int i2, s7_int i3);
+s7_double max_d_dd(s7_double x1, s7_double x2);
+s7_double max_d_ddd(s7_double x1, s7_double x2, s7_double x3);
+s7_double max_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double x4);
+s7_pointer min_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer min_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr);
+s7_int min_i_ii(s7_int i1, s7_int i2);
+s7_int min_i_iii(s7_int i1, s7_int i2, s7_int i3);
+s7_double min_d_dd(s7_double x1, s7_double x2);
+s7_double min_d_ddd(s7_double x1, s7_double x2, s7_double x3);
+s7_double min_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double x4);
+bool num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+bool s7i_num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer g_num_eq(s7_scheme *sc, s7_pointer args);
+bool num_eq_b_ii(s7_int i1, s7_int i2);
+bool num_eq_b_dd(s7_double i1, s7_double i2);
+s7_pointer num_eq_p_dd(s7_scheme *sc, s7_double x1, s7_double x2);
+s7_pointer num_eq_p_ii(s7_scheme *sc, s7_int x1, s7_int x2);
+s7_pointer num_eq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer num_eq_p_pi(s7_scheme *sc, s7_pointer x, s7_int y);
+bool num_eq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y);
+s7_pointer s7i_num_eq_xx(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer num_eq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
+bool lt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer g_less(s7_scheme *sc, s7_pointer args);
+s7_pointer g_less_x0(s7_scheme *sc, s7_pointer args);
+s7_pointer g_less_xi(s7_scheme *sc, s7_pointer args);
+s7_pointer g_less_xf(s7_scheme *sc, s7_pointer args);
+s7_pointer lt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer s7i_lt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+bool lt_b_ii(s7_int i1, s7_int i2);
+bool lt_b_dd(s7_double i1, s7_double i2);
+s7_pointer lt_p_dd(s7_scheme *sc, s7_double x1, s7_double x2);
+s7_pointer lt_p_ii(s7_scheme *sc, s7_int x1, s7_int x2);
+bool lt_b_pi(s7_scheme *sc, s7_pointer x, s7_int y);
+s7_pointer lt_p_pi(s7_scheme *sc, s7_pointer x, s7_int y);
+s7_pointer less_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
+bool leq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer g_less_or_equal(s7_scheme *sc, s7_pointer args);
+s7_pointer leq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+bool leq_b_ii(s7_int i1, s7_int i2);
+bool leq_b_dd(s7_double i1, s7_double i2);
+s7_pointer leq_p_dd(s7_scheme *sc, s7_double x1, s7_double x2);
+s7_pointer leq_p_ii(s7_scheme *sc, s7_int x1, s7_int x2);
+s7_pointer g_leq_xi(s7_scheme *sc, s7_pointer args);
+bool leq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y);
+s7_pointer leq_p_pi(s7_scheme *sc, s7_pointer x, s7_int y);
+bool s7i_leq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer g_leq_ixx(s7_scheme *sc, s7_pointer args);
+s7_pointer leq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
+bool gt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer g_greater(s7_scheme *sc, s7_pointer args);
+s7_pointer g_greater_xi(s7_scheme *sc, s7_pointer args);
+s7_pointer g_greater_xf(s7_scheme *sc, s7_pointer args);
+s7_pointer gt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+bool gt_b_ii(s7_int i1, s7_int i2);
+bool gt_b_dd(s7_double i1, s7_double i2);
+s7_pointer gt_p_dd(s7_scheme *sc, s7_double x1, s7_double x2);
+s7_pointer gt_p_ii(s7_scheme *sc, s7_int x1, s7_int x2);
+bool gt_b_pi(s7_scheme *sc, s7_pointer x, s7_int y);
+s7_pointer gt_p_pi(s7_scheme *sc, s7_pointer x, s7_int y);
+s7_pointer g_greater_2(s7_scheme *sc, s7_pointer args);
+s7_pointer greater_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
+bool geq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer g_greater_or_equal(s7_scheme *sc, s7_pointer args);
+s7_pointer geq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+bool geq_b_ii(s7_int i1, s7_int i2);
+bool geq_b_dd(s7_double i1, s7_double i2);
+s7_pointer geq_p_dd(s7_scheme *sc, s7_double x1, s7_double x2);
+s7_pointer geq_p_ii(s7_scheme *sc, s7_int x1, s7_int x2);
+bool s7i_geq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y);
+s7_pointer g_geq_xf(s7_scheme *sc, s7_pointer args);
+s7_pointer g_geq_xi(s7_scheme *sc, s7_pointer args);
+bool geq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y);
+s7_pointer geq_p_pi(s7_scheme *sc, s7_pointer x, s7_int y);
+s7_pointer geq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
+
 #ifdef __cplusplus
 }
 #endif
 
 s7_int modulo_i_ii_unchecked(s7_int i1, s7_int i2);
+
+bool is_real_via_method_1(s7_scheme *sc, s7_pointer p);
 
 #endif /* S7_ARITH_H */
