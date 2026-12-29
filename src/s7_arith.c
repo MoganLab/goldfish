@@ -10,13 +10,19 @@
 
 #include "s7_internal.h"
 #include "s7_gc.h"
-extern uint8_t uppers[256];
+#include "s7_number.h"
 extern const int32_t intlen_bits[256];
+extern uint8_t uppers[256];
 extern uint8_t lowers[256];
 extern s7_pointer a_rational_string;
+extern s7_pointer a_number_string;
 s7_pointer sole_arg_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ);
 void add_semipermanent_object(s7_scheme *sc, s7_pointer obj);
+s7_pointer find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol);
 s7_pointer argument_type(s7_scheme *sc, s7_pointer arg1);
+#include "s7_gc.h"
+#include "s7_number.h"
+extern s7_pointer a_number_string;
 #include "s7_scheme_base.h"
 #include "s7_scheme_inexact.h"
 #include "s7_scheme_complex.h"
@@ -574,7 +580,990 @@ s7_pointer modulo_p_pi(s7_scheme *sc, s7_pointer x, s7_int y)
 
 s7_int modulo_i_ii_unchecked(s7_int i1, s7_int i2) { s7_int z = i1 % i2; return((z < 0) ? (z + i2) : z); }
 
-/* Functions migrated from src/s7.c */
+
+/* ========================================================================
+ * Additional functions migrated from src/s7.c
+ * ======================================================================== */
+
+
+static bool eq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y);
+static bool eq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y);
+static bool is_number_via_method(s7_scheme *sc, s7_pointer p);
+static inline s7_pointer num_eq_xx(s7_scheme *sc, s7_pointer x, s7_pointer y);
+static bool lt_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y);
+static bool lt_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y);
+static bool ratio_lt_pi(s7_pointer x, s7_int y);
+static bool leq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y);
+static bool leq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y);
+static bool ratio_leq_pi(s7_pointer x, s7_int y);
+static bool gt_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y);
+static bool gt_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y);
+static bool geq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y);
+static bool geq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y);
+
+/* ---------------------------------------- max ---------------------------------------- */
+bool is_real_via_method_1(s7_scheme *sc, s7_pointer p)
+{
+  s7_pointer func = find_method_with_let(sc, p, sc->is_real_symbol);
+  if (func != sc->undefined)
+    return(is_true(sc, s7_apply_function(sc, func, set_plist_1(sc, p))));
+  return(false);
+}
+
+#define is_real_via_method(sc, p) ((is_real(p)) || ((has_active_methods(sc, p)) && (is_real_via_method_1(sc, p))))
+
+#define max_out_x(Sc, X, Y) method_or_bust_pp(Sc, X, Sc->max_symbol, X, Y, Sc->type_names[T_REAL], 1)
+#define max_out_y(Sc, X, Y) method_or_bust_pp(Sc, Y, Sc->max_symbol, X, Y, Sc->type_names[T_REAL], 2)
+
+s7_pointer max_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  /* same basic code as lt_b_7_pp (or any relop) but max returns NaN if NaN encountered, and methods for < and max return
+   *    different results, so it seems simpler to repeat the other code.
+   */
+  if (type(x) == type(y))
+    {
+      if (is_t_integer(x))
+	return((integer(x) < integer(y)) ? y : x);
+      if (is_t_real(x))
+	/* return(((is_NaN(real(x))) || (real(x) >= real(y))) ? x : y); */
+	return(((real(x) >= real(y)) || (is_NaN(real(x)))) ? x : y);
+      if (is_t_ratio(x))
+	return((fraction(x) < fraction(y)) ? y : x);
+    }
+  switch (type(x))
+    {
+    case T_INTEGER:
+      switch (type(y))
+	{
+	case T_RATIO:
+	  return((integer(x) < fraction(y)) ? y : x);
+	case T_REAL:
+	  return(((integer(x) < real(y)) || (is_NaN(real(y)))) ? y : x);
+	default:
+	  return(max_out_y(sc, x, y));
+	}
+      break;
+    case T_RATIO:
+      switch (type(y))
+	{
+	case T_INTEGER:
+	  return((fraction(x) < integer(y)) ? y : x);
+	case T_REAL:
+	  return(((fraction(x) < real(y)) || (is_NaN(real(y)))) ? y : x);
+	default:
+	  return(max_out_y(sc, x, y));
+	}
+    case T_REAL:
+      switch (type(y))
+	{
+	case T_INTEGER:
+	  return(((real(x) >= integer(y)) || (is_NaN(real(x)))) ? x : y);
+	case T_RATIO:
+	  return((real(x) < fraction(y)) ? y : x);
+	default:
+	  return(max_out_y(sc, x, y));
+	}
+      break;
+
+    default:
+      return(max_out_x(sc, x, y));
+    }
+  return(x);
+}
+
+s7_pointer max_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
+{
+  return((args == 2) ? sc->max_2 : ((args == 3) ? sc->max_3 : func));
+}
+
+s7_int max_i_ii(s7_int i1, s7_int i2) {return((i1 > i2) ? i1 : i2);}
+s7_int max_i_iii(s7_int i1, s7_int i2, s7_int i3) {return((i1 > i2) ? ((i1 > i3) ? i1 : i3) : ((i2 > i3) ? i2 : i3));}
+s7_double max_d_dd(s7_double x1, s7_double x2) {return(((x1 > x2) || (is_NaN(x1))) ? x1 : x2);}
+s7_double max_d_ddd(s7_double x1, s7_double x2, s7_double x3) {return(max_d_dd(x1, max_d_dd(x2, x3)));}
+s7_double max_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double x4) {return(max_d_dd(x1, max_d_ddd(x2, x3, x4)));}
+
+
+/* ---------------------------------------- min ---------------------------------------- */
+#define min_out_x(Sc, X, Y) method_or_bust_pp(Sc, X, Sc->min_symbol, X, Y, Sc->type_names[T_REAL], 1)
+#define min_out_y(Sc, X, Y) method_or_bust_pp(Sc, Y, Sc->min_symbol, X, Y, Sc->type_names[T_REAL], 2)
+
+s7_pointer min_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (type(x) == type(y))
+    {
+      if (is_t_integer(x))
+	return((integer(x) > integer(y)) ? y : x);
+      if (is_t_real(x))
+	return(((real(x) <= real(y)) || (is_NaN(real(x)))) ? x : y);
+      if (is_t_ratio(x))
+	return((fraction(x) > fraction(y)) ? y : x);
+    }
+  switch (type(x))
+    {
+    case T_INTEGER:
+      switch (type(y))
+	{
+	case T_RATIO:       return((integer(x) > fraction(y)) ? y : x);
+	case T_REAL:
+	  return(((integer(x) > real(y)) || (is_NaN(real(y)))) ? y : x);
+	default:
+	  return(min_out_y(sc, x, y));
+	}
+      break;
+    case T_RATIO:
+      switch (type(y))
+	{
+	case T_INTEGER:
+	  return((fraction(x) > integer(y)) ? y : x);
+	case T_REAL:
+	  return(((fraction(x) > real(y)) || (is_NaN(real(y)))) ? y : x);
+	default:
+	  return(min_out_y(sc, x, y));
+	}
+    case T_REAL:
+      switch (type(y))
+	{
+	case T_INTEGER:
+	  return(((real(x) <= integer(y)) || (is_NaN(real(x)))) ? x : y);
+	case T_RATIO:
+	  return((real(x) > fraction(y)) ? y : x);
+	default:
+	  return(min_out_y(sc, x, y));
+	}
+      break;
+
+    default:
+      return(min_out_x(sc, x, y));
+    }
+  return(x);
+}
+
+s7_pointer min_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
+{
+  return((args == 2) ? sc->min_2 : ((args == 3) ? sc->min_3 : func));
+}
+
+s7_int min_i_ii(s7_int i1, s7_int i2) {return((i1 < i2) ? i1 : i2);}
+s7_int min_i_iii(s7_int i1, s7_int i2, s7_int i3) {return((i1 < i2) ? ((i1 < i3) ? i1 : i3) : ((i2 < i3) ? i2 : i3));}
+s7_double min_d_dd(s7_double x1, s7_double x2) {return(((x1 < x2) || (is_NaN(x1))) ? x1 : x2);}
+s7_double min_d_ddd(s7_double x1, s7_double x2, s7_double x3) {return(min_d_dd(x1, min_d_dd(x2, x3)));}
+s7_double min_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double x4) {return(min_d_dd(x1, min_d_ddd(x2, x3, x4)));}
+
+
+/* ---------------------------------------- = ---------------------------------------- */
+static bool eq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (has_active_methods(sc, x))
+    return(find_and_apply_method(sc, x, sc->num_eq_symbol, set_plist_2(sc, x, y)) != sc->F);
+  wrong_type_error_nr(sc, sc->num_eq_symbol, 1, x, a_number_string);
+  return(false);
+}
+
+static bool eq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (has_active_methods(sc, y))
+    return(find_and_apply_method(sc, y, sc->num_eq_symbol, set_plist_2(sc, x, y)) != sc->F);
+  wrong_type_error_nr(sc, sc->num_eq_symbol, 2, y, a_number_string);
+  return(false);
+}
+
+bool num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  /* (= float int) here can be confusing if the float is the result of (say) (* 4478554083/3166815962 4478554083/3166815962) -- sometimes
+   *   the extra low order bits are lost somewhere, so it looks like (= 2.0 2) returning #t.  Maybe the caller should have used eqv?
+   */
+  if (xc_involved(x, y))
+    {
+      /* both exact complex: compare the (normalized) parts exactly, otherwise compare as doubles */
+      if ((is_t_exact_complex(x)) && (is_t_exact_complex(y)))
+	return(xc_parts_equal(x, y));
+      return(num_eq_b_7pp(sc, xc_operand_to_inexact(sc, x), xc_operand_to_inexact(sc, y)));
+    }
+  if (type(x) == type(y))
+    {
+      if (is_t_integer(x))
+	return(integer(x) == integer(y));
+      if (is_t_real(x))
+	return(real(x) == real(y));
+      if (is_t_complex(x))
+	return((real_part(x) == real_part(y)) && (imag_part(x) == imag_part(y)));
+      if (is_t_ratio(x))
+	return((numerator(x) == numerator(y)) && (denominator(x) == denominator(y)));
+    }
+
+  switch (type(x))
+    {
+    case T_INTEGER:
+      switch (type(y))
+	{
+	case T_RATIO:
+	  return(false);
+	case T_REAL:
+	  return(integer(x) == real(y));
+	case T_COMPLEX:
+	  return((integer(x) == real_part(y)) && (imag_part(y) == 0.0));
+	default: return(eq_out_y(sc, x, y));
+	}
+      break;
+    case T_RATIO:
+      switch (type(y))
+	{
+	case T_INTEGER: return(false);
+	case T_REAL:    return(fraction(x) == real(y));
+	case T_COMPLEX: return((fraction(x) == real_part(y)) && (imag_part(y) == 0.0));
+	default: return(eq_out_y(sc, x, y));
+	}
+      break;
+    case T_REAL:
+      switch (type(y))
+	{
+	case T_INTEGER:
+	  return(real(x) == integer(y));
+	case T_RATIO:
+	  return(real(x) == fraction(y));
+	case T_COMPLEX:
+	  return((real(x) == real_part(y)) && (imag_part(y) == 0.0));
+	default: return(eq_out_y(sc, x, y));
+	}
+      break;
+    case T_COMPLEX:
+      if (is_real(y)) return((real_part(x) == real(y)) && (imag_part(x) == 0.0));
+      return(eq_out_y(sc, x, y));
+
+    default: return(eq_out_x(sc, x, y));
+    }
+  return(false);
+}
+
+bool s7i_num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(num_eq_b_7pp(sc, x, y));}
+
+static bool is_number_via_method(s7_scheme *sc, s7_pointer p)
+{
+  if (is_number(p))
+    return(true);
+  if (has_active_methods(sc, p))
+    {
+      s7_pointer func = find_method_with_let(sc, p, sc->is_number_symbol);
+      if (func != sc->undefined)
+	return(is_true(sc, s7_apply_function(sc, func, set_plist_1(sc, p))));
+    }
+  return(false);
+}
+
+s7_pointer g_num_eq(s7_scheme *sc, s7_pointer args)
+{
+
+  const s7_pointer x = car(args);
+  s7_pointer nums = cdr(args);
+  if (is_null(cdr(nums)))
+    return(make_boolean(sc, num_eq_b_7pp(sc, x, car(nums))));
+
+  for (; is_pair(nums); nums = cdr(nums))
+    if (!num_eq_b_7pp(sc, x, car(nums)))
+      {
+	for (nums = cdr(nums); is_pair(nums); nums = cdr(nums))
+	  if (!is_number_via_method(sc, car(nums)))
+	    wrong_type_error_nr(sc, sc->num_eq_symbol, position_of(nums, args), car(nums), a_number_string);
+	return(sc->F);
+      }
+  return(sc->T);
+}
+
+bool num_eq_b_ii(s7_int i1, s7_int i2) {return(i1 == i2);}
+bool num_eq_b_dd(s7_double i1, s7_double i2) {return(i1 == i2);}
+s7_pointer num_eq_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 == x2));}
+s7_pointer num_eq_p_ii(s7_scheme *sc, s7_int x1, s7_int x2)       {return(make_boolean(sc, x1 == x2));}
+s7_pointer num_eq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, num_eq_b_7pp(sc, x, y)));}
+
+s7_pointer num_eq_p_pi(s7_scheme *sc, s7_pointer x, s7_int y)
+{
+  if (is_t_integer(x))
+    return(make_boolean(sc, integer(x) == y));
+  if (is_t_real(x))
+    return(make_boolean(sc, real(x) == y));
+  if (is_number(x))
+    return(sc->F); /* complex/ratio can't == int */
+  if (has_active_methods(sc, x))
+    return(find_and_apply_method(sc, x, sc->num_eq_symbol, set_plist_2(sc, x, make_integer(sc, y))));
+  wrong_type_error_nr(sc, sc->num_eq_symbol, 1, x, a_number_string);
+#ifdef __TINYC__
+  return(sc->F);
+#endif
+}
+
+bool num_eq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
+{
+  if (is_t_integer(x))
+    return(integer(x) == y);
+  if (is_t_real(x))
+    return(real(x) == y);
+  if (!is_number(x)) /* complex/ratio can't == int */
+    wrong_type_error_nr(sc, sc->num_eq_symbol, 1, x, a_number_string);
+  return(false);
+}
+
+static inline s7_pointer num_eq_xx(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (is_t_integer(x))
+    return(make_boolean(sc, integer(x) == integer(y)));
+  if (is_t_real(x))
+    return(make_boolean(sc, real(x) == integer(y)));
+  if (!is_number(x))
+    return(make_boolean(sc, eq_out_x(sc, x, y)));
+  return(sc->F);
+}
+
+s7_pointer s7i_num_eq_xx(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(num_eq_xx(sc, x, y));}
+
+s7_pointer num_eq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  s7_pointer arg1, arg2;
+  if (args != 2) return(func);
+  arg1 = cadr(expr);
+  arg2 = caddr(expr);
+  if ((is_pair(arg1)) && (has_fn(arg1)) && (fn_proc(arg1) == g_add_3)) set_fn_direct(arg1, g_add_3_wrapped);
+  if (is_t_integer(arg2)) return(sc->num_eq_xi);
+  return((is_t_integer(arg1)) ? sc->num_eq_ix : sc->num_eq_2);
+}
+
+
+/* ---------------------------------------- < ---------------------------------------- */
+static bool lt_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (has_active_methods(sc, x))
+    return(find_and_apply_method(sc, x, sc->lt_symbol, list_2(sc, x, y)) != sc->F); /* not plist */
+  wrong_type_error_nr(sc, sc->lt_symbol, 1, x, sc->type_names[T_REAL]);
+  return(false);
+}
+
+static bool lt_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (has_active_methods(sc, y))
+    return(find_and_apply_method(sc, y, sc->lt_symbol, list_2(sc, x, y)) != sc->F);
+  wrong_type_error_nr(sc, sc->lt_symbol, 2, y, sc->type_names[T_REAL]);
+  return(false);
+}
+
+bool lt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (type(x) == type(y))
+    {
+      if (is_t_integer(x))
+	return(integer(x) < integer(y));
+      if (is_t_real(x))
+	return(real(x) < real(y));
+      if (is_t_ratio(x))
+	return(fraction(x) < fraction(y));
+    }
+  switch (type(x))
+    {
+    case T_INTEGER:
+      switch (type(y))
+	{
+	case T_RATIO:	return(integer(x) < fraction(y)); /* ?? */
+	case T_REAL:	return(integer(x) < real(y));
+	default: return(lt_out_y(sc, x, y));
+	}
+      break;
+    case T_RATIO:
+      switch (type(y))
+	{
+	case T_INTEGER: return(fraction(x) < integer(y));
+	case T_REAL:    return(fraction(x) < real(y));
+	default: return(lt_out_y(sc, x, y));
+	}
+    case T_REAL:
+      switch (type(y))
+	{
+	case T_INTEGER: return(real(x) < integer(y));
+	case T_RATIO:	return(real(x) < fraction(y));
+	default: return(lt_out_y(sc, x, y));
+	}
+      break;
+
+    default: return(lt_out_x(sc, x, y));
+    }
+  return(true);
+}
+
+s7_pointer g_less(s7_scheme *sc, s7_pointer args)
+{
+
+  s7_pointer x = car(args), p = cdr(args);
+  if (is_null(cdr(p)))
+    return(make_boolean(sc, lt_b_7pp(sc, x, car(p))));
+
+  for (; is_pair(p); p = cdr(p))
+    {
+      if (!lt_b_7pp(sc, x, car(p)))
+	{
+	  for (p = cdr(p); is_pair(p); p = cdr(p))
+	    if (!is_real_via_method(sc, car(p)))
+	      wrong_type_error_nr(sc, sc->lt_symbol, position_of(p, args), car(p), sc->type_names[T_REAL]);
+	  return(sc->F);
+	}
+      x = car(p);
+    }
+  return(sc->T);
+}
+
+static bool ratio_lt_pi(s7_pointer x, s7_int y)
+{
+  if ((y >= 0) && (numerator(x) < 0))
+    return(true);
+  if ((y <= 0) && (numerator(x) > 0))
+    return(false);
+  if (denominator(x) < S7_INT32_MAX)
+    return(numerator(x) < (y * denominator(x)));
+  return(fraction(x) < y);
+}
+
+s7_pointer g_less_x0(s7_scheme *sc, s7_pointer args)
+{
+  const s7_pointer x = car(args);
+  if (is_t_integer(x))
+    return(make_boolean(sc, integer(x) < 0));
+  if (is_small_real(x))
+    return(make_boolean(sc, is_negative(sc, x)));
+  return(method_or_bust(sc, x, sc->lt_symbol, args, sc->type_names[T_REAL], 1));
+}
+
+s7_pointer g_less_xi(s7_scheme *sc, s7_pointer args)
+{
+  const s7_int y = integer(cadr(args));
+  const s7_pointer x = car(args);
+
+  if (is_t_integer(x))
+    return(make_boolean(sc, integer(x) < y));
+  if (is_t_real(x))
+    return(make_boolean(sc, real(x) < y));
+  if (is_t_ratio(x))
+    return(make_boolean(sc, ratio_lt_pi(x, y)));
+  return(method_or_bust(sc, x, sc->lt_symbol, args, sc->type_names[T_REAL], 1));
+}
+
+s7_pointer g_less_xf(s7_scheme *sc, s7_pointer args)
+{
+  const s7_double y = real(cadr(args)); /* chooser below checks is_t_real(y) */
+  const s7_pointer x = car(args);
+
+  if (is_t_real(x))
+    return(make_boolean(sc, real(x) < y));
+  if (is_t_integer(x))
+    return(make_boolean(sc, integer(x) < y));
+  if (is_t_ratio(x))
+    return(make_boolean(sc, fraction(x) < y));
+  return(method_or_bust(sc, x, sc->lt_symbol, args, sc->type_names[T_REAL], 1));
+}
+
+s7_pointer lt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, lt_b_7pp(sc, x, y)));}
+
+s7_pointer s7i_lt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(lt_p_pp(sc, x, y));}
+
+bool lt_b_ii(s7_int i1, s7_int i2) {return(i1 < i2);}
+bool lt_b_dd(s7_double i1, s7_double i2) {return(i1 < i2);}
+s7_pointer lt_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 < x2));}
+s7_pointer lt_p_ii(s7_scheme *sc, s7_int x1, s7_int x2) {return(make_boolean(sc, x1 < x2));}
+
+bool lt_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
+{
+  if (is_t_integer(x)) return(integer(x) < y);
+  if (is_t_real(x))  return(real(x) < y);
+  if (is_t_ratio(x)) return(ratio_lt_pi(x, y));
+  return(lt_out_x(sc, x, make_integer(sc, y)));
+}
+
+s7_pointer lt_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) {return(make_boolean(sc, lt_b_pi(sc, x, y)));}
+
+s7_pointer less_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  s7_pointer arg2;
+  if (args != 2) return(func);
+  arg2 = caddr(expr);
+  if (is_t_integer(arg2))
+    {
+      if (integer(arg2) == 0)
+	return(sc->less_x0);
+      if ((integer(arg2) < S7_INT32_MAX) && (integer(arg2) > S7_INT32_MIN))
+	return(sc->less_xi);
+    }
+  if (is_t_real(arg2))
+    return(sc->less_xf);
+  return(sc->less_2);
+}
+
+
+/* ---------------------------------------- <= ---------------------------------------- */
+static bool leq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (has_active_methods(sc, x))
+    return(find_and_apply_method(sc, x, sc->leq_symbol, list_2(sc, x, y)) != sc->F); /* not plist */
+  wrong_type_error_nr(sc, sc->leq_symbol, 1, x, sc->type_names[T_REAL]);
+  return(false);
+}
+
+static bool leq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (has_active_methods(sc, y))
+    return(find_and_apply_method(sc, y, sc->leq_symbol, list_2(sc, x, y)) != sc->F);
+  wrong_type_error_nr(sc, sc->leq_symbol, 2, y, sc->type_names[T_REAL]);
+  return(false);
+}
+
+bool leq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (type(x) == type(y))
+    {
+      if (is_t_integer(x))
+	return(integer(x) <= integer(y));
+      if (is_t_real(x))
+	return(real(x) <= real(y));
+      if (is_t_ratio(x))
+	return(fraction(x) <= fraction(y));
+    }
+  switch (type(x))
+    {
+    case T_INTEGER:
+      switch (type(y))
+	{
+	case T_RATIO:	return(integer(x) <= fraction(y)); /* ?? */
+	case T_REAL:	return(integer(x) <= real(y));
+	default: return(leq_out_y(sc, x, y));
+	}
+      break;
+    case T_RATIO:
+      switch (type(y))
+	{
+	case T_INTEGER: return(fraction(x) <= integer(y));
+	case T_REAL:    return(fraction(x) <= real(y));
+	default: return(leq_out_y(sc, x, y));
+	}
+    case T_REAL:
+      switch (type(y))
+	{
+	case T_INTEGER: return(real(x) <= integer(y));
+	case T_RATIO:	return(real(x) <= fraction(y));
+	default: return(leq_out_y(sc, x, y));
+	}
+      break;
+
+    default: return(leq_out_x(sc, x, y));
+    }
+  return(true);
+}
+
+s7_pointer g_less_or_equal(s7_scheme *sc, s7_pointer args)
+{
+
+  s7_pointer x = car(args), p = cdr(args);
+
+  if (is_null(cdr(p)))
+    return(make_boolean(sc, leq_b_7pp(sc, x, car(p))));
+  for (; is_pair(p); x = car(p), p = cdr(p))
+    if (!leq_b_7pp(sc, x, car(p)))
+      {
+	for (p = cdr(p); is_pair(p); p = cdr(p))
+	  if (!is_real_via_method(sc, car(p)))
+	    wrong_type_error_nr(sc, sc->leq_symbol, position_of(p, args), car(p), sc->type_names[T_REAL]);
+	return(sc->F);
+      }
+  return(sc->T);
+}
+
+s7_pointer leq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, leq_b_7pp(sc, x, y)));}
+bool leq_b_ii(s7_int i1, s7_int i2) {return(i1 <= i2);}
+bool leq_b_dd(s7_double i1, s7_double i2) {return(i1 <= i2);}
+s7_pointer leq_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 <= x2));}
+s7_pointer leq_p_ii(s7_scheme *sc, s7_int x1, s7_int x2) {return(make_boolean(sc, x1 <= x2));}
+
+static bool ratio_leq_pi(s7_pointer x, s7_int y)
+{
+  if ((y >= 0) && (numerator(x) <= 0))
+    return(true);
+  if ((y <= 0) && (numerator(x) > 0))
+    return(false);
+  if (denominator(x) < S7_INT32_MAX)
+    return(numerator(x) <= (y * denominator(x)));
+  return(fraction(x) <= y);
+}
+
+s7_pointer g_leq_xi(s7_scheme *sc, s7_pointer args)
+{
+  const s7_int y = integer(cadr(args));
+  const s7_pointer x = car(args);
+
+  if (is_t_integer(x))
+    return(make_boolean(sc, integer(x) <= y));
+  if (is_t_real(x))
+    return(make_boolean(sc, real(x) <= y));
+  if (is_t_ratio(x))
+    return(make_boolean(sc, ratio_leq_pi(x, y)));
+  return(method_or_bust(sc, x, sc->leq_symbol, args, sc->type_names[T_REAL], 1));
+}
+
+bool leq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
+{
+  if (is_t_integer(x)) return(integer(x) <= y);
+  if (is_t_real(x))  return(real(x) <= y);
+  if (is_t_ratio(x)) return(ratio_leq_pi(x, y));
+  if (has_active_methods(sc, x))
+    return(find_and_apply_method(sc, x, sc->leq_symbol, list_2(sc, x, make_integer(sc, y)))); /* not plist */
+  wrong_type_error_nr(sc, sc->leq_symbol, 1, x, sc->type_names[T_REAL]);
+#ifdef __TINYC__
+  return(false);
+#endif
+}
+
+s7_pointer leq_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) {return(make_boolean(sc, leq_b_pi(sc, x, y)));}
+
+/* bridge for g_leq_2 migration */
+bool s7i_leq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(leq_b_7pp(sc, x, y));}
+
+s7_pointer g_leq_ixx(s7_scheme *sc, s7_pointer args)
+{
+  const s7_pointer nums = cdr(args);
+  if (is_t_integer(car(nums)))
+    {
+      if (integer(car(args)) > integer(car(nums)))
+	{
+	  if (!is_real_via_method(sc, cadr(nums)))
+	    wrong_type_error_nr(sc, sc->leq_symbol, 3, cadr(nums), sc->type_names[T_REAL]);
+	  return(sc->F);
+	}
+      if (is_t_integer(cadr(nums)))
+	return((integer(car(nums)) > integer(cadr(nums))) ? sc->F : sc->T);
+    }
+  return(g_less_or_equal(sc, args));
+}
+
+s7_pointer leq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  if (args == 2)
+    {
+      const s7_pointer arg2 = caddr(expr);
+      if ((is_t_integer(arg2)) && (integer(arg2) < S7_INT32_MAX) && (integer(arg2) > S7_INT32_MIN))
+	return(sc->leq_xi);
+      return(sc->leq_2);
+    }
+  if ((args == 3) && (is_t_integer(cadr(expr))))
+    return(sc->leq_ixx);
+  return(func);
+}
+
+
+/* ---------------------------------------- > ---------------------------------------- */
+static bool gt_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (has_active_methods(sc, x))
+    return(find_and_apply_method(sc, x, sc->gt_symbol, list_2(sc, x, y)) != sc->F); /* not plist */
+  wrong_type_error_nr(sc, sc->gt_symbol, 1, x, sc->type_names[T_REAL]);
+  return(false);
+}
+
+static bool gt_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (has_active_methods(sc, y))
+    return(find_and_apply_method(sc, y, sc->gt_symbol, list_2(sc, x, y)) != sc->F);
+  wrong_type_error_nr(sc, sc->gt_symbol, 2, y, sc->type_names[T_REAL]);
+  return(false);
+}
+
+bool gt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (type(x) == type(y))
+    {
+      if (is_t_integer(x))
+	return(integer(x) > integer(y));
+      if (is_t_real(x))
+	return(real(x) > real(y));
+      if (is_t_ratio(x))
+	return(fraction(x) > fraction(y));
+    }
+  switch (type(x))
+    {
+    case T_INTEGER:
+      switch (type(y))
+	{
+	case T_RATIO:	return(integer(x) > fraction(y)); /* ?? */
+	case T_REAL:	return(integer(x) > real(y));
+	default: return(gt_out_y(sc, x, y));
+	}
+      break;
+    case T_RATIO:
+      switch (type(y))
+	{
+	case T_INTEGER: return(fraction(x) > integer(y));
+	case T_REAL:    return(fraction(x) > real(y));
+	default: return(gt_out_y(sc, x, y));
+	}
+    case T_REAL:
+      switch (type(y))
+	{
+	case T_INTEGER: return(real(x) > integer(y));
+	case T_RATIO:	return(real(x) > fraction(y));
+	default: return(gt_out_y(sc, x, y));
+	}
+      break;
+
+    default: return(gt_out_x(sc, x, y));
+    }
+  return(true);
+}
+
+s7_pointer g_greater(s7_scheme *sc, s7_pointer args)
+{
+
+  s7_pointer x = car(args), p = cdr(args);
+
+  if (is_null(cdr(p)))
+    return(make_boolean(sc, gt_b_7pp(sc, x, car(p))));
+
+  for (; is_pair(p); x = car(p), p = cdr(p))
+    if (!gt_b_7pp(sc, x, car(p)))
+      {
+	for (p = cdr(p); is_pair(p); p = cdr(p))
+	  if (!is_real_via_method(sc, car(p)))
+	    wrong_type_error_nr(sc, sc->gt_symbol, position_of(p, args), car(p), sc->type_names[T_REAL]);
+	return(sc->F);
+      }
+  return(sc->T);
+}
+
+s7_pointer g_greater_xi(s7_scheme *sc, s7_pointer args)
+{
+  const s7_int y = integer(cadr(args));
+  const s7_pointer x = car(args);
+
+  if (is_t_integer(x))
+    return(make_boolean(sc, integer(x) > y));
+  if (is_t_real(x))
+    return(make_boolean(sc, real(x) > y));
+  if (is_t_ratio(x))
+    return(make_boolean(sc, !ratio_leq_pi(x, y)));
+  return(method_or_bust(sc, x, sc->gt_symbol, args, a_number_string, 1));
+}
+
+s7_pointer g_greater_xf(s7_scheme *sc, s7_pointer args)
+{
+  const s7_double y = real(cadr(args));
+  const s7_pointer x = car(args);
+
+  if (is_t_real(x))
+    return(make_boolean(sc, real(x) > y));
+
+  switch (type(x))
+    {
+    case T_INTEGER:
+      return(make_boolean(sc, integer(x) > y));
+    case T_RATIO:
+      /* (> 9223372036854775807/9223372036854775806 1.0) */
+      if (denominator(x) < S7_INT32_MAX) /* y range check was handled in greater_chooser */
+	return(make_boolean(sc, (numerator(x) > (y * denominator(x)))));
+      return(make_boolean(sc, fraction(x) > y));
+
+    default:
+      return(method_or_bust(sc, x, sc->gt_symbol, args, a_number_string, 1));
+    }
+  return(sc->T);
+}
+
+s7_pointer gt_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, gt_b_7pp(sc, x, y)));}
+bool gt_b_ii(s7_int i1, s7_int i2) {return(i1 > i2);}
+bool gt_b_dd(s7_double i1, s7_double i2) {return(i1 > i2);}
+s7_pointer gt_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 > x2));}
+s7_pointer gt_p_ii(s7_scheme *sc, s7_int x1, s7_int x2) {return(make_boolean(sc, x1 > x2));}
+
+bool gt_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
+{
+  if (is_t_integer(x)) return(integer(x) > y);
+  if (is_t_real(x))  return(real(x) > y);
+  if (is_t_ratio(x)) return(!ratio_leq_pi(x, y));
+  return(gt_out_x(sc, x, make_integer(sc, y)));
+}
+
+s7_pointer gt_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) {return(make_boolean(sc, gt_b_pi(sc, x, y)));}
+
+s7_pointer g_greater_2(s7_scheme *sc, s7_pointer args)
+{
+  /* ridiculous repetition, but overheads are killing this poor thing */
+  const s7_pointer x = car(args), y = cadr(args);
+  if (type(x) == type(y))
+    {
+      if (is_t_integer(x)) return(make_boolean(sc, integer(x) > integer(y)));
+      if (is_t_real(x))    return(make_boolean(sc, real(x) > real(y)));
+      if (is_t_ratio(x))   return(make_boolean(sc, fraction(x) > fraction(y)));
+    }
+  switch (type(x))
+    {
+    case T_INTEGER:
+      switch (type(y))
+	{
+	case T_RATIO:
+	  return(gt_p_pp(sc, x, y));
+	case T_REAL:
+	  return(make_boolean(sc, integer(x) > real(y)));
+	default:        return(make_boolean(sc, gt_out_y(sc, x, y)));
+	}
+      break;
+    case T_RATIO:
+      return(gt_p_pp(sc, x, y));
+    case T_REAL:
+      switch (type(y))
+	{
+	case T_INTEGER: return(make_boolean(sc, real(x) > integer(y)));
+	case T_RATIO:   return(make_boolean(sc, real(x) > fraction(y)));
+	default:        return(make_boolean(sc, gt_out_y(sc, x, y)));
+	}
+      break;
+
+    default:            return(make_boolean(sc, gt_out_x(sc, x, y)));
+    }
+  return(sc->T);
+}
+
+s7_pointer greater_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  s7_pointer arg2;
+  if (args != 2) return(func);
+  arg2 = caddr(expr);
+  if ((is_t_integer(arg2)) && (integer(arg2) < S7_INT32_MAX) && (integer(arg2) > S7_INT32_MIN))
+    return(sc->greater_xi);
+  if ((is_t_real(arg2)) && (real(arg2) < S7_INT32_MAX) && (real(arg2) > S7_INT32_MIN))
+    return(sc->greater_xf);
+  return(sc->greater_2);
+}
+
+
+/* ---------------------------------------- >= ---------------------------------------- */
+static bool geq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (!has_active_methods(sc, x))
+    wrong_type_error_nr(sc, sc->geq_symbol, 1, x, sc->type_names[T_REAL]);
+  return(find_and_apply_method(sc, x, sc->geq_symbol, list_2(sc, x, y)) != sc->F);   /* not plist */
+}
+
+static bool geq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (!has_active_methods(sc, y))
+    wrong_type_error_nr(sc, sc->geq_symbol, 2, y, sc->type_names[T_REAL]);
+  return(find_and_apply_method(sc, y, sc->geq_symbol, list_2(sc, x, y)) != sc->F);   /* not plist */
+}
+
+bool geq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
+{
+  if (type(x) == type(y))
+    {
+      if (is_t_integer(x))
+	return(integer(x) >= integer(y));
+      if (is_t_real(x))
+	return(real(x) >= real(y));
+      if (is_t_ratio(x))
+	return(fraction(x) >= fraction(y));
+    }
+  switch (type(x))
+    {
+    case T_INTEGER:
+      switch (type(y))
+	{
+	case T_RATIO:	return(integer(x) >= fraction(y)); /* ?? */
+	case T_REAL:	return(integer(x) >= real(y));
+	default: return(geq_out_y(sc, x, y));
+	}
+      break;
+    case T_RATIO:
+      switch (type(y))
+	{
+	case T_INTEGER: return(fraction(x) >= integer(y));
+	case T_REAL:    return(fraction(x) >= real(y));
+	default: return(geq_out_y(sc, x, y));
+	}
+    case T_REAL:
+      switch (type(y))
+	{
+	case T_INTEGER: return(real(x) >= integer(y));
+	case T_RATIO:	return(real(x) >= fraction(y));
+	default: return(geq_out_y(sc, x, y));
+	}
+      break;
+
+    default: return(geq_out_x(sc, x, y));
+    }
+  return(true);
+}
+
+s7_pointer g_greater_or_equal(s7_scheme *sc, s7_pointer args)
+{
+
+  s7_pointer x = car(args), p = cdr(args);
+  if (is_null(cdr(p)))
+    return(make_boolean(sc, geq_b_7pp(sc, x, car(p))));
+
+  for (; is_pair(p); x = car(p), p = cdr(p))
+    if (!geq_b_7pp(sc, x, car(p)))
+      {
+	for (p = cdr(p); is_pair(p); p = cdr(p))
+	  if (!is_real_via_method(sc, car(p)))
+	    wrong_type_error_nr(sc, sc->geq_symbol, position_of(p, args), car(p), sc->type_names[T_REAL]);
+	return(sc->F);
+      }
+  return(sc->T);
+}
+
+s7_pointer geq_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(make_boolean(sc, geq_b_7pp(sc, x, y)));}
+bool geq_b_ii(s7_int i1, s7_int i2) {return(i1 >= i2);}
+bool geq_b_dd(s7_double i1, s7_double i2) {return(i1 >= i2);}
+s7_pointer geq_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_boolean(sc, x1 >= x2));}
+s7_pointer geq_p_ii(s7_scheme *sc, s7_int x1, s7_int x2) {return(make_boolean(sc, x1 >= x2));}
+
+/* bridge for g_geq_2 migration */
+bool s7i_geq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(geq_b_7pp(sc, x, y));}
+
+s7_pointer g_geq_xf(s7_scheme *sc, s7_pointer args)
+{
+  s7_double y = real(cadr(args));
+  s7_pointer x = car(args);
+  return(make_boolean(sc, ((is_t_real(x)) ? (real(x) >= y) : geq_b_7pp(sc, car(args), cadr(args)))));
+}
+
+s7_pointer g_geq_xi(s7_scheme *sc, s7_pointer args)
+{
+  const s7_int y = integer(cadr(args));
+  const s7_pointer x = car(args);
+
+  if (is_t_integer(x))
+    return(make_boolean(sc, integer(x) >= y));
+  if (is_t_real(x))
+    return(make_boolean(sc, real(x) >= y));
+  if (is_t_ratio(x))
+    return(make_boolean(sc, !ratio_lt_pi(x, y)));
+  return(method_or_bust(sc, x, sc->geq_symbol, args, sc->type_names[T_REAL], 1));
+}
+
+bool geq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
+{
+  if (is_t_integer(x)) return(integer(x) >= y);
+  if (is_t_real(x))  return(real(x) >= y);
+  if (is_t_ratio(x)) return(!ratio_lt_pi(x, y));
+  if (!has_active_methods(sc, x))
+    wrong_type_error_nr(sc, sc->geq_symbol, 1, x, sc->type_names[T_REAL]);
+  return(find_and_apply_method(sc, x, sc->geq_symbol, list_2(sc, x, make_integer(sc, y))));   /* not plist */
+}
+
+s7_pointer geq_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) {return(make_boolean(sc, geq_b_pi(sc, x, y)));}
+
+s7_pointer geq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  s7_pointer arg2;
+  if (args != 2) return(func);
+  arg2 = caddr(expr);
+  if ((is_t_integer(arg2)) && (integer(arg2) < S7_INT32_MAX) && (integer(arg2) > S7_INT32_MIN))
+    return(sc->geq_xi);
+  if ((is_t_real(arg2)) && (real(arg2) < S7_INT32_MAX) && (real(arg2) > S7_INT32_MIN))
+    return(sc->geq_xf);
+  return(sc->geq_2);
+}
+
+/* numpred functions migrated from s7.c */
 s7_double s7_real_part(s7_pointer x)
 {
   switch(type(x))
