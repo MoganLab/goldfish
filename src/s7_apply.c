@@ -36,6 +36,9 @@ s7_pointer copy_tree_with_type(s7_scheme *sc, s7_pointer tree);
 s7_pointer copy_tree(s7_scheme *sc, s7_pointer tree);
 
 #include "s7_apply.h"
+s7_pointer find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol);
+s7_pointer apply_method_closure(s7_scheme *sc, s7_pointer func, s7_pointer args);
+no_return void missing_method_error_nr(s7_scheme *sc, s7_pointer method, s7_pointer obj);
 void s7i_check_free_heap_size(s7_scheme *sc, s7_int size);
 #define check_free_heap_size(Sc, Size) s7i_check_free_heap_size((Sc), (Size))
 
@@ -897,3 +900,176 @@ s7_pointer g_apply_values(s7_scheme *sc, s7_pointer args)
   return(splice_in_values(sc, arg));
   /* return(s7_values(sc, x)); *//* g_values == s7_values */
 }
+
+/* Functions migrated from src/s7.c */
+s7_pointer s7_method(s7_scheme *sc, s7_pointer obj, s7_pointer method)
+{
+  if (has_active_methods(sc, obj)) return(find_method_with_let(sc, obj, method));
+  return(sc->undefined);
+}
+
+s7_pointer apply_boolean_method(s7_scheme *sc, s7_pointer obj, s7_pointer method)
+{
+  s7_pointer func = find_method_with_let(sc, obj, method);
+  if (func == sc->undefined) return(sc->F);
+  return(s7_apply_function(sc, func, set_mlist_1(sc, obj))); /* plist here and below will probably not work (_pp case known bad) */
+}
+
+s7_pointer s7i_apply_boolean_method(s7_scheme *sc, s7_pointer obj, s7_pointer method)
+{
+  return apply_boolean_method(sc, obj, method);
+}
+
+s7_pointer find_and_apply_method(s7_scheme *sc, s7_pointer obj, s7_pointer sym, s7_pointer args) /* slower if inline */
+{
+  s7_pointer func = find_method_with_let(sc, obj, sym); /* perhaps find_and_apply_c_object_method for g_c_object_let */
+  /* fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(args)); */
+  if (is_closure(func)) return(apply_method_closure(sc, func, args));
+  if (func == sc->undefined) missing_method_error_nr(sc, sym, obj);
+  if ((S7_DEBUGGING) && (func == global_value(sym))) {fprintf(stderr, "loop in %s?\n", __func__); if (sc->stop_at_error) abort();}
+  return(s7_apply_function(sc, func, args));
+}
+
+s7_pointer method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ, int32_t num)
+{
+  if (!has_active_methods(sc, obj)) wrong_type_error_nr(sc, method, num, obj, typ);
+  return(find_and_apply_method(sc, obj, method, args));
+}
+
+s7_pointer s7i_method_or_bust(s7_scheme *sc, s7_pointer obj, const char *method_name,
+			      s7_pointer args, const char *type_name, s7_int arg_pos)
+{
+  return(method_or_bust(sc, obj,
+			s7_make_symbol(sc, method_name),
+			args,
+			wrap_string(sc, type_name, safe_strlen(type_name)),
+			(int32_t)arg_pos));
+}
+
+bool s7i_method_or_bust_bool(s7_scheme *sc, s7_pointer obj, const char *method_name,
+			     s7_pointer args, const char *type_name, s7_int arg_pos)
+{
+  return(s7i_method_or_bust(sc, obj, method_name, args, type_name, arg_pos) != sc->F);
+}
+
+s7_pointer mutable_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ, int32_t num)
+{
+  if (has_active_methods(sc, obj)) return(find_and_apply_method(sc, obj, method, args));
+  if (sc->type_names[type(obj)] != typ) wrong_type_error_nr(sc, method, num, obj, typ);
+  if (!is_immutable(obj)) wrong_type_error_nr(sc, method, num, obj, typ);
+  immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, method, obj));
+  return(NULL);
+}
+
+s7_pointer mutable_method_or_bust_ppp(s7_scheme *sc, s7_pointer obj, s7_pointer method,
+					     s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer typ, int32_t num)
+{
+  return(mutable_method_or_bust(sc, obj, method, set_qlist_3(sc, x1, x2, x3), typ, num)); /* was list_3, plist_3 not safe */
+}
+
+s7_pointer method_or_bust_p(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer typ)
+{
+  if (!has_active_methods(sc, obj)) sole_arg_wrong_type_error_nr(sc, method, obj, typ);
+  return(find_and_apply_method(sc, obj, method, set_mlist_1(sc, obj)));
+}
+
+s7_pointer method_or_bust_pp(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer x1, s7_pointer x2, s7_pointer typ, int32_t num)
+{
+  if (!has_active_methods(sc, obj)) wrong_type_error_nr(sc, method, num, obj, typ);
+  return(find_and_apply_method(sc, obj, method, set_mlist_2(sc, x1, x2)));
+}
+
+s7_pointer methods_or_bust_pp(s7_scheme *sc, s7_pointer obj, s7_pointer method1, s7_pointer method2, s7_pointer x1, s7_pointer x2, s7_pointer typ, int32_t num)
+{ /* this is for the memq/memv and assq/assv equivalence in r7rs */
+  s7_pointer func;
+  if (!has_active_methods(sc, obj)) wrong_type_error_nr(sc, method1, num, obj, typ);
+  func = find_method_with_let(sc, obj, method1);
+  if (func == sc->undefined) func = find_method_with_let(sc, obj, method2);
+  if (func == sc->undefined) missing_method_error_nr(sc, method1, obj);
+  return(s7_apply_function(sc, func, set_mlist_2(sc, x1, x2)));
+}
+
+s7_pointer method_or_bust_ppp(s7_scheme *sc, s7_pointer obj, s7_pointer method,
+				     s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer typ, int32_t num)
+{
+  if (!has_active_methods(sc, obj)) wrong_type_error_nr(sc, method, num, obj, typ);
+  return(find_and_apply_method(sc, obj, method, set_qlist_3(sc, x1, x2, x3))); /* was list_3, plist not safe */
+}
+
+s7_pointer method_or_bust_with_type_and_loc_pp(s7_scheme *sc, s7_pointer obj, s7_pointer method,
+						      s7_pointer x1, s7_pointer x2, s7_pointer typ, int32_t num)
+{
+  int32_t loc = sc->error_argnum + num;
+  sc->error_argnum = 0;
+  if (!has_active_methods(sc, obj)) wrong_type_error_nr(sc, method, loc, obj, typ);
+  return(find_and_apply_method(sc, obj, method, set_mlist_2(sc, x1, x2)));
+}
+
+s7_pointer sole_arg_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ)
+{
+  if (!has_active_methods(sc, obj))  sole_arg_wrong_type_error_nr(sc, method, obj, typ);
+  return(find_and_apply_method(sc, obj, method, args));
+}
+
+s7_pointer s7i_sole_arg_method_or_bust(s7_scheme *sc, s7_pointer obj, const char *method_name, s7_pointer args, const char *type_name)
+{
+  return(sole_arg_method_or_bust(sc, obj, s7_make_symbol(sc, method_name), args, wrap_string(sc, type_name, safe_strlen(type_name))));
+}
+
+bool s7i_sole_arg_method_or_bust_bool(s7_scheme *sc, s7_pointer obj, const char *method_name, s7_pointer args, const char *type_name)
+{
+  return s7i_sole_arg_method_or_bust(sc, obj, method_name, args, type_name) != sc->F;
+}
+
+s7_pointer vector_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ, int32_t num)
+{
+  if (!has_active_methods(sc, obj)) type_error_nr(sc, method, num, obj, typ);
+  return(find_and_apply_method(sc, obj, method, args));
+}
+
+s7_pointer s7i_vector_method_or_bust(s7_scheme *sc, s7_pointer obj, const char *method_name,
+                                     s7_pointer args, const char *type_name, s7_int arg_pos)
+{
+  return(vector_method_or_bust(sc, obj,
+                               s7_make_symbol(sc, method_name),
+                               args,
+                               wrap_string(sc, type_name, safe_strlen(type_name)),
+                               (int32_t)arg_pos));
+}
+
+static s7_pointer vector_sole_arg_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ)
+{
+  if (!has_active_methods(sc, obj)) sole_arg_type_error_nr(sc, method, obj, typ);
+  return(find_and_apply_method(sc, obj, method, args));
+}
+
+s7_pointer s7i_vector_sole_arg_method_or_bust(s7_scheme *sc, s7_pointer obj, const char *method_name, s7_pointer args, const char *type_name)
+{
+  return(vector_sole_arg_method_or_bust(sc, obj, s7_make_symbol(sc, method_name), args, wrap_string(sc, type_name, safe_strlen(type_name))));
+}
+
+s7_pointer vector_method_or_bust_p(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer typ)
+{
+  if (!has_active_methods(sc, obj)) sole_arg_type_error_nr(sc, method, obj, typ);
+  return(find_and_apply_method(sc, obj, method, set_mlist_1(sc, obj)));
+}
+
+s7_pointer s7i_vector_method_or_bust_p(s7_scheme *sc, s7_pointer obj, const char *method_name, const char *type_name)
+{
+  return(vector_method_or_bust_p(sc, obj, s7_make_symbol(sc, method_name), wrap_string(sc, type_name, safe_strlen(type_name))));
+}
+
+s7_pointer vector_method_or_bust_pp(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer x1, s7_pointer x2, s7_pointer typ, int32_t num)
+{
+  if (!has_active_methods(sc, obj)) type_error_nr(sc, method, num, obj, typ);
+  return(find_and_apply_method(sc, obj, method, set_mlist_2(sc, x1, x2)));
+}
+
+s7_pointer vector_method_or_bust_ppp(s7_scheme *sc, s7_pointer obj, s7_pointer method,
+					     s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer typ, int32_t num)
+{
+  if (!has_active_methods(sc, obj)) type_error_nr(sc, method, num, obj, typ);
+  return(find_and_apply_method(sc, obj, method, set_qlist_3(sc, x1, x2, x3)));
+}
+
+s7_double s7i_default_rationalize_error(s7_scheme *sc) {return(sc->default_rationalize_error);}
