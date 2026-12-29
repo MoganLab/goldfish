@@ -43,4 +43,20 @@ s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function
 void s7_define_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc);
 void s7_define_safe_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc);
 void s7_define_typed_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc, s7_pointer signature);
+s7_pointer apply_c_function(s7_scheme *sc, s7_pointer func, s7_pointer args);
+s7_pointer apply_c_function_unopt(s7_scheme *sc, s7_pointer func, s7_pointer args);
+void apply_c_rst_no_req_function(s7_scheme *sc);
+void apply_c_macro(s7_scheme *sc);
+void apply_syntax(s7_scheme *sc);
+void apply_vector(s7_scheme *sc);
+void apply_string(s7_scheme *sc);
+bool apply_pair(s7_scheme *sc);
+void apply_hash_table(s7_scheme *sc);
+void apply_let(s7_scheme *sc);
+void apply_iterator(s7_scheme *sc);
+void inline_apply_lambda(s7_scheme *sc);
+void op_f(s7_scheme *sc);
+void op_f_a(s7_scheme *sc);
+void op_f_aa(s7_scheme *sc);
+void op_f_np(s7_scheme *sc);
 #endif
