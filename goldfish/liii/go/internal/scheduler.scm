@@ -222,7 +222,11 @@
         (if (not (eq? result tag))
           result
           (begin
-            (set! *next-watch-id* (+ id 1))
+            ;; 重试复用旧 id 时不得让 *next-watch-id* 回退，避免与仍在挂起的
+            ;; 其它 fiber 的 watcher id 冲突
+            (when (> (+ id 1) *next-watch-id*)
+              (set! *next-watch-id* (+ id 1))
+            ) ;when
             (call/cc
               (lambda (k)
                 (set! *real-chan-suspended* (+ *real-chan-suspended* 1))

@@ -18,13 +18,15 @@
 #define LIII_GO_HPP
 
 #include "s7.h"
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
-#include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace goldfish {
@@ -85,6 +87,11 @@ struct SelectWaiter {
 // on_fire 回调用于事件驱动联动：gate fire 时唤醒空闲 worker 进调度器消费事件
 class GoGate {
 public:
+  // 跨会话唯一身份：不同 worker 各自持有独立的 GoGate 实例与本地自增的
+  // watcher id，交接完成状态必须按 (gate uid, id) 区分，避免不同会话复用
+  // 相同的整数 id 时互相误判完成。
+  uint64_t uid () const { return uid_; }
+
   void fire (int64_t id) {
     {
       std::lock_guard<std::mutex> lock (mtx);
@@ -123,11 +130,15 @@ public:
   }
 
 private:
-  std::mutex              mtx;
-  std::condition_variable cv;
-  std::deque<int64_t>     fired;
-  std::mutex              fire_mtx;
-  std::function<void ()>  on_fire;
+  static uint64_t next_uid () { return ++uid_counter_; }
+
+  uint64_t                            uid_= next_uid ();
+  inline static std::atomic<uint64_t> uid_counter_{0};
+  std::mutex                          mtx;
+  std::condition_variable             cv;
+  std::deque<int64_t>                 fired;
+  std::mutex                          fire_mtx;
+  std::function<void ()>              on_fire;
 };
 
 class GoldfishChannel {
@@ -206,9 +217,14 @@ private:
   std::deque<WatchEntry> watch_recv_entries;
   std::deque<WatchEntry> watch_send_entries;
 
-  // fiber↔fiber 交接的完成记账：载荷被 recv watcher 取走时记录 send 的 id，
-  // send fiber 唤醒后以同 id 重试时据此确认完成，不再重发载荷
-  std::unordered_set<int64_t> completed_send_ids;
+  // fiber 交接的完成记账（键为 (gate uid, watcher id)）：
+  // - completed_sends：send watcher 的载荷已被取走时置位，send fiber 被唤醒
+  //   后以同 id 重试时据此确认完成并消费标记，不再重发载荷。
+  // - completed_recvs：send 侧直接把载荷投递给挂起的 recv watcher 时暂存在此，
+  //   recv fiber 被唤醒后以同 id 重试时取走载荷并消费标记，保证恰好交付一次。
+  using WatchKey= std::pair<uint64_t, int64_t>;
+  std::map<WatchKey, bool>    completed_sends;
+  std::map<WatchKey, GFValue> completed_recvs;
 };
 
 void        set_goldfish_lib_dir (const std::string& dir);
