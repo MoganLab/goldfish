@@ -73,4 +73,27 @@ char *s7_number_to_string(s7_scheme *sc, s7_pointer obj, s7_int radix);
 #define Q_nan s7_make_signature(sc, 2, sc->is_real_symbol, sc->is_integer_symbol)
 #define H_nan_payload "(nan-payload x) returns the payload associated with the NaN x"
 #define Q_nan_payload s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_real_symbol)
+
+/* Functions migrated from src/s7.c */
+bool s7_is_number(s7_pointer p);
+bool s7_is_complex(s7_pointer p);
+bool s7_is_real(s7_pointer p);
+bool s7_is_rational(s7_pointer p);
+bool s7_is_integer(s7_pointer p);
+bool s7_is_ratio(s7_pointer p);
+s7_pointer s7i_make_integer_unchecked(s7_scheme *sc, s7_int n);
+s7_pointer s7i_make_real_unchecked(s7_scheme *sc, s7_double x);
+s7_pointer s7_make_integer(s7_scheme *sc, s7_int n);
+s7_pointer s7_make_real(s7_scheme *sc, s7_double n);
+s7_pointer make_mutable_real_1(s7_scheme *sc, s7_double n, const char *func, int line);
+s7_pointer s7_make_mutable_real(s7_scheme *sc, s7_double n);
+s7_pointer s7_make_complex(s7_scheme *sc, s7_double a, s7_double b);
+s7_pointer make_complex_raw(s7_scheme *sc, s7_double a, s7_double b);
+s7_pointer make_mutable_complex(s7_scheme *sc, s7_double rl, s7_double im);
+s7_complex s7_to_c_complex(s7_pointer z);
+s7_uint xc_abs_u(s7_int x);
+s7_double s7_number_to_real(s7_scheme *sc, s7_pointer x);
+s7_int s7_number_to_integer(s7_scheme *sc, s7_pointer x);
+void init_pows(void);
+double dpow(int32_t x, int32_t y);
 #endif /* S7_NUMBER_H */

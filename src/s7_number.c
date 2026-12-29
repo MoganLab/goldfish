@@ -35,7 +35,12 @@ extern s7_pointer it_is_negative_string, it_is_too_large_string;
 #define WITH_DTOA 1
 #endif
 #include "s7_number.h"
+double **pepow = NULL;
 #include "s7_dtoa.h"
+#define MAX_POW 64 /* faster startup if 32, but much slower in tbig; also waiting until use to init_pows is faster at startup, but slower in tbig */
+
+#define MAX_POW 64 /* faster startup if 32, but much slower in tbig; also waiting until use to init_pows is faster at startup, but slower in tbig */
+
 enum {XC_OP_ADD, XC_OP_SUB, XC_OP_MUL, XC_OP_DIV};
 void s7i_num_sole_arg_oor(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer descr);
 s7_pointer s7i_wrap_integer(s7_scheme *sc, s7_int n);
@@ -1011,4 +1016,145 @@ char *s7_number_to_string(s7_scheme *sc, s7_pointer obj, s7_int radix)
   char *str = copy_string_with_length((char *)block_data(b), nlen);
   liberate(sc, b);
   return(str);
+}
+
+/* Functions migrated from src/s7.c */
+bool s7_is_number(s7_pointer p)   {return(is_number(p));}
+
+bool s7_is_complex(s7_pointer p)  {return(is_number(p));}
+
+bool s7_is_real(s7_pointer p)     {return(is_real(p));}
+
+bool s7_is_rational(s7_pointer p) {return(is_rational(p));}
+
+bool s7_is_integer(s7_pointer p)
+{
+  return(is_t_integer(p));
+}
+
+bool s7_is_ratio(s7_pointer p)
+{
+  return(is_t_ratio(p));
+}
+
+s7_pointer s7i_make_integer_unchecked(s7_scheme *sc, s7_int n) { return(make_integer_unchecked(sc, n)); }
+
+s7_pointer s7i_make_real_unchecked(s7_scheme *sc, s7_double x) { return(make_real_unchecked(sc, x)); }
+
+s7_pointer s7_make_integer(s7_scheme *sc, s7_int n)
+{
+  s7_pointer new_int;
+  if (is_small_int(n))
+    return(small_int(n));
+  new_cell(sc, new_int, T_INTEGER);
+  set_integer(new_int, n);
+  return(new_int);
+}
+
+s7_pointer s7_make_real(s7_scheme *sc, s7_double n)
+{
+  s7_pointer x;
+  new_cell(sc, x, T_REAL);
+  set_real(x, n);
+  return(x);
+}
+
+s7_pointer make_mutable_real_1(s7_scheme *sc, s7_double n, const char *func, int line)
+{
+  s7_pointer x;
+  new_cell(sc, x, T_REAL | T_MUTABLE);
+  #if S7_DEBUGGING
+
+  x->carrier_line = __LINE__;
+
+  #endif
+  #if S7_DEBUGGING
+
+  x->gc_line = line;
+
+  #endif
+  #if S7_DEBUGGING
+
+  x->gc_func = func;
+
+  #endif
+  set_real(x, n);
+  return(x);
+}
+
+s7_pointer s7_make_mutable_real(s7_scheme *sc, s7_double n)
+{
+  s7_pointer x;
+  new_cell(sc, x, T_REAL | T_MUTABLE);
+  set_real(x, n);
+  return(x);
+}
+
+s7_pointer s7_make_complex(s7_scheme *sc, s7_double a, s7_double b)
+{
+  s7_pointer x;
+  if (b == 0.0)
+    {
+      new_cell(sc, x, T_REAL);
+      set_real(x, a);
+    }
+  else
+    {
+      new_cell(sc, x, T_COMPLEX);
+      set_real_part(x, a);
+      set_imag_part(x, b);
+    }
+  return(x);
+}
+
+s7_pointer make_complex_raw(s7_scheme *sc, s7_double a, s7_double b)
+{
+  s7_pointer x;
+  new_cell(sc, x, T_COMPLEX);
+  set_real_part(x, a);
+  set_imag_part(x, b);
+  return(x);
+}
+
+s7_pointer make_mutable_complex(s7_scheme *sc, s7_double rl, s7_double im)
+{
+  s7_pointer x;
+  new_cell(sc, x, T_COMPLEX | T_MUTABLE); /* do we need to change to real if imag==0? */
+  set_real_part(x, rl);
+  set_imag_part(x, im);
+  return(x);
+}
+
+s7_complex s7_to_c_complex(s7_pointer z)
+{
+#if HAVE_COMPLEX_NUMBERS
+  return(CMPLX(s7_real_part(z), s7_imag_part(z)));
+#else
+  return(0.0);
+#endif
+}
+
+
+s7_uint xc_abs_u(s7_int x) {return((x < 0) ? (s7_uint)(0 - (s7_uint)x) : (s7_uint)x);}
+
+s7_double s7_number_to_real(s7_scheme *sc, s7_pointer x) {return(s7_number_to_real_with_location(sc, x, sc->number_to_real_symbol));}
+
+s7_int s7_number_to_integer(s7_scheme *sc, s7_pointer x) {return(s7_number_to_integer_with_caller(sc, x, "s7_number_to_integer"));}
+
+void init_pows(void)
+{
+  pepow = (double **)Malloc(17 * sizeof(double *));
+  pepow[0] = NULL;
+  pepow[1] = NULL;
+  for (int32_t i = 2; i < 17; i++) pepow[i] = (double *)Malloc((MAX_POW * 2) * sizeof(double));
+  for (int32_t i = 2; i < 17; i++)               /* radix between 2 and 16 */
+    for (int32_t j = -MAX_POW; j < MAX_POW; j++) /* saved exponent between 0 and +/- MAX_POW */
+      pepow[i][j + MAX_POW] = pow((double)i, (double)j);
+}
+
+double dpow(int32_t x, int32_t y)
+{
+  if ((y >= MAX_POW) || (y < -MAX_POW)) /* this can happen */
+    return(pow((double)x, (double)y));
+  return(pepow[x][y + MAX_POW]);
 }

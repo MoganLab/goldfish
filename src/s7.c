@@ -134,6 +134,7 @@
 
 #define S7_MAIN_FILE
 #include "s7.h"
+
 #include "s7_arith_submul.h"
 #include "s7_arith_add.h"
 #include "s7_internal_helpers.h"
@@ -3362,33 +3363,10 @@ s7_complex cpow(s7_complex x, s7_complex y)
   static s7_complex casinh_1(s7_complex z) {return(clog(z + csqrt(1.0 + z * z)));}
 #endif
 
-bool s7_is_number(s7_pointer p)   {return(is_number(p));}
-bool s7_is_complex(s7_pointer p)  {return(is_number(p));}
-bool s7_is_real(s7_pointer p)     {return(is_real(p));}
-bool s7_is_rational(s7_pointer p) {return(is_rational(p));}
 
-bool s7_is_integer(s7_pointer p)
-{
-  return(is_t_integer(p));
-}
 
-bool s7_is_ratio(s7_pointer p)
-{
-  return(is_t_ratio(p));
-}
 
-s7_pointer s7i_make_integer_unchecked(s7_scheme *sc, s7_int n) { return(make_integer_unchecked(sc, n)); }
-s7_pointer s7i_make_real_unchecked(s7_scheme *sc, s7_double x) { return(make_real_unchecked(sc, x)); }
 
-s7_pointer s7_make_integer(s7_scheme *sc, s7_int n)
-{
-  s7_pointer new_int;
-  if (is_small_int(n))
-    return(small_int(n));
-  new_cell(sc, new_int, T_INTEGER);
-  set_integer(new_int, n);
-  return(new_int);
-}
 
 #if S7_DEBUGGING
 #define make_mutable_integer(Sc, N) make_mutable_integer_1(Sc, N, __func__, __LINE__)
@@ -3408,84 +3386,19 @@ s7_pointer make_mutable_integer(s7_scheme *sc, s7_int n)
   return(new_int);
 }
 
-s7_pointer s7_make_real(s7_scheme *sc, s7_double n)
-{
-  s7_pointer x;
-  new_cell(sc, x, T_REAL);
-  set_real(x, n);
-  return(x);
-}
 
 #if S7_DEBUGGING
 #define make_mutable_real(Sc, N) make_mutable_real_1(Sc, N, __func__, __LINE__)
-static s7_pointer make_mutable_real_1(s7_scheme *sc, s7_double n, const char *func, int line)
-{
-  s7_pointer x;
-  new_cell(sc, x, T_REAL | T_MUTABLE);
-  x->carrier_line = __LINE__;
-  x->gc_line = line;
-  x->gc_func = func;
-  set_real(x, n);
-  return(x);
-}
 #else
 #define make_mutable_real(Sc, N) s7_make_mutable_real(Sc, N)
 #endif
 
-s7_pointer s7_make_mutable_real(s7_scheme *sc, s7_double n)
-{
-  s7_pointer x;
-  new_cell(sc, x, T_REAL | T_MUTABLE);
-  set_real(x, n);
-  return(x);
-}
 
-s7_pointer s7_make_complex(s7_scheme *sc, s7_double a, s7_double b)
-{
-  s7_pointer x;
-  if (b == 0.0)
-    {
-      new_cell(sc, x, T_REAL);
-      set_real(x, a);
-    }
-  else
-    {
-      new_cell(sc, x, T_COMPLEX);
-      set_real_part(x, a);
-      set_imag_part(x, b);
-    }
-  return(x);
-}
 
 /* like s7_make_complex, but keeps a zero imaginary part (R7RS: an inexact zero imaginary part is a complex, not a real) */
-s7_pointer make_complex_raw(s7_scheme *sc, s7_double a, s7_double b)
-{
-  s7_pointer x;
-  new_cell(sc, x, T_COMPLEX);
-  set_real_part(x, a);
-  set_imag_part(x, b);
-  return(x);
-}
 
-s7_pointer make_mutable_complex(s7_scheme *sc, s7_double rl, s7_double im)
-{
-  s7_pointer x;
-  new_cell(sc, x, T_COMPLEX | T_MUTABLE); /* do we need to change to real if imag==0? */
-  set_real_part(x, rl);
-  set_imag_part(x, im);
-  return(x);
-}
 
-s7_complex s7_to_c_complex(s7_pointer z)
-{
-#if HAVE_COMPLEX_NUMBERS
-  return(CMPLX(s7_real_part(z), s7_imag_part(z)));
-#else
-  return(0.0);
-#endif
-}
 
-s7_pointer c_complex_to_s7(s7_scheme *sc, s7_complex z) {return(make_complex(sc, creal(z), cimag(z)));}
 
 /* using make_ratio here is a desperate kludge trying to maintain backwards compatibility; internally we use make_ratio_with_div_check below */
 
@@ -3514,7 +3427,6 @@ s7_pointer c_complex_to_s7(s7_scheme *sc, s7_complex z) {return(make_complex(sc,
 
 enum {XC_OP_ADD, XC_OP_SUB, XC_OP_MUL, XC_OP_DIV};
 
-s7_uint xc_abs_u(s7_int x) {return((x < 0) ? (s7_uint)(0 - (s7_uint)x) : (s7_uint)x);}
 
 /* normalize num/den; false if den is 0 or a negation would overflow */
 
@@ -3561,32 +3473,13 @@ s7_uint xc_abs_u(s7_int x) {return((x < 0) ? (s7_uint)(0 - (s7_uint)x) : (s7_uin
  *    but we don't currently give an error in this case -- not sure what the right thing is.
  */
 
-s7_double s7_number_to_real(s7_scheme *sc, s7_pointer x) {return(s7_number_to_real_with_location(sc, x, sc->number_to_real_symbol));}
 
-s7_int s7_number_to_integer(s7_scheme *sc, s7_pointer x) {return(s7_number_to_integer_with_caller(sc, x, "s7_number_to_integer"));}
 
 /* -------- optimize exponents -------- */
 
 #define MAX_POW 64 /* faster startup if 32, but much slower in tbig; also waiting until use to init_pows is faster at startup, but slower in tbig */
-static double **pepow = NULL; /* [17][MAX_POW * 2]; */
 
-void init_pows(void)
-{
-  pepow = (double **)Malloc(17 * sizeof(double *));
-  pepow[0] = NULL;
-  pepow[1] = NULL;
-  for (int32_t i = 2; i < 17; i++) pepow[i] = (double *)Malloc((MAX_POW * 2) * sizeof(double));
-  for (int32_t i = 2; i < 17; i++)               /* radix between 2 and 16 */
-    for (int32_t j = -MAX_POW; j < MAX_POW; j++) /* saved exponent between 0 and +/- MAX_POW */
-      pepow[i][j + MAX_POW] = pow((double)i, (double)j);
-}
 
-static inline double dpow(int32_t x, int32_t y)
-{
-  if ((y >= MAX_POW) || (y < -MAX_POW)) /* this can happen */
-    return(pow((double)x, (double)y));
-  return(pepow[x][y + MAX_POW]);
-}
 
 
 /* dtoa (Grisu2 double-to-ASCII) is now in s7_dtoa.c */
@@ -36128,3 +36021,5 @@ s7_pointer s7i_safe_find_uncomplicated_symbol(s7_scheme *sc, s7_pointer s, s7_po
 
 bool s7i_is_goto(s7_pointer p) {return(is_goto(p));}
 bool s7i_is_continuation(s7_pointer p) {return(is_continuation(p));}
+
+s7_pointer c_complex_to_s7(s7_scheme *sc, s7_complex z) {return(make_complex(sc, creal(z), cimag(z)));}
