@@ -4,6 +4,7 @@
 #endif
 #include "s7_internal.h"
 #include "s7_closure.h"
+#define make_symbol_with_strlen(Sc, Name) make_symbol(Sc, Name, safe_strlen(Name))
 #include "s7_list_core.h"
 s7_int proper_list_length(s7_pointer a);
 void add_saved_pointer(s7_scheme *sc, void *p);
@@ -508,4 +509,46 @@ void op_unwind_input(s7_scheme *sc)
     set_current_input_port(sc, sc->args);
   if (is_multiple_value(sc->value))
     sc->value = splice_in_values(sc, multiple_value(sc->value));
+}
+
+/* Functions migrated from src/s7.c */
+s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function fnc, /* same as above, but include sig */
+				    s7_int required_args, s7_int optional_args, bool rest_arg,
+				    const char *doc, s7_pointer signature)
+{
+  /* returns (string->symbol name), not the c_proc_t func */
+  s7_pointer func = s7_make_typed_function(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature); /* includes "safe" bit */
+  s7_pointer sym = T_Sym(c_function_symbol(func));
+  s7_define(sc, sc->rootlet, sym, func);
+  c_function_set_marker(func, NULL);
+  return(sym);
+}
+
+
+
+
+
+static void define_function_star_1(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc, bool safe, s7_pointer signature)
+{
+  s7_pointer func;
+  if (safe)
+    func = s7_make_safe_function_star(sc, name, fnc, arglist, doc);
+  else func = s7_make_function_star(sc, name, fnc, arglist, doc);
+  s7_define(sc, sc->rootlet, make_symbol_with_strlen(sc, name), func); /* can't use c_function_symbol here (clobbered by c_function* args) */
+  if (signature) c_function_set_signature(func, signature);
+}
+
+void s7_define_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc)
+{
+  define_function_star_1(sc, name, fnc, arglist, doc, false, NULL);
+}
+
+void s7_define_safe_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc)
+{
+  define_function_star_1(sc, name, fnc, arglist, doc, true, NULL);
+}
+
+void s7_define_typed_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc, s7_pointer signature)
+{
+  define_function_star_1(sc, name, fnc, arglist, doc, true, signature);
 }
