@@ -46,4 +46,34 @@ no_return void improper_arglist_error_nr(s7_scheme *sc);
 void op_error_hook_quit(s7_scheme *sc);
 s7_pointer g_dynamic_unwind(s7_scheme *sc, s7_pointer args);
 s7_pointer g_throw(s7_scheme *sc, s7_pointer args);
+
+/* Functions migrated from src/s7.c */
+const char *make_type_name(s7_scheme *sc, const char *name, article_t article);
+const char *type_name_from_type(int32_t typ, article_t article);
+s7_pointer find_let(s7_scheme *sc, s7_pointer obj);
+s7_pointer s7_function_let(s7_scheme *sc, s7_pointer obj);
+s7_pointer find_method(s7_scheme *sc, s7_pointer let, s7_pointer symbol);
+s7_pointer find_method_with_let(s7_scheme *sc, s7_pointer let, s7_pointer symbol);
+s7_pointer s7i_find_method_with_let(s7_scheme *sc, s7_pointer obj, s7_pointer method);
+bool s7i_has_active_methods(s7_scheme *sc, s7_pointer obj);
+s7_pointer find_method_with_c_object(s7_scheme *sc, s7_pointer c_obj, s7_pointer symbol);
+const char *type_name(s7_scheme *sc, s7_pointer arg, article_t article);
+s7_pointer object_type_name(s7_scheme *sc, s7_pointer obj) /* used only by the error handlers */;
+s7_pointer type_name_string(s7_scheme *sc, s7_pointer arg);
+void sole_arg_wrong_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer typ);
+void s7i_wrong_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_int arg_num, s7_pointer arg, s7_pointer typ);
+void sole_arg_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer typ);
+s7_pointer s7_type_error(s7_scheme *sc, const char *caller, s7_int arg_n, s7_pointer arg, const char *descr);
+s7_pointer s7_wrong_type_arg_error(s7_scheme *sc, const char *caller, s7_int arg_n, s7_pointer arg, const char *descr);
+s7_pointer s7_wrong_type_error(s7_scheme *sc, s7_pointer caller, s7_int arg_n, s7_pointer arg, s7_pointer descr);
+no_return void sole_arg_out_of_range_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer descr);
+no_return void out_of_range_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg_n, s7_pointer arg, s7_pointer descr);
+s7_pointer s7_out_of_range_error(s7_scheme *sc, const char *caller, s7_int arg_n, s7_pointer arg, const char *descr);
+no_return void wrong_number_of_arguments_error_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer args);
+s7_pointer s7_wrong_number_of_args_error(s7_scheme *sc, const char *caller, s7_pointer args);
+void syntax_error_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer obj);
+no_return void syntax_error_with_caller_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer caller, s7_pointer obj);
+no_return void syntax_error_with_caller2_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer caller, s7_pointer name, s7_pointer obj);
+no_return void missing_method_error_nr(s7_scheme *sc, s7_pointer method, s7_pointer obj);
+void immutable_object_error_nr(s7_scheme *sc, s7_pointer info);
 #endif /* S7_ERROR_H */
