@@ -74,8 +74,7 @@ s7_pointer gfvalue_to_s7 (s7_scheme* sc, const GFValue& val);
 // （Windows 默认线程栈 1MB，十万层深的结构递归析构会崩溃）
 void gfvalue_destroy_deep (GFValue& root);
 
-// select wait-set：可同时挂到多个 channel 的等待者（仅就绪通知，不搬运数据，
-// 唤醒后由调用方重试实际操作）
+// select wait-set：可同时挂到多个 channel 的等待者
 struct SelectWaiter {
   std::mutex              mtx;
   std::condition_variable cv;
@@ -156,9 +155,21 @@ public:
   // 非阻塞接收：等价于 recv (out, 0)
   RecvStatus try_recv (GFValue& out) { return recv (out, 0); }
 
-  // select 支持：原子地"尝试非阻塞操作；不可行则登记等待者"
-  SendStatus select_try_send_or_wait (GFValue& val, SelectWaiter* w);
-  RecvStatus select_try_recv_or_wait (GFValue& out, SelectWaiter* w);
+  // select 支持：原子地"尝试非阻塞操作；不可行则登记等待者"。
+  // SelectSendReg / SelectRecvReg 由 select 调用方持有（生命周期覆盖整个 select），
+  // 使无缓冲通道上 select 与 select、select 与任意收发方能够直接交接载荷。
+  struct SelectSendReg {
+    SelectWaiter* w        = nullptr;
+    GFValue*      val      = nullptr;
+    bool          completed= false;
+  };
+  struct SelectRecvReg {
+    SelectWaiter* w        = nullptr;
+    GFValue*      out      = nullptr;
+    bool          completed= false;
+  };
+  SendStatus select_try_send_or_wait (SelectSendReg* reg);
+  RecvStatus select_try_recv_or_wait (SelectRecvReg* reg);
   void       select_remove_waiter (SelectWaiter* w);
 
   // fiber 支持：原子地"尝试非阻塞操作；不可行则登记一次性 watcher，
@@ -202,9 +213,10 @@ private:
   std::deque<RendezvousSender*>   waiting_senders;
   std::deque<RendezvousReceiver*> waiting_receivers;
 
-  // select wait-set 队列（只存指针，唤醒即摘出；超时方负责摘除自己）
-  std::deque<SelectWaiter*> select_recv_waiters;
-  std::deque<SelectWaiter*> select_send_waiters;
+  // select wait-set 队列（存调用方持有的 reg 指针；完成交接或被唤醒摘除时
+  // 由持有方 select_remove_waiter 兜底清理剩余登记）
+  std::deque<SelectRecvReg*> select_recv_entries;
+  std::deque<SelectSendReg*> select_send_entries;
 
   // fiber watcher 队列（一次性，触发即摘除）。send watcher 携带待发载荷，
   // 支持 fiber↔fiber 的无缓冲 rendezvous：recv watcher 直接取走载荷完成交接

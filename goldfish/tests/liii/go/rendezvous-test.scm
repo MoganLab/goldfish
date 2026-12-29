@@ -294,4 +294,41 @@
   (check (chan-recv! ch 5000 'timeout) => 42)
 ) ;let
 
+;; -----------------------------------------------------------------------------
+;; Case 11：两端都使用 select 的无缓冲 rendezvous（原生线程 select 之间直接配对）
+;; -----------------------------------------------------------------------------
+
+(define (select-rv-sender ch out val)
+  (let ((res (select ((chan-send! ch val) 'sent) (timeout 8000 'send-timeout))))
+    (chan-send! out (list res) 5000)
+  ) ;let
+) ;define
+
+(define (select-rv-receiver ch out)
+  (let ((res (select ((chan-recv! ch v) v) (timeout 8000 'recv-timeout))))
+    (chan-send! out res 5000)
+  ) ;let
+) ;define
+
+;; 两个 worker 各自执行 select（select 在 C++ wait-set 上阻塞 OS 线程，
+;; 线程池会按需创建第二个 worker），双方都必须完成而不是双双超时。
+(let ((ch (make-chan 0)) (out1 (make-chan 1)) (out2 (make-chan 1)))
+  (go (select-rv-receiver ch out1))
+  (go (select-rv-sender ch out2 (list 'select-rv 7 #(8 9))))
+  (check (chan-recv! out1 10000 'timeout) => '(select-rv 7 #(8 9)))
+  (check (chan-recv! out2 10000 'timeout) => '(sent))
+) ;let
+
+;; 反向：主会话 select 接收，worker select 发送（复合载荷）
+(let ((ch (make-chan 0)) (out (make-chan 1)))
+  (go (select-rv-sender ch out '(from-select #(1 2) (3 4))))
+  (check (select ((chan-recv! ch v) v)
+                 (timeout 8000 'timeout)
+         ) ;select
+    =>
+    '(from-select #(1 2) (3 4))
+  ) ;check
+  (check (chan-recv! out 10000 'timeout) => '(sent))
+) ;let
+
 (check-report)
