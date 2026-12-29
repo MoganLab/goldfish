@@ -143,4 +143,32 @@ block_t *inline_mallocate(s7_scheme *sc, s7_int bytes);
 block_t *mallocate(s7_scheme *sc, s7_int bytes);
 block_t *callocate(s7_scheme *sc, s7_int bytes);
 block_t *reallocate(s7_scheme *sc, block_t *old_blk, size_t bytes);
-#endif /* S7_GC_H */
+
+/* Functions migrated from src/s7.c */
+s7_pointer s7_f(s7_scheme *sc);
+s7_pointer s7_t(s7_scheme *sc);
+s7_pointer s7_nil(s7_scheme *sc);
+bool s7_is_null(s7_scheme *sc, s7_pointer p);
+bool is_null_b_p(s7_pointer p);
+s7_pointer s7_undefined(s7_scheme *sc);
+s7_pointer s7_unspecified(s7_scheme *sc);
+bool s7_is_unspecified(s7_scheme *sc, s7_pointer val);
+s7_pointer s7_eof_object(s7_scheme *sc);
+bool is_eof_object_b_p(s7_pointer p);
+bool not_b_7p(s7_scheme *sc, s7_pointer p);
+bool s7_boolean(s7_scheme *sc, s7_pointer obj);
+s7_pointer s7_make_boolean(s7_scheme *sc, bool obj);
+bool s7_is_boolean(s7_pointer x);
+bool is_constant_symbol(s7_scheme *sc, s7_pointer sym) /* inline: 7 in cb, 5 in tgen */;
+bool is_constant_b_7p(s7_scheme *sc, s7_pointer p);
+s7_pointer is_constant_p_p(s7_scheme *sc, s7_pointer p);
+void find_let_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer let, s7_pointer new_let, s7_int arg_num, s7_pointer args);
+bool s7_is_immutable(s7_pointer p);
+s7_pointer s7_set_immutable(s7_scheme *sc, s7_pointer obj);
+s7_cell *alloc_pointer(s7_scheme *sc);
+s7_big_cell *alloc_big_pointer(s7_scheme *sc, s7_int loc);
+void add_semipermanent_object(s7_scheme *sc, s7_pointer obj) /* called by remove_from_heap */;
+void add_semipermanent_let_or_slot(s7_scheme *sc, s7_pointer obj);
+s7_pointer g_immutable(s7_scheme *sc, s7_pointer args);
+s7_pointer g_is_immutable(s7_scheme *sc, s7_pointer args);
+#endif

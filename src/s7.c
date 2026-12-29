@@ -1159,213 +1159,42 @@ s7_pointer apply_method_closure(s7_scheme *sc, s7_pointer func, s7_pointer args)
 
 /* -------------------------------- constants -------------------------------- */
 /* #f and #t */
-s7_pointer s7_f(s7_scheme *sc) {return(sc->F);}
-s7_pointer s7_t(s7_scheme *sc) {return(sc->T);}
 
 
 /* () */
-s7_pointer s7_nil(s7_scheme *sc) {return(sc->nil);}     /* should this be "s7_null" ? */
-bool s7_is_null(s7_scheme *sc, s7_pointer p) {return(is_null(p));}
-bool is_null_b_p(s7_pointer p) {return(type(p) == T_NIL);} /* faster than b_7p because opt_b_p is faster */
+     /* should this be "s7_null" ? */
+ /* faster than b_7p because opt_b_p is faster */
 
 /* #<undefined> and #<unspecified> */
-s7_pointer s7_undefined(s7_scheme *sc)       {return(sc->undefined);}
-s7_pointer s7_unspecified(s7_scheme *sc)     {return(sc->unspecified);}
-
-bool s7_is_unspecified(s7_scheme *sc, s7_pointer val) {return(is_unspecified(val));}
 
 /* -------------------------------- eof-object? -------------------------------- */
 s7_pointer eof_object = NULL;          /* #<eof> is an entry in the chars array, so it's not a part of sc */
 
-s7_pointer s7_eof_object(s7_scheme *sc) {return(eof_object);}
-
-static bool is_eof_object_b_p(s7_pointer p) {return(p == eof_object);}
-
 
 /* -------------------------------- not -------------------------------- */
-bool not_b_7p(s7_scheme *sc, s7_pointer p) {return(p == sc->F);}
 
 /* -------------------------------- boolean? -------------------------------- */
-bool s7_boolean(s7_scheme *sc, s7_pointer obj)      {return(obj != sc->F);}
-s7_pointer s7_make_boolean(s7_scheme *sc, bool obj) {return(make_boolean(sc, obj));}
-
-bool s7_is_boolean(s7_pointer x) {return(type(x) == T_BOOLEAN);}
 
 /* -------------------------------- constant? -------------------------------- */
-extern inline bool is_constant_symbol(s7_scheme *sc, s7_pointer sym) /* inline: 7 in cb, 5 in tgen */
-{
-  if (is_immutable_symbol(sym))    /* for keywords */
-    return(true);
-  if (is_possibly_constant(sym))
-    {
-      s7_pointer slot = s7_slot(sc, sym);
-      return((is_slot(slot)) && (is_immutable_slot(slot)));
-    }
-  return(false);
-}
 
 #define is_constant(sc, p) ((type(p) != T_SYMBOL) || (is_constant_symbol(sc, p)))
 
-static bool is_constant_b_7p(s7_scheme *sc, s7_pointer p) {return(is_constant(sc, p));}
-static s7_pointer is_constant_p_p(s7_scheme *sc, s7_pointer p) {return(make_boolean(sc, is_constant(sc, p)));}
-
 
 /* -------------------------------- immutable? -------------------------------- */
-
-no_return void find_let_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer let, s7_pointer new_let, s7_int arg_num, s7_pointer args)
-{
-  if (new_let == sc->rootlet)
-    {
-      if ((arg_num > 1) || (is_pair(cdr(args))))
-	error_nr(sc, sc->wrong_type_arg_symbol,
-		 set_elist_5(sc, wrap_string(sc, "(~A~{~^ ~$~}) ~:D argument is ~A, but it does not have its own let", 66),
-			     caller, args, wrap_integer(sc, arg_num), object_type_name(sc, let)));
-      error_nr(sc, sc->wrong_type_arg_symbol,
-	       set_elist_4(sc, wrap_string(sc, "(~A~{~^ ~$~}) argument is ~A, but it does not have its own let", 62),
-			   caller, args, object_type_name(sc, let)));
-    }
-  wrong_type_error_nr(sc, caller, arg_num, s7_list_ref(sc, args, arg_num - 1), wrap_string(sc, "a let or an object that has its own let", 39));
-}
-
-bool s7_is_immutable(s7_pointer p) {return(is_immutable(p));}
 #define has_let_signature(sc) s7_make_signature(sc, 5, sc->is_let_symbol, sc->is_c_object_symbol, sc->is_c_pointer_symbol, sc->is_procedure_symbol, sc->is_macro_symbol)
-
-static s7_pointer g_is_immutable(s7_scheme *sc, s7_pointer args)
-{
-  const s7_pointer obj = car(args);
-  if (is_symbol(obj))
-    {
-      s7_pointer slot;
-      if (is_keyword(obj)) return(sc->T);
-      if (is_pair(cdr(args)))
-	{
-	  s7_pointer let = cadr(args);
-	  if (!is_let(let))
-	    {
-	      s7_pointer new_let = find_let(sc, let);
-	      if ((!is_let(new_let)) || (new_let == sc->rootlet))
-		find_let_error_nr(sc, sc->is_immutable_symbol, let, new_let, 2, args);
-	      let = new_let;
-	    }
-	  if (let == sc->rootlet)
-	    slot = global_slot(obj);
-	  else slot = lookup_slot_from((is_keyword(obj)) ? keyword_symbol(obj) : obj, let);
-	}
-      else slot = s7_slot(sc, obj);
-      if (is_slot(slot)) /* might be #<undefined> */
-	return(make_boolean(sc, is_immutable_slot(slot)));
-    }
-  else
-    if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable? 1 2) */
-      wrong_type_error_nr(sc, sc->is_immutable_symbol, 2, cadr(args), a_let_string);
-  return(make_boolean(sc, (is_immutable(obj)) || (t_immutable_p[type(obj)]) ||
-		           ((is_any_vector(obj)) && (vector_length(obj) == 0))));
-}
 
 
 /* -------------------------------- immutable! -------------------------------- */
-s7_pointer s7_set_immutable(s7_scheme *sc, s7_pointer obj)
-{
-  if (is_symbol(obj)) /* trying to mimic g_immutable */
-    {
-      s7_pointer slot;
-      if (is_keyword(obj)) return(obj);
-      slot = s7_slot(sc, obj);
-      if (is_slot(slot))
-	set_immutable_slot(slot);
-      /* symbol is not set immutable (as below) */
-    }
-  else set_immutable(obj);
-  return(obj);
-}
 
 #if (!DISABLE_DEPRECATED) && (S7_DEBUGGING || DISABLE_FILE_OUTPUT || POINTER_32)
   s7_pointer s7_immutable(s7_pointer obj) {return(s7_set_immutable(cur_sc, obj));}
 #endif
 
-static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
-{
-
-  const s7_pointer obj = car(args);
-  if (is_symbol(obj))
-    {
-      s7_pointer slot;
-      if (is_pair(cdr(args)))
-	{
-	  s7_pointer let = cadr(args);
-	  if ((!is_let(let)) || (let == sc->rootlet))
-	    {
-	      s7_pointer new_let = find_let(sc, let);
-	      if ((!is_let(new_let)) || (new_let == sc->rootlet))
-		find_let_error_nr(sc, sc->immutable_symbol, let, new_let, 2, args);
-	      let = new_let;
-	    }
-	  slot = symbol_to_local_slot(sc, (is_keyword(obj)) ? keyword_symbol(obj) : obj, let); /* different from immutable? */
-	}
-      else
-	{
-	  if (is_keyword(obj)) return(obj);
-	  slot = s7_slot(sc, obj);
-	}
-      if (is_slot(slot))
-	set_immutable_slot(slot);
-      return(obj);  /* symbol is not set immutable ? */
-    }
-  if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable! 1 2), but this error could be better (find_let etc) */
-    wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_let_string);
-  set_immutable(obj);
-  return(obj);
-}
-
 /* there's no way to make a slot setter (as setter) immutable (t_multiform as bit) */
 
 #define ALLOC_POINTER_SIZE 256
-s7_cell *alloc_pointer(s7_scheme *sc)
-{
-  if (sc->alloc_pointer_k == ALLOC_POINTER_SIZE)     /* if either no current block or the block is used up, make a new block */
-    {
-      sc->semipermanent_cells += ALLOC_POINTER_SIZE;
-      sc->alloc_pointer_cells = (s7_cell *)Calloc(ALLOC_POINTER_SIZE, sizeof(s7_cell)); /* not Malloc here or below (maybe set full type to 0 if Malloc) */
-      add_saved_pointer(sc, sc->alloc_pointer_cells);
-      sc->alloc_pointer_k = 0;
-    }
-  return(&(sc->alloc_pointer_cells[sc->alloc_pointer_k++]));
-}
 
 #define ALLOC_BIG_POINTER_SIZE 256
-static s7_big_cell *alloc_big_pointer(s7_scheme *sc, s7_int loc)
-{
-  s7_big_pointer p;
-  if (sc->alloc_big_pointer_k == ALLOC_BIG_POINTER_SIZE)
-    {
-      sc->semipermanent_cells += ALLOC_BIG_POINTER_SIZE;
-      sc->alloc_big_pointer_cells = (s7_big_cell *)Calloc(ALLOC_BIG_POINTER_SIZE, sizeof(s7_big_cell));
-      add_saved_pointer(sc, sc->alloc_big_pointer_cells);
-      sc->alloc_big_pointer_k = 0;
-    }
-  p = (&(sc->alloc_big_pointer_cells[sc->alloc_big_pointer_k++]));
-  p->big_hloc = loc;
-  /* needed if this new pointer is itself petrified later -- it's not from one of the heap blocks,
-   *   but it's in the heap, and we'll need to know where it is in the heap to replace it
-   */
-  return(p);
-}
-
-void add_semipermanent_object(s7_scheme *sc, s7_pointer obj) /* called by remove_from_heap */
-{
-  gc_obj_t *g = (gc_obj_t *)Malloc(sizeof(gc_obj_t));
-  g->p = obj;
-  g->nxt = sc->semipermanent_objects;
-  sc->semipermanent_objects = g;
-}
-
-void add_semipermanent_let_or_slot(s7_scheme *sc, s7_pointer obj)
-{
-  gc_obj_t *g = (gc_obj_t *)Malloc(sizeof(gc_obj_t));
-  g->p = obj;
-  g->nxt = sc->semipermanent_lets;
-  sc->semipermanent_lets = g;
-}
 
 static inline s7_pointer petrify(s7_scheme *sc, s7_pointer x)
 {
