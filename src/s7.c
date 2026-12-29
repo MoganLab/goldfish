@@ -2149,7 +2149,7 @@ static void remove_gensym_from_heap(s7_scheme *sc, s7_pointer x) /* x known to b
 	}}
 }
 
-static inline void remove_from_heap(s7_scheme *sc, s7_pointer x)
+void remove_from_heap(s7_scheme *sc, s7_pointer x)
 {
   /* global functions are very rarely redefined, so we can remove the function body from the heap when it is defined */
   if ((!x) || (is_free(x))) return;
@@ -8658,254 +8658,29 @@ void s7_define_typed_function_star(s7_scheme *sc, const char *name, s7_function 
 }
 
 
-s7_pointer s7_define_macro(s7_scheme *sc, const char *name, s7_function fnc,
-			   s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
-{
-  s7_pointer func = s7_make_function(sc, name, fnc, required_args, optional_args, rest_arg, doc);
-  s7_pointer sym = T_Sym(c_function_symbol(func));
-  set_full_type(func, T_C_MACRO | T_DONT_EVAL_ARGS | T_UNHEAP); /* s7_make_function includes T_UNHEAP */
-  s7_define(sc, sc->rootlet, sym, func);
-  return(sym);
-}
 
-s7_pointer s7_define_expansion(s7_scheme *sc, const char *name, s7_function fnc,
-			       s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
-{
-  s7_pointer func = s7_make_function(sc, name, fnc, required_args, optional_args, rest_arg, doc);
-  s7_pointer sym = T_Sym(c_function_symbol(func));
-  set_full_type(func, T_C_MACRO | T_EXPANSION | T_DONT_EVAL_ARGS | T_UNHEAP); /* s7_make_function includes T_UNHEAP */
-  s7_define(sc, sc->rootlet, sym, func);
-  set_full_type(sym, full_type(sym) | T_EXPANSION);
-  return(sym);
-}
 
 
 /* -------------------------------- macro? -------------------------------- */
-bool s7_is_macro(s7_scheme *sc, s7_pointer mac) {return(is_any_macro(mac));}
-static bool is_macro_b(s7_pointer mac) {return(is_any_macro(mac));}
 
 bool closure_is_aritable(s7_scheme *sc, s7_pointer x, s7_pointer x_args, int32_t args);
 
-s7_pointer s7_macroexpand(s7_scheme *sc, s7_pointer mac, s7_pointer args)
-{
-  int32_t arg_len;
-  if (!s7_is_proper_list(sc, args))
-    return(sc->F);
-  arg_len = proper_list_length(args);
-  if (!closure_is_aritable(sc, mac, closure_pars(mac), arg_len))
-    return(sc->F);
-  push_stack_direct(sc, OP_EVAL_DONE);
-  sc->code = mac;
-  sc->args = args;
-  set_curlet(sc, make_let(sc, closure_let(sc->code)));
-  eval(sc, OP_APPLY_LAMBDA);
-  return(sc->value);
-}
 
 
 /* -------------------------------- documentation -------------------------------- */
-const char *s7_documentation(s7_scheme *sc, s7_pointer obj)
-{
-  if (is_symbol(obj))
-    {
-      if (is_keyword(obj)) return(NULL);
-      if (symbol_has_help(obj))
-	return(symbol_help(obj));
-      obj = s7_symbol_value(sc, obj); /* this is needed by Snd */
-    }
-  if ((is_any_c_function(obj)) || (is_c_macro(obj)))
-    return((const char *)c_function_documentation(obj));
-  if (is_syntax(obj))
-    return(syntax_documentation(obj));
-  {
-    s7_pointer val = funclet_entry(sc, obj, sc->local_documentation_symbol);
-    if ((val) && (is_string(val)))
-      return(string_value(val));
-    if (has_closure_let(obj))
-      {
-	val = closure_body(obj);
-	if ((is_pair(val)) && (is_string(car(val))))
-	  return((char *)string_value(car(val)));
-      }}
-  return(NULL);
-}
 
-static s7_pointer g_documentation(s7_scheme *sc, s7_pointer args)
-{
 
-  s7_pointer obj = car(args);
-  if (is_symbol(obj))
-    {
-      if ((symbol_has_help(obj)) &&
-	  (is_defined_global(obj)))
-	return(s7_make_string(sc, symbol_help(obj)));
-      obj = s7_symbol_value(sc, obj);
-    }
-  /* (documentation func) should act like (documentation abs) -- available without (openlet (funclet func)) or (openlet func)
-   *   so we check that case ahead of time here, rather than going through check_method which does not
-   *   call find_let unless has_active_methods(sc, func).  Adding T_HAS_METHODS to all closures causes other troubles.
-   */
-  if (has_closure_let(obj))
-    {
-      s7_pointer func = funclet_entry(sc, obj, sc->documentation_symbol);
-      if (func)
-	return(s7_apply_function(sc, func, args));
-      func = closure_body(obj);
-      if ((is_pair(func)) && (is_string(car(func))))
-	return(car(func));
-    }
-  /* it would be neat if this would work (define x (let ((+documentation+ "hio")) (vector 1 2 3))) (documentation x) */
-  if_method_exists_return_value(sc, obj, sc->documentation_symbol, args);
-  return(s7_make_string(sc, s7_documentation(sc, obj)));
-}
-
-const char *s7_set_documentation(s7_scheme *sc, s7_pointer sym, const char *new_doc)
-{
-  if (is_keyword(sym)) return(NULL);
-  if (is_symbol(sym))
-    {
-      symbol_set_has_help(sym);
-      symbol_set_help(sym, copy_string(new_doc));
-      add_saved_pointer(sc, symbol_help(sym));
-    }
-  return(new_doc);
-}
 
 
 /* -------------------------------- help -------------------------------- */
-const char *s7_help(s7_scheme *sc, s7_pointer obj)
-{
-  if (is_syntax(obj))
-    return(syntax_documentation(obj));
-  if (is_symbol(obj))
-    {
-      /* here look for name */
-      if (s7_documentation(sc, obj))
-	return(s7_documentation(sc, obj));
-      obj = s7_symbol_value(sc, obj);
-    }
-  if (is_any_procedure(obj))
-    return(s7_documentation(sc, obj));
-  if (obj == sc->starlet)
-    return("*s7* is a let that gives access to s7's internal state: e.g. (*s7* 'print-length)");
-  /* if is string, apropos? (can scan symbol table) */
-  return(NULL);
-}
 
 /* -------------------------------- signature -------------------------------- */
 
-s7_pointer g_signature(s7_scheme *sc, s7_pointer args)
-{
-
-  s7_pointer obj = car(args);
-  switch (type(obj))
-    {
-    case T_C_FUNCTION: case T_C_RST_NO_REQ_FUNCTION:
-    case T_C_FUNCTION_STAR: case T_C_MACRO:
-      return((s7_pointer)c_function_signature(obj));
-
-    case T_MACRO:   case T_MACRO_STAR:
-    case T_BACRO:   case T_BACRO_STAR:
-    case T_CLOSURE: case T_CLOSURE_STAR:
-      {
-	s7_pointer func = funclet_entry(sc, obj, sc->local_signature_symbol);
-	if (func) return(func);
-	func = funclet_entry(sc, obj, sc->signature_symbol);
-	return((func) ? s7_apply_function(sc, func, args) : sc->F);
-      }
-
-    case T_VECTOR:
-      if (vector_length(obj) == 0) return(sc->F); /* sig () is #f so sig #() should be #f */
-      if (!is_typed_vector(obj))
-	return(sc->vector_signature);
-      {
-	s7_pointer lst = list_3(sc, typed_vector_typer_symbol(sc, obj), sc->is_vector_symbol, sc->is_integer_symbol);
-	set_cdddr(lst, cddr(lst));
-	return(lst);
-      }
-
-    case T_FLOAT_VECTOR: return((vector_length(obj) == 0) ? sc->F : sc->float_vector_signature);
-    case T_COMPLEX_VECTOR: return((vector_length(obj) == 0) ? sc->F : sc->complex_vector_signature);
-    case T_INT_VECTOR:   return((vector_length(obj) == 0) ? sc->F : sc->int_vector_signature);
-    case T_BYTE_VECTOR:  return((vector_length(obj) == 0) ? sc->F : sc->byte_vector_signature);
-    case T_PAIR:         return(sc->pair_signature);
-    case T_STRING:       return(sc->string_signature);
-
-    case T_HASH_TABLE:
-      if (is_typed_hash_table(obj))
-	return(list_3(sc,
-		      hash_table_typer_symbol(sc, hash_table_value_typer(obj)),
-		      sc->is_hash_table_symbol,
-		      hash_table_typer_symbol(sc, hash_table_key_typer(obj))));
-      return(sc->hash_table_signature);
-
-    case T_ITERATOR:
-      obj = iterator_sequence(obj);
-      if ((is_hash_table(obj)) || (is_let(obj)))   /* cons returned -- would be nice to include the car/cdr types if known */
-	return(list_1(sc, sc->is_pair_symbol));
-      obj = g_signature(sc, set_plist_1(sc, obj));
-      return(list_1(sc, (is_pair(obj)) ? car(obj) : sc->T));
-
-    case T_C_OBJECT:
-      if_c_object_method_exists_return_value(sc, obj, sc->signature_symbol, args);
-      return(sc->c_object_signature);
-
-    case T_LET:
-      if_let_method_exists_return_value(sc, obj, sc->signature_symbol, args);
-      return(sc->let_signature);
-
-    case T_SYMBOL:
-      /* this used to get the symbol's value and call g_signature on that */
-      {
-	const s7_pointer slot = s7_slot(sc, obj);
-	if ((is_slot(slot)) && (slot_has_setter(slot)))
-	  {
-	    s7_pointer setter = slot_setter(slot);
-	    obj = g_signature(sc, set_plist_1(sc, setter));
-	    if (is_pair(obj))
-	      return(list_1(sc, car(obj)));
-	  }}
-      break;
-
-    default: break;
-    }
-  return(sc->F);
-}
-
-s7_pointer s7_signature(s7_scheme *sc, s7_pointer func) {return(g_signature(sc, set_plist_1(sc, func)));}
 
 
-static inline bool is_lambda(s7_scheme *sc, s7_pointer sym)
-{
-  return((sym == sc->lambda_symbol) && (is_global(sym))); /* do we need (!sc->in_with_let) ? */
-}
 
-static void op_unwind_output(s7_scheme *sc)
-{
-  const bool is_file = is_file_port(sc->code);
-  if ((is_output_port(sc->code)) &&
-      (!port_is_closed(sc->code)))
-    s7_close_output_port(sc, sc->code); /* may call fflush */
-  if (((is_output_port(sc->args)) &&
-       (!port_is_closed(sc->args))) ||
-      (sc->args == sc->F))
-    set_current_output_port(sc, sc->args);
-  if ((is_file) &&
-      (is_multiple_value(sc->value)))
-    sc->value = splice_in_values(sc, multiple_value(sc->value));
-}
 
-static void op_unwind_input(s7_scheme *sc)
-{
-  /* sc->code is an input port */
-  if (!port_is_closed(sc->code))
-    s7_close_input_port(sc, sc->code);
-  if ((is_input_port(sc->args)) &&
-      (!port_is_closed(sc->args)))
-    set_current_input_port(sc, sc->args);
-  if (is_multiple_value(sc->value))
-    sc->value = splice_in_values(sc, multiple_value(sc->value));
-}
+
 
 
 /* -------------------------------- c-object? -------------------------------- */
