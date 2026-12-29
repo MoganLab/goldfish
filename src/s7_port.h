@@ -126,4 +126,6 @@ extern const port_functions_t output_string_functions;
 }
 #endif
 
+s7_pointer g_get_output_string(s7_scheme *sc, s7_pointer args);
+
 #endif /* S7_PORT_H */
