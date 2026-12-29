@@ -42,4 +42,18 @@ void copy_initial_value(s7_scheme *sc, s7_pointer sym);
 #define H_symbol "(symbol str ...) returns its string arguments concatenated and converted to a symbol"
 #define Q_symbol s7_make_circular_signature(sc, 1, 2, sc->is_symbol_symbol, sc->is_string_symbol)
 
+
+/* Functions migrated from src/s7.c */
+s7_pointer copy_body(s7_scheme *sc, s7_pointer p);
+s7_pointer copy_closure(s7_scheme *sc, s7_pointer fnc);
+s7_pointer is_defined_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
+bool s7_is_defined(s7_scheme *sc, const char *name);
+bool is_defined_b_7p(s7_scheme *sc, s7_pointer sym);
+bool is_defined_b_7pp(s7_scheme *sc, s7_pointer sym, s7_pointer let);
+void s7_define(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value) /* assumes let is a let */;
+s7_pointer s7_define_variable(s7_scheme *sc, const char *name, s7_pointer value);
+s7_pointer s7_define_variable_with_documentation(s7_scheme *sc, const char *name, s7_pointer value, const char *help);
+s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer let, const char *name, s7_pointer value);
+s7_pointer s7_define_constant(s7_scheme *sc, const char *name, s7_pointer value);
+s7_pointer s7_define_constant_with_documentation(s7_scheme *sc, const char *name, s7_pointer value, const char *help);
 #endif /* S7_SYMBOL_H */
