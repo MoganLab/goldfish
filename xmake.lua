@@ -199,6 +199,7 @@ target ("goldfish") do
     add_files ("src/s7_eval.c", {languages = "c11"})
     add_files ("src/s7_closure.c", {languages = "c11"})
     add_files ("src/s7_arith.c", {languages = "c11"})
+    add_files ("src/s7_arith_submul.c", {languages = "c11"})
     add_files ("src/s7_vector_core.c", {languages = "c11"})
     add_files ("src/s7_number.c", {languages = "c11"})
     add_files ("src/s7_let_core.c", {languages = "c11"})
