@@ -312,19 +312,35 @@ public:
   }
 
   void schedule_close (std::shared_ptr<GoldfishChannel> ch, int64_t delay_ms) {
-    {
-      std::lock_guard<std::mutex> lock (mtx);
-      entries.push ({std::chrono::steady_clock::now () + std::chrono::milliseconds (delay_ms), std::move (ch)});
-    }
-    cv.notify_one ();
+    Entry e;
+    e.deadline= std::chrono::steady_clock::now () + std::chrono::milliseconds (delay_ms);
+    e.ch      = std::move (ch);
+    push_entry (std::move (e));
+  }
+
+  // 到点执行回调（用于 select 超时裁决）；回调在定时器锁外执行。
+  void schedule_callback (std::chrono::steady_clock::time_point deadline, std::function<void ()> cb) {
+    Entry e;
+    e.deadline= deadline;
+    e.cb      = std::move (cb);
+    push_entry (std::move (e));
   }
 
 private:
   struct Entry {
     std::chrono::steady_clock::time_point deadline;
     std::shared_ptr<GoldfishChannel>      ch;
+    std::function<void ()>                cb;
     bool                                  operator> (const Entry& o) const { return deadline > o.deadline; }
   };
+
+  void push_entry (Entry e) {
+    {
+      std::lock_guard<std::mutex> lock (mtx);
+      entries.push (std::move (e));
+    }
+    cv.notify_one ();
+  }
 
   GoTimer () : worker ([this] () { loop (); }) {}
 
@@ -345,10 +361,15 @@ private:
         continue;
       }
       if (entries.top ().deadline <= std::chrono::steady_clock::now ()) {
-        auto ch= entries.top ().ch;
+        Entry e= entries.top ();
         entries.pop ();
-        lock.unlock (); // 关闭 channel 会唤醒其等待者，不持有定时器锁执行
-        ch->close ();
+        lock.unlock (); // 关闭 channel 或执行回调不持有定时器锁，避免重入死锁
+        if (e.ch) {
+          e.ch->close ();
+        }
+        else if (e.cb) {
+          e.cb ();
+        }
         lock.lock ();
       }
       else {
@@ -1963,7 +1984,29 @@ raise_info_from_outcome (const SelectOutcome& out) {
   return info;
 }
 
-// (g_select-op recv-chs send-pairs timeout-ms gate id tag)
+// 为准备挂起的等待对象绑定本轮的 (gate, id) 并注册超时定时器。
+// 定时器到点只做 w.cancel()（CAS Pending -> Cancelled）：若外部正在提交（Committing）
+// 或已提交（Selected），CAS 失败，超时自动放弃，由提交方获胜；反之超时先赢，
+// 后续外部配对因 state 非 Pending 无法取得 Committing 令牌，保证至多一次交付。
+static void
+arm_select_op_wakeup (std::shared_ptr<SelectWaitOp> op, std::shared_ptr<GoGate> gate, int64_t id) {
+  {
+    std::lock_guard<std::mutex> lk (op->w.wake_mtx);
+    op->w.fiber_gate   = std::move (gate);
+    op->w.fiber_gate_id= id;
+  }
+  op->handle_timeout (op->timeout_ms > 0 && std::chrono::steady_clock::now () >= op->deadline);
+  if (!op->is_terminal () && op->timeout_ms > 0) {
+    std::weak_ptr<SelectWaitOp> weak_op= op;
+    GoTimer::instance ().schedule_callback (op->deadline, [weak_op] () {
+      if (auto p= weak_op.lock ()) {
+        p->w.cancel ();
+      }
+    });
+  }
+}
+
+// (g_select-op recv-chs send-pairs timeout-ms gate id)
 // 首次探测 select：就绪则返回 #(0 idx val) / #(1 idx)，超时未就绪返回 #f，
 // 其余登记并返回 (op) 句柄列表，由 Scheme 侧持有并在唤醒后传给 g_select-poll!。
 static s7_pointer
@@ -2003,11 +2046,7 @@ f_select_op (s7_scheme* sc, s7_pointer args) {
         op->finish (sc, out);
       }
       else {
-        {
-          std::lock_guard<std::mutex> lk (op->w.wake_mtx);
-          op->w.fiber_gate   = get_go_gate (sc, gate_arg);
-          op->w.fiber_gate_id= s7_integer (id_arg);
-        }
+        arm_select_op_wakeup (op, get_go_gate (sc, gate_arg), s7_integer (id_arg));
         if (op->is_terminal ()) {
           op->finish (sc, out);
         }
@@ -2055,9 +2094,7 @@ f_select_poll (s7_scheme* sc, s7_pointer args) {
     auto op= get_select_op (sc, op_arg);
     op->step ();
     if (!op->is_terminal ()) {
-      std::lock_guard<std::mutex> lk (op->w.wake_mtx);
-      op->w.fiber_gate   = get_go_gate (sc, gate_arg);
-      op->w.fiber_gate_id= s7_integer (id_arg);
+      arm_select_op_wakeup (op, get_go_gate (sc, gate_arg), s7_integer (id_arg));
     }
     if (op->is_terminal ()) {
       op->finish (sc, out);
