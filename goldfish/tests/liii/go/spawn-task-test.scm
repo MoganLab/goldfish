@@ -239,4 +239,16 @@
   ) ;let*
 ) ;let
 
+;; dropped 过程名只出现在次要错误参数中：实际未定义的是 set! 的 unknown 符号，
+;; 不应误报为 dropped 过程未运输，而应保留原始 unbound-variable 参数。
+(let ((ch (make-chan 1)))
+  (let ((helper-sec-xyz (lambda () 1)))
+    (spawn-task (lambda () (if #f helper-sec-xyz) (set! unknown-xyz-sec 'helper-sec-xyz)) '() ch))
+  (let* ((r (chan-recv! ch 5000 #f)) (args (task-result-error-args r)))
+    (check (task-result-error-tag r) => 'unbound-variable)
+    (check (list-ref args 1) => 'unknown-xyz-sec)
+    (check (list-ref args 3) => 'helper-sec-xyz)
+  ) ;let*
+) ;let
+
 (check-report)

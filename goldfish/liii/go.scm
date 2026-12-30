@@ -383,16 +383,15 @@
                      (((with-let (rootlet)
                          (lambda ()
                            (lambda (tag args drop-list)
+                             ;; s7 unbound-variable 的第二个参数（cadr args）为出错符号，
+                             ;; 仅在参数形状符合预期时据此富化，避免误匹配次要参数中的符号。
                              (let ((hit-sym (and (eq? tag 'unbound-variable)
-                                              (let loop
-                                                ((xs args))
-                                                (cond ((null? xs) #f)
-                                                      ((and (symbol? (car xs))
-                                                         (assq (car xs)
-                                                           drop-list)
-                                                         (not (defined? (car xs))))
-                                                       (car xs))
-                                                      (else (loop (cdr xs))))))))
+                                              (pair? args)
+                                              (pair? (cdr args))
+                                              (symbol? (cadr args))
+                                              (assq (cadr args) drop-list)
+                                              (not (defined? (cadr args)))
+                                              (cadr args))))
                                (if hit-sym
                                  (let ((reason (cdr (assq hit-sym drop-list))))
                                    (list (string-append "unbound variable "
