@@ -1007,6 +1007,13 @@ GoldfishChannel::close () {
   // 关闭使 select 的接收方（读出 eof）与发送方（报错）都就绪
   notify_select_recv_ready ();
   notify_select_send_ready ();
+
+  // 关闭后未交付的无缓冲 send watcher 载荷不会再被接收方取走：通知已发出后
+  // 显式释放并清空，挂起的发送者重试时由 closed 标记返回 Closed 报错。
+  for (auto& e : watch_send_entries) {
+    gfvalue_destroy_deep (e.payload);
+  }
+  watch_send_entries.clear ();
 }
 
 bool
@@ -1046,16 +1053,28 @@ GoldfishChannel::notify_select_send_ready () {
       e->w->wake_and_notify ();
     }
   }
-  // fiber 发送 watcher：只通知其重试，不摘除、不销毁载荷。若载荷已被其他
-  // 接收方取走，try_recv_unlocked 已将其移出队列并记入 completed_sends；
-  // 重试时若载荷仍在，send_or_watch 会按 (gate,id) 去重重新登记。
-  std::vector<std::pair<std::shared_ptr<GoGate>, int64_t>> send_gates;
-  send_gates.reserve (watch_send_entries.size ());
-  for (const auto& e : watch_send_entries) {
-    send_gates.push_back ({e.gate, e.id});
+  if (capacity > 0) {
+    // 有缓冲 send watcher 只通知重试：一次性摘除全部登记并各 fire 一次。
+    // 若不摘除，已完成发送的 watcher 会在后续每次腾出空间、关闭时反复
+    // 触发 gate fire，产生大量失效唤醒；唤醒后竞争失败者会在重试时重新登记。
+    std::deque<WatchEntry> due;
+    due.swap (watch_send_entries);
+    for (auto& e : due) {
+      e.gate->fire (e.id);
+    }
   }
-  for (const auto& g : send_gates) {
-    g.first->fire (g.second);
+  else {
+    // 无缓冲 send watcher 保留登记与待发载荷直到被接收方取走（try_recv_unlocked
+    // 会将其移出队列并记入 completed_sends）；这里仅通知其重试，重试时若载荷
+    // 仍在，send_or_watch 会按 (gate,id) 去重重新登记。
+    std::vector<std::pair<std::shared_ptr<GoGate>, int64_t>> send_gates;
+    send_gates.reserve (watch_send_entries.size ());
+    for (const auto& e : watch_send_entries) {
+      send_gates.push_back ({e.gate, e.id});
+    }
+    for (const auto& g : send_gates) {
+      g.first->fire (g.second);
+    }
   }
 }
 
@@ -1277,9 +1296,9 @@ GoldfishChannel::send_or_watch (GFValue& val, std::shared_ptr<GoGate> gate, int6
 
   SendStatus st= try_send_unlocked (val);
   if (st == SendStatus::Timeout) {
-    // 登记带载荷的 watcher（同一 (gate, id) 去重，旧载荷显式释放防泄漏），
-    // 并唤醒挂起的 select 接收者来取走载荷。此时 try_send_unlocked 未命中
-    // 任何挂起接收者，watch_recv_entries 为空。
+    // 同一 (gate, id) 去重：移除重试前的旧登记（旧载荷若存在则显式释放防泄漏）。
+    // 有缓冲 send watcher 不保存载荷，由接收方腾出空间时摘除唤醒；
+    // 无缓冲 send watcher 携带待发载荷，并唤醒挂起的接收者/select 来取走。
     for (auto q= watch_send_entries.begin (); q != watch_send_entries.end ();) {
       if (q->gate->uid () == gate->uid () && q->id == id) {
         gfvalue_destroy_deep (q->payload);
@@ -1289,7 +1308,12 @@ GoldfishChannel::send_or_watch (GFValue& val, std::shared_ptr<GoGate> gate, int6
         ++q;
       }
     }
-    watch_send_entries.push_back ({std::move (gate), id, true, std::move (val)});
+    if (capacity == 0) {
+      watch_send_entries.push_back ({std::move (gate), id, true, std::move (val)});
+    }
+    else {
+      watch_send_entries.push_back ({std::move (gate), id, false, GFValue{}});
+    }
     notify_select_recv_ready ();
   }
   return st;

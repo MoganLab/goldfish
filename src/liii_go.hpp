@@ -305,8 +305,12 @@ private:
   std::deque<SelectRecvReg*> select_recv_entries;
   std::deque<SelectSendReg*> select_send_entries;
 
-  // fiber watcher 队列（一次性，触发即摘除）。send watcher 携带待发载荷，
-  // 支持 fiber↔fiber 的无缓冲 rendezvous：recv watcher 直接取走载荷完成交接
+  // fiber watcher 队列（一次性，触发即摘除）。
+  // - 有缓冲 send watcher 仅作唤醒通知（has_payload=false），缓冲腾出空间或
+  //   通道关闭时立即从队列摘除并 fire 一次；被唤醒 fiber 重试若仍竞争失败，
+  //   会重新登记，完成发送后不再遗留 watcher 或历史唤醒。
+  // - 无缓冲 send watcher 携带待发载荷（has_payload=true），供 recv 侧直接取走
+  //   完成 rendezvous：载荷被取走时才从队列摘除并记入 completed_sends。
   struct WatchEntry {
     std::shared_ptr<GoGate> gate;
     int64_t                 id;
