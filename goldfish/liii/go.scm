@@ -372,33 +372,50 @@
     ;; 生成 worker 侧错误处理代码：unbound-variable 且符号在 worker 会话未定义时，
     ;; 若该符号在主会话存在但因不可序列化被丢弃，改写错误消息指明符号、原因与建议。
     ;; tag 保持 unbound-variable，信封仍为 (error tag args)。
+    ;; 诊断逻辑放在 with-let (rootlet) 构造的词法环境中执行，不受捕获的同名用户绑定
+    ;; （如 assq、car）遮蔽；整个富化过程再由 catch 兜底回退到原始 tag/args。
     (define (%go-worker-handler-code ch-sym drop-sym)
-      (let ((find-sym
-              `(let loop
-                 ((xs args))
-                 (cond ((null? xs) #f)
-                       ((and (symbol? (car xs))
-                          (assq (car xs) ,drop-sym)
-                          (not (defined? (car xs))))
-                        (car xs))
-                       (else (loop (cdr xs)))))
-            ) ;find-sym
+      (let ((enrich
+              `(catch #t
+                 (lambda ,()
+                   (list 'error
+                     tag
+                     (((with-let (rootlet)
+                         (lambda ()
+                           (lambda (tag args drop-list)
+                             (let ((hit-sym (and (eq? tag 'unbound-variable)
+                                              (let loop
+                                                ((xs args))
+                                                (cond ((null? xs) #f)
+                                                      ((and (symbol? (car xs))
+                                                         (assq (car xs)
+                                                           drop-list)
+                                                         (not (defined? (car xs))))
+                                                       (car xs))
+                                                      (else (loop (cdr xs))))))))
+                               (if hit-sym
+                                 (let ((reason (cdr (assq hit-sym drop-list))))
+                                   (list (string-append "unbound variable "
+                                           (symbol->string hit-sym)
+                                           " on worker: value on main session is not serializable ("
+                                           (symbol->string reason)
+                                           ") and was not transported; pass it as an argument, inline it in the task body, or import its library on the worker")
+                                     hit-sym
+                                     reason
+                                     args))
+                                 args))))))
+                      tag
+                      args
+                      ,drop-sym)))
+                 (lambda (t1 a1) (list 'error tag args)))
+            ) ;enrich
            ) ;
-        `(let ((hit-sym (if (eq? tag 'unbound-variable) ,find-sym #f)))
-           (let ((err-args (if hit-sym
-                             (let ((reason (cdr (assq hit-sym ,drop-sym))))
-                               (list (string-append "unbound variable "
-                                       (symbol->string hit-sym)
-                                       " on worker: value on main session is not serializable ("
-                                       (symbol->string reason)
-                                       ") and was not transported; pass it as an argument, inline it in the task body, or import its library on the worker")
-                                 hit-sym
-                                 reason
-                                 args))
-                             args)))
+        `(catch #t
+           (lambda ,() (chan-send! ,ch-sym ,enrich))
+           (lambda (t2 a2)
              (catch #t
-               (lambda ,() (chan-send! ,ch-sym (list 'error tag err-args)))
-               (lambda (t2 a2)
+               (lambda ,() (chan-send! ,ch-sym (list 'error tag args)))
+               (lambda (t3 a3)
                  (chan-send! ,ch-sym
                    (list 'error tag (list (object->string args))))))))
       ) ;let

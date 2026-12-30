@@ -221,4 +221,22 @@
   ) ;check
 ) ;let
 
+;; 13. 捕获变量遮蔽 worker handler 中的原语名（如 assq）时，富化逻辑仍能正常执行，
+;; 结果 channel 收到正确的 unbound-variable envelope 而非 handler 自身异常导致超时。
+(let ((ch (make-chan 1)))
+  (let ((assq 42) (custom-helper (lambda (x) x)))
+    (spawn-task (lambda ()
+                  (if #f (assq 'a '()))
+                  (custom-helper 1))
+      '()
+      ch
+    ) ;spawn-task
+  ) ;let
+  (let* ((r (chan-recv! ch 5000 #f)) (args (task-result-error-args r)))
+    (check (task-result-error-tag r) => 'unbound-variable)
+    (check (string-contains? (car args) "custom-helper") => #t)
+    (check (list-ref args 1) => 'custom-helper)
+  ) ;let*
+) ;let
+
 (check-report)
