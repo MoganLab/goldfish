@@ -2,6 +2,7 @@
 #ifndef tick_tc
 #define tick_tc(Sc, Op)
 #endif
+#include "s7_op_tc.h"
 #include "s7_fx_tc.h"
 
 s7_pointer fx_tc_case_la(s7_scheme *sc, s7_pointer arg)
