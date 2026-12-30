@@ -92,4 +92,37 @@
   ) ;let*
 ) ;let
 
+;; 5. 即使前缀包含 ~S，也必须完整匹配运行时格式串、参数数量和类型。
+(for-each
+  (lambda (args)
+    (let ((ch (make-chan 1)))
+      (spawn-task
+        (lambda (payload) (if #f helper) (apply error 'unbound-variable payload))
+        (list args)
+        ch
+      ) ;spawn-task
+      (let ((r (chan-recv! ch 5000 #f)))
+        (check (task-result-error-tag r) => 'unbound-variable)
+        (check (task-result-error-args r) => args)
+      ) ;let
+    ) ;let
+  ) ;lambda
+  '(("unbound variable ~S in local dictionary" helper)
+    ("unbound variable ~S" helper extra)
+    ("unbound variable ~S in ~S" helper "dictionary")
+    ("unbound variable ~S, perhaps ~S?" helper 42)
+    ("~S is unbound in (set! ~S ~S)" helper other 1))
+) ;for-each
+
+;; 6. 真正的 set! 异常仍保留富化诊断和原始参数。
+(let ((ch (make-chan 1)))
+  (spawn-task (lambda () (set! helper 1)) '() ch)
+  (let ((r (chan-recv! ch 5000 #f)))
+    (check (task-result-error-tag r) => 'unbound-variable)
+    (check (cdr (task-result-error-args r))
+      => '(helper procedure ("~S is unbound in (set! ~S ~S)" helper helper 1))
+    ) ;check
+  ) ;let
+) ;let
+
 (check-report)

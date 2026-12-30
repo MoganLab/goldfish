@@ -439,6 +439,45 @@
       ) ;if
     ) ;define
 
+    ;; 嵌入 worker 根环境执行。仅接受 src/s7_error.c 和 src/s7.c 中的完整
+    ;; unbound-variable 模板及对应参数，避免覆盖带相同前缀的应用错误。
+    (define %go-unbound-shape-code
+      '(lambda (fmt sym rest)
+         (case (length rest)
+               ((0)
+                (or (string=? fmt "unbound variable ~S")
+                  (string=? fmt "unbound variable ~S (perhaps a stray comma?)")))
+               ((1)
+                (or (and (pair? (car rest))
+                      (or (string=? fmt "unbound variable ~S in ~S")
+                        (string=? fmt "'~S is unbound in ~S")))
+                  (and (string=? fmt "unbound variable ~S, perhaps ~S?")
+                    (symbol? (car rest)))
+                  (and (string=? fmt
+                         "unbound variable ~S, perhaps you meant (*s7* '~S)?")
+                    (eq? sym (car rest)))))
+               ((2)
+                (or (and (string=? fmt "~S is unbound in (set! ~S ~S)")
+                      (eq? sym (car rest)))
+                  (and (pair? (car rest))
+                    (or (and (string=? fmt
+                               "unbound variable ~S in ~S, perhaps ~S?")
+                          (symbol? (cadr rest)))
+                      (and (string=? fmt
+                             "unbound variable ~S in ~S, perhaps you meant (*s7* '~S)?")
+                        (eq? sym (cadr rest)))))))
+               ((3)
+                (or (and (string=? fmt "'~S is unbound in ~S (~A[~D])")
+                      (pair? (car rest))
+                      (string? (cadr rest))
+                      (integer? (caddr rest)))
+                  (and (string=? fmt
+                         "unbound variable ~S in (set! ~S ~S), perhaps you meant (*s7* '~S)?")
+                    (eq? sym (car rest))
+                    (eq? sym (caddr rest)))))
+               (else #f)))
+    ) ;define
+
     ;; 生成 worker 侧错误处理代码：unbound-variable 且符号在 worker 会话未定义时，
     ;; 若该符号在主会话存在但因不可序列化被丢弃，改写错误消息指明符号、原因与建议。
     ;; tag 保持 unbound-variable，信封仍为 (error tag args)。
@@ -454,32 +493,18 @@
                   (lambda (tag args drop-list)
                     (let ((saved-args (map (lambda (x) x) args)))
                       (catch #t
-                        (lambda ()
+                        (lambda ,()
                           (list 'error
                             tag
                             (let ((hit-sym (and (eq? tag 'unbound-variable)
-                                             ;; 仅识别 s7 运行时生成的 unbound-variable 错误形状：
-                                             ;; (car args) 为运行时格式串（以 "unbound variable ~S" 开头，
-                                             ;; 包含变量名占位符 ~S，或为 set! 形式
-                                             ;; "~S is unbound in (set! ~S ~S)"），
-                                             ;; 避免把显式抛出的 (error 'unbound-variable "自定义消息" sym)
-                                             ;; （包括 "unbound variable ..." 开头的自定义消息）
-                                             ;; 误判为运输失败而覆盖原始消息。运行时格式串可能带额外后缀
-                                             ;; （如 ", perhaps ~S?"），故用前缀匹配。
                                              (pair? args)
                                              (string? (car args))
-                                             (let ((fmt (car args))
-                                                   (pfx "unbound variable ~S"))
-                                               (or (and (>= (string-length fmt)
-                                                          (string-length pfx))
-                                                     (string=? (substring fmt
-                                                                 0
-                                                                 (string-length pfx))
-                                                       pfx))
-                                                 (string=? fmt
-                                                   "~S is unbound in (set! ~S ~S)")))
                                              (pair? (cdr args))
                                              (symbol? (cadr args))
+                                             (,%go-unbound-shape-code
+                                              (car args)
+                                              (cadr args)
+                                              (cddr args))
                                              (assq (cadr args) drop-list)
                                              (not (defined? (cadr args)
                                                     (rootlet)))
