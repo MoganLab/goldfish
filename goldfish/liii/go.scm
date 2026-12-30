@@ -181,12 +181,21 @@
           ) ;cond
         ) ;let
        ) ;
+       ;; bytevector 在 s7 同时满足 vector?，但其元素为不可变字节，
+       ;; 不可能包含过程或其它不可序列化值，直接放行，避免逐字节递归验证
+       ;; 1 MiB bytevector 带来的约 160ms 量级开销。
+       ((bytevector? val) #f)
        ((vector? val)
         (unless (%go-visited? visited val)
           (hash-table-set! visited val #t)
-          (for-each (lambda (x) (%go-check-arg-val x api index param-name visited))
-            (vector->list val)
-          ) ;for-each
+          ;; 直接按索引遍历向量元素，避免 vector->list 分配中间列表。
+          (let loop
+            ((i 0) (n (vector-length val)))
+            (when (< i n)
+              (%go-check-arg-val (vector-ref val i) api index param-name visited)
+              (loop (+ i 1) n)
+            ) ;when
+          ) ;let
         ) ;unless
        ) ;
       ) ;cond
