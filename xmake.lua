@@ -202,6 +202,7 @@ target ("goldfish") do
     add_files ("src/s7_number_reader.c", {languages = "c11"})
     add_files ("src/s7_fx.c", {languages = "c11"})
     add_files ("src/s7_do.c", {languages = "c11"})
+    add_files ("src/s7_op_define.c", {languages = "c11"})
     add_files ("src/s7_cond_ops.c", {languages = "c11"})
     add_files ("src/s7_safe.c", {languages = "c11"})
     add_files ("src/s7_tc.c", {languages = "c11"})
