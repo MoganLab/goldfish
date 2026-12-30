@@ -367,6 +367,23 @@ private:
 static std::mutex                             g_type_mtx;
 static std::unordered_map<s7_scheme*, s7_int> g_channel_type_tags;
 static std::unordered_map<s7_scheme*, s7_int> g_gate_type_tags;
+static std::unordered_map<s7_scheme*, s7_int> g_select_op_type_tags;
+
+void
+SelectWaiter::wake_and_notify () {
+  std::shared_ptr<GoGate> gate;
+  int64_t                 gate_id= -1;
+  {
+    std::lock_guard<std::mutex> lk (wake_mtx);
+    ready.store (true, std::memory_order_relaxed);
+    gate   = fiber_gate;
+    gate_id= fiber_gate_id;
+  }
+  cv.notify_one ();
+  if (gate && gate_id >= 0) {
+    gate->fire (gate_id);
+  }
+}
 
 // 序列化错误消息缓冲（TLS，保证 go_error 抛出时该字符串仍然存活）
 static thread_local std::string t_serialize_err;
@@ -1735,6 +1752,10 @@ public:
   // 清理全部登记、取消未完成的 Pending，填充结果并释放载荷缓冲。
   // 返回后 SelectWaitOp 仍可被析构（release_buffers 幂等）。
   void finish (s7_scheme* sc, SelectOutcome& out) {
+    {
+      std::lock_guard<std::mutex> lk (w.wake_mtx);
+      w.fiber_gate_id= -1; // 完成后不再向 gate 发送事件，避免残留唤醒
+    }
     deregister_all ();
     if (is_selected ()) fill_winner (sc, out);
     if (!is_selected ()) w.cancel ();
@@ -1862,6 +1883,197 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
 
   op.finish (sc, out);
   return out;
+}
+
+static bool
+is_select_op (s7_scheme* sc, s7_pointer obj) {
+  if (!s7_is_c_object (obj)) return false;
+  std::lock_guard<std::mutex> lock (g_type_mtx);
+  auto                        it= g_select_op_type_tags.find (sc);
+  return it != g_select_op_type_tags.end () && s7_c_object_type (obj) == it->second;
+}
+
+static std::shared_ptr<SelectWaitOp>
+get_select_op (s7_scheme* sc, s7_pointer obj) {
+  if (!is_select_op (sc, obj)) return nullptr;
+  return *static_cast<std::shared_ptr<SelectWaitOp>*> (s7_c_object_value (obj));
+}
+
+static void
+select_op_free_c_value (void* val) {
+  if (val != nullptr) {
+    delete static_cast<std::shared_ptr<SelectWaitOp>*> (val);
+  }
+}
+
+static s7_pointer
+select_op_to_string_glue (s7_scheme* sc, s7_pointer args) {
+  return s7_make_string (sc, "#<select-op>");
+}
+
+static s7_pointer
+make_select_op_object (s7_scheme* sc, std::shared_ptr<SelectWaitOp> op) {
+  s7_int tag= 0;
+  {
+    std::lock_guard<std::mutex> lock (g_type_mtx);
+    auto                        it= g_select_op_type_tags.find (sc);
+    if (it == g_select_op_type_tags.end ()) {
+      return s7_f (sc);
+    }
+    tag= it->second;
+  }
+  auto* p= new std::shared_ptr<SelectWaitOp> (std::move (op));
+  return s7_make_c_object (sc, tag, p);
+}
+
+// 仅构造非错误结果值（vector / #f），绝不调用 go_error。
+static s7_pointer
+build_select_result_vector (s7_scheme* sc, const SelectOutcome& out) {
+  if (out.kind == -2 || out.closed_send) {
+    return s7_f (sc);
+  }
+  if (out.kind == 0) {
+    s7_int     loc= s7_gc_protect (sc, out.value);
+    s7_pointer res= s7_make_vector (sc, 3);
+    s7_vector_set (sc, res, 0, s7_make_integer (sc, 0));
+    s7_vector_set (sc, res, 1, s7_make_integer (sc, out.index));
+    s7_vector_set (sc, res, 2, out.value);
+    s7_gc_unprotect_at (sc, loc);
+    return res;
+  }
+  s7_pointer res= s7_make_vector (sc, 2);
+  s7_vector_set (sc, res, 0, s7_make_integer (sc, 1));
+  s7_vector_set (sc, res, 1, s7_make_integer (sc, out.index));
+  return res;
+}
+
+// 错误信息拷贝到平凡 struct 后返回，供外层在无 RAII 存活时 raise。
+struct SelectRaiseInfo {
+  const char* err_kind   = nullptr;
+  s7_pointer  err_arg    = nullptr;
+  bool        closed_send= false;
+};
+
+static SelectRaiseInfo
+raise_info_from_outcome (const SelectOutcome& out) {
+  SelectRaiseInfo info;
+  info.err_kind   = out.err_kind;
+  info.err_arg    = out.err_arg;
+  info.closed_send= out.closed_send;
+  return info;
+}
+
+// (g_select-op recv-chs send-pairs timeout-ms gate id tag)
+// 首次探测 select：就绪则返回 #(0 idx val) / #(1 idx)，超时未就绪返回 #f，
+// 其余登记并返回 (op) 句柄列表，由 Scheme 侧持有并在唤醒后传给 g_select-poll!。
+static s7_pointer
+f_select_op (s7_scheme* sc, s7_pointer args) {
+  s7_pointer recv_list  = s7_car (args);
+  s7_pointer send_list  = s7_cadr (args);
+  s7_pointer timeout_arg= s7_caddr (args);
+  s7_pointer gate_arg   = s7_cadddr (args);
+  s7_pointer id_arg     = s7_car (s7_cddddr (args));
+
+  if (!s7_is_list (sc, recv_list) || !s7_is_list (sc, send_list)) {
+    return go_error (sc, "type-error", "g_select-op: first two arguments must be lists", args);
+  }
+  if (!s7_is_integer (timeout_arg) || s7_integer (timeout_arg) < -1) {
+    return go_error (sc, "type-error", "g_select-op: timeout must be -1 (infinite) or non-negative milliseconds",
+                     timeout_arg);
+  }
+  if (!is_go_gate (sc, gate_arg)) {
+    return go_error (sc, "type-error", "g_select-op: fourth argument must be a gate", gate_arg);
+  }
+  if (!s7_is_integer (id_arg)) {
+    return go_error (sc, "type-error", "g_select-op: fifth argument must be an integer id", id_arg);
+  }
+
+  SelectOutcome out;
+  s7_pointer    handle= nullptr;
+  {
+    auto          op= std::make_shared<SelectWaitOp> ();
+    SelectOutcome init_err;
+    if (!op->init (sc, recv_list, send_list, s7_integer (timeout_arg), init_err)) {
+      out.err_kind= init_err.err_kind;
+      out.err_arg = init_err.err_arg;
+    }
+    else {
+      op->step ();
+      if (op->is_selected () || op->is_cancelled ()) {
+        op->finish (sc, out);
+      }
+      else {
+        {
+          std::lock_guard<std::mutex> lk (op->w.wake_mtx);
+          op->w.fiber_gate   = get_go_gate (sc, gate_arg);
+          op->w.fiber_gate_id= s7_integer (id_arg);
+        }
+        if (op->is_terminal ()) {
+          op->finish (sc, out);
+        }
+        else {
+          handle= s7_list (sc, 1, make_select_op_object (sc, op));
+        }
+      }
+    }
+  }
+
+  SelectRaiseInfo info= raise_info_from_outcome (out);
+  if (info.err_kind != nullptr) {
+    return go_error (sc, info.err_kind, t_serialize_err.c_str (), info.err_arg);
+  }
+  if (info.closed_send) {
+    return go_error (sc, "value-error", "select: cannot send on closed channel", s7_nil (sc));
+  }
+  if (handle != nullptr) {
+    return handle;
+  }
+  return build_select_result_vector (sc, out);
+}
+
+// (g_select-poll! op gate id)
+// fiber 被唤醒后重入：复用原 SelectWaitOp 重新探测，若仍未命中则绑定本轮新的
+// (gate, id) 继续挂起。返回值：#(0 idx val) / #(1 idx) 命中；#f 超时；列表 (op) 继续挂起。
+static s7_pointer
+f_select_poll (s7_scheme* sc, s7_pointer args) {
+  s7_pointer op_arg  = s7_car (args);
+  s7_pointer gate_arg= s7_cadr (args);
+  s7_pointer id_arg  = s7_caddr (args);
+  if (!is_select_op (sc, op_arg)) {
+    return go_error (sc, "type-error", "g_select-poll!: first argument must be a select-op", op_arg);
+  }
+  if (!is_go_gate (sc, gate_arg)) {
+    return go_error (sc, "type-error", "g_select-poll!: second argument must be a gate", gate_arg);
+  }
+  if (!s7_is_integer (id_arg)) {
+    return go_error (sc, "type-error", "g_select-poll!: third argument must be an integer id", id_arg);
+  }
+
+  SelectOutcome out;
+  s7_pointer    handle= nullptr;
+  {
+    auto op= get_select_op (sc, op_arg);
+    op->step ();
+    if (!op->is_terminal ()) {
+      std::lock_guard<std::mutex> lk (op->w.wake_mtx);
+      op->w.fiber_gate   = get_go_gate (sc, gate_arg);
+      op->w.fiber_gate_id= s7_integer (id_arg);
+    }
+    if (op->is_terminal ()) {
+      op->finish (sc, out);
+    }
+    else {
+      handle= s7_list (sc, 1, make_select_op_object (sc, op));
+    }
+  }
+
+  if (out.closed_send) {
+    return go_error (sc, "value-error", "select: cannot send on closed channel", s7_nil (sc));
+  }
+  if (handle != nullptr) {
+    return handle;
+  }
+  return build_select_result_vector (sc, out);
 }
 
 } // namespace
@@ -2091,6 +2303,15 @@ glue_liii_go (s7_scheme* sc) {
     g_gate_type_tags[sc]= gate_tag;
   }
 
+  s7_int select_op_tag= s7_make_c_type (sc, "select-op");
+  s7_c_type_set_free (sc, select_op_tag, select_op_free_c_value);
+  s7_c_type_set_to_string (sc, select_op_tag, select_op_to_string_glue);
+
+  {
+    std::lock_guard<std::mutex> lock (g_type_mtx);
+    g_select_op_type_tags[sc]= select_op_tag;
+  }
+
   s7_define_function (sc, "g_make-chan", f_make_chan, 0, 1, false, "(g_make-chan [capacity]) => channel");
   s7_define_function (sc, "g_chan?", f_chan_p, 1, 0, false, "(g_chan? obj) => boolean");
   s7_define_function (sc, "g_chan-send!", f_chan_send, 2, 1, false, "(g_chan-send! ch val [timeout-ms]) => boolean");
@@ -2108,6 +2329,10 @@ glue_liii_go (s7_scheme* sc) {
                       "(g_go-active-worker-count) => integer");
   s7_define_function (sc, "g_select", f_select, 3, 0, false,
                       "(g_select recv-chs send-pairs timeout-ms) => #(0 idx val) | #(1 idx) | #f");
+  s7_define_function (sc, "g_select-op", f_select_op, 5, 0, false,
+                      "(g_select-op recv-chs send-pairs timeout-ms gate id) => vector | #f | (op)");
+  s7_define_function (sc, "g_select-poll!", f_select_poll, 3, 0, false,
+                      "(g_select-poll! op gate id) => vector | #f | (op)");
   s7_define_function (sc, "g_chan-timeout-close!", f_chan_timeout_close, 2, 0, false,
                       "(g_chan-timeout-close! ch ms) => unspecified, closes ch after ms milliseconds");
   s7_define_function (sc, "g_make-gate", f_make_gate, 0, 0, false, "(g_make-gate) => go-gate");

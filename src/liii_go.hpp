@@ -32,6 +32,7 @@
 namespace goldfish {
 
 class GoldfishChannel;
+class GoGate;
 
 enum class GFValueType {
   Nil,
@@ -100,6 +101,12 @@ struct SelectWaiter {
   int                     winner_index = -1;
   int                     winner_status= 0; // 对应 RecvStatus / SendStatus 底层值（0=Ok, 1=Closed）
 
+  // 协程级挂起唤醒：首次 poll 时一次性写入，之后不再修改（无数据竞争）。
+  // wake_and_notify 同时向该 gate fire fiber_gate_id，使跨线程提交或就绪通知
+  // 唤醒挂在 fiber 调度器上的 select 协程。
+  std::shared_ptr<GoGate> fiber_gate;
+  int64_t                 fiber_gate_id= -1;
+
   // CAS Pending → Committing：成功者独占本次 select 的提交权，在持有
   // channel 锁内完成数据搬运并写好 winner_* 后调用 finish_commit。
   bool try_begin_commit () {
@@ -121,8 +128,10 @@ struct SelectWaiter {
   // CAS Pending → Cancelled。若返回 false 说明已有线程正在提交或已提交，
   // 调用方需通过 try_finish / state 等待并读取 Selected 结果而非直接报超时。
   bool cancel () {
-    int expected= Pending;
-    return state.compare_exchange_strong (expected, Cancelled, std::memory_order_acq_rel, std::memory_order_acquire);
+    int  expected= Pending;
+    bool ok= state.compare_exchange_strong (expected, Cancelled, std::memory_order_acq_rel, std::memory_order_acquire);
+    if (ok) wake_and_notify ();
+    return ok;
   }
 
   // 仅由持有 Committing 令牌的 select_impl 线程在超时/非阻塞退出时调用。
@@ -131,13 +140,7 @@ struct SelectWaiter {
     state.compare_exchange_strong (expected, Cancelled, std::memory_order_release, std::memory_order_relaxed);
   }
 
-  void wake_and_notify () {
-    {
-      std::lock_guard<std::mutex> lk (wake_mtx);
-      ready.store (true, std::memory_order_relaxed);
-    }
-    cv.notify_one ();
-  }
+  void wake_and_notify ();
 };
 
 // fiber 跨线程唤醒门闩：计数信号量语义（fire 投入 id，wait 阻塞取出）。
