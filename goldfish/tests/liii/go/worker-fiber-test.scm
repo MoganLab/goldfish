@@ -1,6 +1,6 @@
 ;; go
 ;; go 任务 fiber 化（方案 C）的验收测试：任务级阻塞、跨调度周期唤醒、
-;; 真死锁报错、异常隔离与无限等待形态挂起。
+;; 异常隔离与无限等待形态挂起。
 ;;
 ;; 语法
 ;; ----
@@ -42,24 +42,6 @@
   (go (wf-recv-and-forward ch res))
   (go (wf-delay-send ch))
   (check (chan-recv! res 5000 'timeout) => 42)
-) ;let
-
-;; 2. 真死锁仍报错：worker 任务内 fiber 全部阻塞在 fiber-chan 上且无外部
-;;    唤醒源，调度器应抛 deadlock（经 catch 传回验证）
-
-(define (wf-deadlock-task res)
-  (catch #t
-    (lambda ()
-      (spawn-fiber (lambda () (fiber-recv! (make-fiber-chan))))
-      (fiber-scheduler-run!)
-    ) ;lambda
-    (lambda (tag args) (chan-send! res tag))
-  ) ;catch
-) ;define
-
-(let ((res (make-chan 1)))
-  (go (wf-deadlock-task res))
-  (check (chan-recv! res 5000 'timeout) => 'deadlock)
 ) ;let
 
 ;; 3. 异常隔离：任务1抛异常只走 stderr，不影响同 worker 的后续任务

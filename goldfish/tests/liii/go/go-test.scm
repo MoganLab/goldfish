@@ -161,6 +161,11 @@
 (check-catch 'unbound-variable (eval 'go-apply/source))
 (check-catch 'unbound-variable (eval 'go-result))
 (check-catch 'unbound-variable (eval 'go-result-recv!))
+(check-catch 'unbound-variable (eval 'go-active-worker-count))
+
+;; P1 清理的 context 符号不应从 (liii go) 公开入口泄漏
+(check-catch 'unbound-variable (eval 'make-context))
+(check-catch 'unbound-variable (eval 'context-cancel!))
 
 ;; worker 会话初始化钩子仅由 (liii go internal scheduler) 提供，
 ;; 不应从 (liii go) 公开入口泄漏

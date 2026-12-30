@@ -21,40 +21,14 @@
     (liii queue)
     (liii go internal channel)
   ) ;import
-  (export make-context make-timeout-context context? context-done?
-    context-cancel! context-channel spawn-fiber fiber-yield!
-    fiber-scheduler-run! make-fiber-chan fiber-chan? fiber-send! fiber-recv!
+  (export spawn-fiber fiber-yield! fiber-scheduler-run! %go-active-worker-count
     %fiber-chan-send! %fiber-chan-recv! %fiber-chan-send-timeout!
     %fiber-chan-recv-timeout! %fiber-select %set-scheduler-idle-return!
     %run-worker-task %drain-suspended!
   ) ;export
   (begin
-    (define-record-type <go-context>
-      (%make-context done-chan)
-      context?
-      (done-chan context-channel)
-    ) ;define-record-type
-
-    (define (make-context)
-      (%make-context (make-chan 1))
-    ) ;define
-
-    (define (context-done? ctx)
-      (chan-closed? (context-channel ctx))
-    ) ;define
-
-    (define (context-cancel! ctx)
-      (when (not (context-done? ctx))
-        (chan-close! (context-channel ctx))
-      ) ;when
-    ) ;define
-
-    (define (make-timeout-context ms)
-      ;; 使用 C++ 定时器到期关闭 done channel，不占用 worker 线程
-      (let ((ctx (make-context)))
-        (g_chan-timeout-close! (context-channel ctx) ms)
-        ctx
-      ) ;let
+    (define (%go-active-worker-count)
+      (g_go-active-worker-count)
     ) ;define
 
     ;; -----------------------------------------------------------------------
@@ -67,7 +41,6 @@
     ;; （worker 任务包 fiber 后，任务体内可再调调度器），收尾逃逸必须只重入
     ;; 最近一次、尚未返回的那层，否则会重入已结束的调度导致代码重放
     (define *scheduler-return-stack* '())
-    (define *suspended-fibers* 0)
     ;; M:N 阶段二：真 channel 挂起的跨线程唤醒
     (define *gate* (g_make-gate))
     (define *watch-thunks* (make-hash-table))
@@ -117,14 +90,6 @@
             ) ;if
           ) ;let
          ) ;
-         ((> *suspended-fibers* 0)
-          ;; 就绪队列空且仅存在 fiber-chan 挂起：全体死锁，报错而非静默退出
-          (let ((n *suspended-fibers*))
-            (set! *suspended-fibers* 0)
-            (set! *scheduler-return* #f)
-            (error 'deadlock "all fibers are blocked on channel operations" n)
-          ) ;let
-         ) ;
          (else (if *scheduler-return* (*scheduler-return* #t) #f))
         ) ;cond
         (let ((next-thunk (list-queue-front *ready-queue*)))
@@ -148,8 +113,7 @@
       ;; 进入时保存外层返回 continuation；call/cc 无论从正常调度结束还是收尾
       ;; 逃逸（(*scheduler-return* #t)）返回，都顺序执行下方的恢复代码，把
       ;; *scheduler-return* 还给外层调度。不能用 dynamic-wind：s7 的 wind after
-      ;; 在 continuation 逃逸重入时不执行。deadlock 走 error 逃逸（longjmp），
-      ;; 不经过恢复代码，由 schedule-next! 的 deadlock 分支显式清理
+      ;; 在 continuation 逃逸重入时不执行。
       (set! *scheduler-return-stack*
         (cons *scheduler-return* *scheduler-return-stack*)
       ) ;set!
@@ -159,48 +123,6 @@
         (set! *scheduler-return* (car *scheduler-return-stack*))
         (set! *scheduler-return-stack* (cdr *scheduler-return-stack*))
         r
-      ) ;let
-    ) ;define
-
-    (define-record-type <fiber-chan>
-      (%make-fiber-chan buffer waiting-receivers)
-      fiber-chan?
-      (buffer %fch-buf %fch-set-buf!)
-      (waiting-receivers %fch-recv %fch-set-recv!)
-    ) ;define-record-type
-
-    (define (make-fiber-chan)
-      (%make-fiber-chan (make-list-queue (list)) (make-list-queue (list)))
-    ) ;define
-
-    (define (fiber-send! fch val)
-      (let ((recv-waiters (%fch-recv fch)))
-        (if (list-queue-empty? recv-waiters)
-          (list-queue-add-back! (%fch-buf fch) val)
-          (let ((receiver-k (list-queue-front recv-waiters)))
-            (list-queue-remove-front! recv-waiters)
-            (set! *suspended-fibers* (- *suspended-fibers* 1))
-            (enqueue-fiber! (lambda () (receiver-k val)))
-          ) ;let
-        ) ;if
-      ) ;let
-      (fiber-yield!)
-    ) ;define
-
-    (define (fiber-recv! fch)
-      (let ((buf (%fch-buf fch)))
-        (if (list-queue-empty? buf)
-          (call/cc (lambda (k)
-                     (list-queue-add-back! (%fch-recv fch) k)
-                     (set! *suspended-fibers* (+ *suspended-fibers* 1))
-                     (schedule-next!)
-                   ) ;lambda
-          ) ;call/cc
-          (let ((val (list-queue-front buf)))
-            (list-queue-remove-front! buf)
-            val
-          ) ;let
-        ) ;if
       ) ;let
     ) ;define
 
@@ -319,7 +241,7 @@
     ;; worker 会话的任务执行入口：把任务包成 fiber 推进就绪队列并运行调度器。
     ;; 调度器空闲（无可运行 fiber）时返回，挂起的 fiber 留在会话，由后续任务
     ;; 再次进入调度器时经 gate 事件唤醒（任务级阻塞）。外层 catch 兜住
-    ;; deadlock 等调度器错误。必须是【源码定义】而非 C 层拼接的同构表达式：
+    ;; 调度器运行期错误。必须是【源码定义】而非 C 层拼接的同构表达式：
     ;; C 拼装表达式走求值器通用路径，其 continuation 栈布局与源码路径不同，
     ;; 收尾 ((*scheduler-return* v)) 逃逸恢复时 op 错位，参数会被误传入 list-ref
     (define (%run-worker-task thunk err-handler)
@@ -328,8 +250,7 @@
 
     (define (%drain-suspended!)
       ;; worker 空闲（gate fire 空唤醒）时消费 gate 事件：有真 channel 挂起或
-      ;; 就绪 fiber 才进入调度器，唤醒挂起 fiber；fiber-chan-only 挂起不进入，
-      ;; 避免误报 deadlock（那是新任务进入调度器时的检查）
+      ;; 就绪 fiber 才进入调度器，唤醒挂起 fiber
       (if (or (> *real-chan-suspended* 0) (not (list-queue-empty? *ready-queue*)))
         (fiber-scheduler-run!)
         #f

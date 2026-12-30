@@ -32,11 +32,10 @@
       %fiber-select
     ) ;only
   ) ;import
-  (export go go-worker-count go-active-worker-count make-chan chan? chan-send!
-    chan-recv! chan-try-recv! chan-try-send! chan-close! chan-closed? select
-    spawn-task spawn-task/source task-result-ok? task-result-error?
-    task-result-value task-result-error-tag task-result-error-args
-    task-result-recv!
+  (export go go-worker-count make-chan chan? chan-send! chan-recv!
+    chan-try-recv! chan-try-send! chan-close! chan-closed? select spawn-task
+    spawn-task/source task-result-ok? task-result-error? task-result-value
+    task-result-error-tag task-result-error-args task-result-recv!
   ) ;export
   (begin
     (define %go-spawn g_go-spawn)
@@ -71,10 +70,6 @@
 
     (define (go-worker-count)
       (g_go-worker-count)
-    ) ;define
-
-    (define (go-active-worker-count)
-      (g_go-active-worker-count)
     ) ;define
 
     ;; 主会话当前已加载的 R7RS 库列表（用于构造 worker 代码的前导 import）

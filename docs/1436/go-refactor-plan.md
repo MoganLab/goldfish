@@ -1,7 +1,7 @@
 # `(liii go)` 重构执行规划（issue 1436）
 
 > 本文是 `go-refactor-design.md`（原始设计，step 1–5）的后续执行规划：
-> step 1–4 已完成，step 5 拆为 **P0**（发版单元）与 **P1**（发版单元），其余改进归入 **P2**。
+> step 1–4 已完成；P0（PR-1 #1958、PR-2 #1962）与 P1 已完成，其余改进归入 **P2**。
 > 统计与结论基于 goldfish `main`（`a57670e86`）与 gfcode `main`（`577a1bdb`）。
 
 ## 1. 当前状态
@@ -69,7 +69,7 @@
 | 阶段 | 性质 | gfcode 影响 |
 | --- | --- | --- |
 | P0 | 删除 5 个已 deprecated 的旧 worker 接口 + 迁移 goldfish 内部消费者 | 零改动，门禁保持 `>= 18.11.87` |
-| P1 | 公开面再收敛 1 个符号 + internal 死代码清理 | 零改动，门禁不变 |
+| P1（已完成） | 公开面移除 `go-active-worker-count` + internal `context`/`fiber-chan` 死代码清理 | 零改动，门禁不变 |
 | P2 | 语义 / ergonomics 改进 | 仅「信封换 record」需要配套（若走 wire 保持 list 的方案则不需要） |
 
 ### 2.1 P0 拆分为两个 PR
@@ -77,7 +77,7 @@
 | PR | 范围 | 性质 | 状态 |
 | --- | --- | --- | --- |
 | PR-1 | 迁移仓库内全部旧接口消费者到 `spawn-task` 系列 + 补齐覆盖 | 行为不变，中间态全绿，可独立 review/回滚 | ✅ 已合并（#1958） |
-| PR-2 | 删除 5 个旧接口及实现、删除 5 个旧测试、`go-test.scm` 加反向守卫、README 删「兼容接口」小节 | 纯破坏性，diff 干净 | 进行中 |
+| PR-2 | 删除 5 个旧接口及实现、删除 5 个旧测试、`go-test.scm` 加反向守卫、README 删「兼容接口」小节 | 纯破坏性，diff 干净 | ✅ 已合并（#1962） |
 
 顺序约束：旧接口的「删除」与消费者的「迁移」不能拆到同一中间态——PR-1 完成并合并后再开 PR-2，否则 PR-2 与 PR-1 之间会出现 CI 红的窗口。
 
@@ -135,35 +135,24 @@ bin/gf check --changed-since=main
 
 本次不发版、不做版本 bump；PR 后由 CI 跑全量测试即可。
 
-## 4. P1：公开面再收敛 + internal 死代码清理（发版单元）
+## 4. P1：公开面再收敛 + internal 死代码清理（已执行）
 
-### 4.1 破坏性（公开导出）
+实际执行范围（与初稿的差异见下）：
 
-- `go-active-worker-count` 从 `(liii go)` 移除（gfcode 零使用）。倾向直接删除而非移入 internal（无消费者）。
-- `go-worker-count` **必须保留**：`(liii par)` 与 `tools/{check,fmt,test}` 在用。
-
-### 4.2 非破坏性（internal 清理）
-
-- 删除 `context` 系列：`make-context` / `make-timeout-context` / `context?` / `context-done?` / `context-cancel!` / `context-channel`，以及无其他调用者时的 `g_chan-timeout-close!`；连带删除 5 个 internal 测试与已失效的 `demo/go/05_context_cancel.scm`。
-- 删除纯 Scheme `fiber-chan` 家族：`make-fiber-chan` / `fiber-chan?` / `fiber-send!` / `fiber-recv!` / `%fch-*`；连带清理 `schedule-next!` 中仅被 fiber-chan 触发的 deadlock 分支与 `*suspended-fibers*` 计数器。
-
-### 4.3 必须保留
-
-`spawn-fiber` / `fiber-yield!` / `fiber-scheduler-run!` / `fiber-suspend-on!` / `%fiber-chan-recv!` / `%fiber-chan-send!` / gate / `%run-worker-task` / `%drain-suspended!` / `%set-scheduler-idle-return!` —— 它们是 `chan-recv!` / `chan-send!` 无 timeout 形式的实现基础，也是 C++ worker prelude 的依赖。
-
-### 4.4 风险
-
-scheduler 是运行时核心，删除 fiber-chan 与 deadlock 分支属于「删了没人触发、但删错会静默改变调度语义」的类型。验证重点是**无 timeout 的 fiber 路径**：`worker-block-test` / `worker-fiber-test` / `cyclic-test` / `chan-recv-bang-test` / `chan-send-bang-test`，而不仅是「测试目录变小」。
-
-### 4.5 验证
-
-```bash
-bin/gf test goldfish/tests/liii/go/
-bin/gf test goldfish/tests/liii/par/
-bin/gf check --changed-since=main
-```
-
-本次不发版、不做版本 bump。
+- **公开面**：`go-active-worker-count` 从 `(liii go)` 移除；C++ glue `g_go-active-worker-count` 保留，
+  Scheme 侧改为 `(liii go internal scheduler)` 的 `%go-active-worker-count`（`%` 前缀内部原语），
+  使「线程池按需创建与扩容」的回归测试不丢覆盖。`go-worker-count` 保留（`(liii par)` 与 `tools/*` 使用）。
+- **context 家族**：删除 `make-context` / `make-timeout-context` / `context?` / `context-done?` /
+  `context-cancel!` / `context-channel`、`<go-context>` 记录、6 个 internal 测试、已失效的
+  `demo/go/05_context_cancel.scm` 及配对 `05_context_cancel.go`；连带删除零调用者的 C++ glue
+  `g_chan-timeout-close!` 与 `GoTimer::schedule_close`（`GoTimer::schedule_callback` 为 select 超时裁决保留）。
+- **fiber-chan 家族**：删除 `make-fiber-chan` / `fiber-chan?` / `fiber-send!` / `fiber-recv!` /
+  `<fiber-chan>` 记录 / `*suspended-fibers*` 计数器与 `schedule-next!` 的 deadlock 分支，以及 4 个 fiber-chan
+  测试；同步清理 `fiber-scheduler-run-bang-test` / `%run-worker-task-test` 中的 fiber-chan 死锁用例。
+- **保留**：`spawn-fiber` / `fiber-yield!` / `fiber-scheduler-run!` / `%fiber-chan-*` /
+  `%fiber-select` / gate / `%run-worker-task` / `%drain-suspended!` / `%set-scheduler-idle-return!`。
+- **验证**：`bin/gf test goldfish/tests/liii/go/` 在默认 worker 与 `GOLDFISH_GO_WORKERS=1` 下均全绿，
+  `bin/gf test goldfish/tests/liii/par/` 全绿，`bin/gf check` 通过。本次不发版、不做版本 bump，gfcode 零改动。
 
 ## 5. P2：语义与 ergonomics 改进（各自单独 PR）
 
@@ -176,7 +165,7 @@ bin/gf check --changed-since=main
 ## 6. 待定决策
 
 1. **`(liii go)` 的定位**：通用 CSP 标准库（保守削）还是 gfcode 私有运行时（可大刀阔斧）。
-   - 通用 CSP 库 → `chan-*` 协议与 `select` 完整语法不动（与 `go-refactor-design.md` 第 7 节「不改 select 语法」一致），P1 即 4.1 + 4.2 三项，风险低。
+   - 通用 CSP 库 → `chan-*` 协议与 `select` 完整语法不动（与 `go-refactor-design.md` 第 7 节「不改 select 语法」一致），P1 即第 4 节已执行的清理，风险低。
    - gfcode 私有运行时 → 可把 `select` 收敛到 gfcode 实际使用的 recv+body 子集、进一步削 `chan-*` 冷门参数形式；但这属于「重塑」而非「清理」，建议单独立项，不要塞进 P1。削 `chan-recv!` / `chan-send!` 参数形式或 `chan-try-recv!` default 协议会直接破坏 gfcode（84 / 293 / 356 处调用）。
 2. **是否重做真正的任务取消**：`context` 目前只是「到点/被取消就 close 的 channel」，没有任何取消语义。若将来需要，应作为新特性设计（context 传播进 `spawn-task`、worker 侧可观察、任务可被中止），而不是保留旧 context。
 3. **`go` 是否支持捕获自由变量 / 回传结果**：决定 P2 的统一方向。
@@ -187,11 +176,11 @@ bin/gf check --changed-since=main
 | 风险 | 说明 | 缓解 |
 | --- | --- | --- |
 | `go` 宏实现依赖 `go-call` | 删接口等于给实现重新安家 | 私有实现 + `go-test.scm` 行为覆盖 |
-| fiber-chan 与 deadlock 分支 | 删 fiber-chan 后 deadlock 分支成死代码；删错会静默改变调度语义 | 重点跑无 timeout fiber 路径测试 |
-| `context` 无取消语义 | 是死代码而非可复用基础设施 | 直接删；取消语义按新特性重做 |
+| fiber-chan 与 deadlock 分支 | ~~删 fiber-chan 后 deadlock 分支成死代码~~（P1 已删并验证） | 重点跑无 timeout fiber 路径测试 |
+| `context` 无取消语义 | 是死代码而非可复用基础设施 | ~~直接删~~（P1 已删）；取消语义按新特性重做 |
 | 信封是跨会话 wire format | 换 record 需跨会话类型一致 + 序列化支持 | 走「wire 保持 list + 接收侧包装」 |
 | 本地二进制落后 | `bin/gf.exe` 报 `18.11.86`，`xmake.lua` 为 `18.11.87`；gfcode `worker-spawn` 有 `>= 18.11.87` 运行时门禁 | 动手前 `xmake b goldfish` |
-| `demo/go/05_context_cancel.scm` 已失效 | 自 #1915 起 unbound-variable，无测试覆盖 | P1 删除；P0 发版说明中提及 |
+| `demo/go/05_context_cancel.scm` 已失效 | 自 #1915 起 unbound-variable，无测试覆盖 | ~~P1 删除~~（已随 P1 删除） |
 
 ## 8. gfcode 影响与回归
 

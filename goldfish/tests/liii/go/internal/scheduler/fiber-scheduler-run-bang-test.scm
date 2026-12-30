@@ -12,11 +12,6 @@
 ;; 返回值
 ;; ----
 ;; #t
-;;
-;; 错误处理
-;; ----
-;; 所有 fiber 都阻塞在通道上（死锁）时抛出 deadlock 错误，
-;; 报错后调度器状态复位，可再次运行。
 
 (import (liii check) (liii go) (liii go internal scheduler))
 
@@ -38,11 +33,5 @@
 ) ;let
 (fiber-scheduler-run!)
 (check count-val => N)
-
-;; 死锁检测
-
-(define fch (make-fiber-chan))
-(spawn-fiber (lambda () (fiber-recv! fch)))
-(check-catch 'deadlock (fiber-scheduler-run!))
 
 (check-report)
