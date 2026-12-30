@@ -240,7 +240,7 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
       lock->locked= true;
       return s7_make_c_object (sc, file_lock_type_tag (sc), lock);
     }
-    int error_code= errno;
+    int  error_code = errno;
     bool interrupted= (error_code == EINTR);
     if (!interrupted && error_code != EACCES && error_code != EWOULDBLOCK && error_code != EAGAIN) {
       file_lock_handle_close (lock);
@@ -255,7 +255,7 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
       return s7_f (sc);
     }
     const auto remaining_ms= std::chrono::duration_cast<std::chrono::milliseconds> (deadline - now).count ();
-    const auto sleep_ms= remaining_ms < 5 ? remaining_ms : 5;
+    const auto sleep_ms    = remaining_ms < 5 ? remaining_ms : 5;
     if (sleep_ms > 0) {
       std::this_thread::sleep_for (std::chrono::milliseconds (sleep_ms));
     }
@@ -391,8 +391,8 @@ f_file_lock_read_metadata (s7_scheme* sc, s7_pointer args) {
     return file_lock_os_error (sc, "file-lock: invalid metadata path", static_cast<int> (GetLastError ()));
   }
   wide_path[path_len]= L'\0';
-  HANDLE file= CreateFileW (wide_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                            FILE_ATTRIBUTE_NORMAL, nullptr);
+  HANDLE file        = CreateFileW (wide_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
   if (file == INVALID_HANDLE_VALUE) return s7_f (sc);
   LARGE_INTEGER position;
   position.QuadPart= 1;
