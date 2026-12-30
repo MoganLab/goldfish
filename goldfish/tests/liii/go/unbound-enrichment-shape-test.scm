@@ -74,4 +74,22 @@
   ) ;let*
 ) ;let
 
+;; 4. 自定义消息以 "unbound variable " 开头但不含 ~S 占位符时也不触发富化。
+(let ((ch (make-chan 1)))
+  (spawn-task
+    (lambda ()
+      (if #f helper)
+      (error 'unbound-variable "unbound variable in lookup" 'helper)
+    ) ;lambda
+    '()
+    ch
+  ) ;spawn-task
+  (let* ((r (chan-recv! ch 5000 #f)) (args (task-result-error-args r)))
+    (check (task-result-error-tag r) => 'unbound-variable)
+    (check (car args) => "unbound variable in lookup")
+    (check (list-ref args 1) => 'helper)
+    (check (= (length args) 2) => #t)
+  ) ;let*
+) ;let
+
 (check-report)
