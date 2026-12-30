@@ -8774,54 +8774,11 @@ static bool op_set1(s7_scheme *sc)
 }
 
 
-static Inline void inline_op_increment_by_1(s7_scheme *sc)  /* ([set!] ctr (+ ctr 1)) -- why is this always inlined? saves 22 in concordance */
-{
-  const s7_pointer slot = T_Slt(s7_t_slot(sc, cadr(sc->code)));
-  const s7_pointer val = slot_value(slot);
-  if (is_t_integer(val))
-    sc->value = make_integer(sc, integer(val) + 1);
-  else
-    switch (type(val))
-      {
-      case T_RATIO:
-	new_cell(sc, sc->value, T_RATIO);
-	set_numerator(sc->value, numerator(val) + denominator(val));
-	set_denominator(sc->value, denominator(val));
-	break;
-      case T_REAL:
-	sc->value = make_real(sc, real(val) + 1.0);
-	break;
-      case T_COMPLEX:
-	new_cell(sc, sc->value, T_COMPLEX);
-	set_real_part(sc->value, real_part(val) + 1.0);
-	set_imag_part(sc->value, imag_part(val));
-	break;
-      default:
-	sc->value = add_p_pp(sc, val, int_one);
-	break;
-      }
-  slot_set_value(slot, sc->value);
-}
+
 
 
 /* ---------------- implicit ref/set ---------------- */
-static Inline bool inline_op_implicit_vector_ref_a(s7_scheme *sc) /* called once in eval, Inline because tnum/tmat get ridiculous call overhead (70!) */
-{
-  s7_pointer ind;
-  const s7_pointer vec = lookup_checked(sc, car(sc->code));
-  if (!is_any_vector(vec)) {sc->last_function = vec; return(false);}
-  ind = fx_call(sc, cdr(sc->code));
-  if ((s7_is_integer(ind)) && (vector_rank(vec) == 1))
-    {
-      s7_int index = s7_integer_clamped_if_gmp(sc, ind);
-      if ((index < vector_length(vec)) && (index >= 0))
-	{
-	  sc->value = (is_float_vector(vec)) ? make_real(sc, float_vector(vec, index)) : vector_getter(vec)(sc, vec, index);
-	  return(true);
-	}}
-  sc->value = s7i_vector_ref_1(sc, vec, set_plist_1(sc, ind));
-  return(true);
-}
+
 
 
 goto_t call_set_implicit(s7_scheme *sc, s7_pointer obj, s7_pointer inds, s7_pointer val, s7_pointer form);
