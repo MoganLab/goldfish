@@ -2009,11 +2009,18 @@ schedule_select_op_timeout (std::shared_ptr<SelectWaitOp> op) {
 //   step 探测/登记 → handle_timeout 按原 deadline 裁决 → arm_wakeup 原子绑定 gate。
 // arm_wakeup 返回 false 表示 step 与 arm 之间到达了未消费的通知或外部正在提交，
 // 此时立即重新探测而不挂起，杜绝携带未消费通知进入睡眠造成的丢失唤醒。
+// 注意：notify_select_* 在任意 send/recv/watch/close 时都会置位 ready，跨线程
+// 高频操作可能使 arm_wakeup 连续失败。这里在迭代间 yield 并限制内联重试预算
+// （单次调用最坏重试 kSelectArmMaxRetries 次，timeout-ms = -1 时整体挂起轮次
+// 由 fiber 调度器调度，不在 C++ 内死循环），预算耗尽后向 gate 投入当前 id 的
+// 重试事件并返回 (op) 句柄，由 fiber 挂起并让出调度器；因 GoGate 为计数信号量
+// 且 Scheme 侧先登记 thunk 再 schedule-next! 消费事件，该事件必被后续唤醒消费。
 // 返回 nullptr 表示已达终态（结果写入 out），非空则为本轮待挂起的 (op) 句柄。
 static s7_pointer
 advance_select_op_to_park (s7_scheme* sc, std::shared_ptr<SelectWaitOp> op, std::shared_ptr<GoGate> gate, int64_t id,
                            SelectOutcome& out) {
-  while (true) {
+  constexpr int kSelectArmMaxRetries= 64;
+  for (int attempt= 0; attempt < kSelectArmMaxRetries; ++attempt) {
     op->step ();
     op->handle_timeout (op->timeout_ms > 0 && std::chrono::steady_clock::now () >= op->deadline);
     if (op->is_terminal ()) {
@@ -2024,7 +2031,11 @@ advance_select_op_to_park (s7_scheme* sc, std::shared_ptr<SelectWaitOp> op, std:
       schedule_select_op_timeout (op);
       return s7_list (sc, 1, make_select_op_object (sc, op));
     }
+    std::this_thread::yield ();
   }
+  // 预算耗尽仍未完成原子绑定：主动 fire 一次当前 id 触发重入，避免未绑定状态丢失唤醒
+  gate->fire (id);
+  return s7_list (sc, 1, make_select_op_object (sc, op));
 }
 
 // (g_select-op recv-chs send-pairs timeout-ms gate id)
