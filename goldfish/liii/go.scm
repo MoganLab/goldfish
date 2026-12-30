@@ -27,6 +27,8 @@
     (only (liii go internal scheduler)
       %fiber-chan-send!
       %fiber-chan-recv!
+      %fiber-chan-send-timeout!
+      %fiber-chan-recv-timeout!
       %fiber-select
     ) ;only
   ) ;import
@@ -42,15 +44,17 @@
     (define chan-send!
       (case-lambda
        ((ch val) (%fiber-chan-send! ch val))
-       ((ch val timeout-ms) (g_chan-send! ch val timeout-ms))
+       ((ch val timeout-ms) (%fiber-chan-send-timeout! ch val timeout-ms))
       ) ;case-lambda
     ) ;define
 
     (define chan-recv!
       (case-lambda
        ((ch) (%fiber-chan-recv! ch))
-       ((ch timeout-ms) (g_chan-recv! ch timeout-ms))
-       ((ch timeout-ms default-val) (g_chan-recv! ch timeout-ms default-val))
+       ((ch timeout-ms) (%fiber-chan-recv-timeout! ch timeout-ms 'timeout))
+       ((ch timeout-ms default-val)
+        (%fiber-chan-recv-timeout! ch timeout-ms default-val)
+       ) ;
       ) ;case-lambda
     ) ;define
 

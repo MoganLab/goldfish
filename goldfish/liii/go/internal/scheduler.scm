@@ -24,8 +24,9 @@
   (export make-context make-timeout-context context? context-done?
     context-cancel! context-channel spawn-fiber fiber-yield!
     fiber-scheduler-run! make-fiber-chan fiber-chan? fiber-send! fiber-recv!
-    %fiber-chan-send! %fiber-chan-recv! %fiber-select
-    %set-scheduler-idle-return! %run-worker-task %drain-suspended!
+    %fiber-chan-send! %fiber-chan-recv! %fiber-chan-send-timeout!
+    %fiber-chan-recv-timeout! %fiber-select %set-scheduler-idle-return!
+    %run-worker-task %drain-suspended!
   ) ;export
   (begin
     (define-record-type <go-context>
@@ -297,6 +298,22 @@
           ) ;let*
         ) ;let
       ) ;if
+    ) ;define
+
+    (define (%fiber-chan-send-timeout! ch val timeout-ms)
+      ;; 带 timeout 发送：复用单分支 select 的协程挂起与超时裁决，
+      ;; 命中发送分支返回 #t，超时返回 #f，关闭由 select 抛 value-error。
+      (let ((res (%fiber-select '() (list (cons ch val)) timeout-ms)))
+        (if res #t #f)
+      ) ;let
+    ) ;define
+
+    (define (%fiber-chan-recv-timeout! ch timeout-ms default-val)
+      ;; 带 timeout 接收：命中接收分支返回载荷（关闭时返回 eof-object），
+      ;; 超时未命中时返回 default-val。
+      (let ((res (%fiber-select (list ch) '() timeout-ms)))
+        (if res (vector-ref res 2) default-val)
+      ) ;let
     ) ;define
 
     ;; worker 会话的任务执行入口：把任务包成 fiber 推进就绪队列并运行调度器。
