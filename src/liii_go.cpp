@@ -1571,199 +1571,109 @@ struct SelectOutcome {
   s7_pointer  err_arg    = nullptr;
 };
 
-SelectOutcome
-select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t timeout_ms) {
-  SelectOutcome out;
+// select 等待对象：持有分支 channel、载荷缓冲、登记项、共享状态机 w 与截止时间。
+// 状态、登记与载荷的生命周期独立于「如何等待」：
+// - 同步 select 在 select_impl 内阻塞 cv；
+// - 协程级 select 通过 c_object 跨调度周期复用同一 SelectWaitOp，gate 唤醒后重入 step。
+// 注意：探测提交阶段只写 w.winner_* 与 C++ 侧 recv_vals/send_cases，绝不提前把
+// 未扎根的 s7_pointer 缓存在对象中（挂起期间可能被后续任务的 GC 回收）。
+class SelectWaitOp {
+public:
+  SelectWaiter                          w;
+  int64_t                               timeout_ms= -1;
+  std::chrono::steady_clock::time_point deadline;
 
-  // 提取 channel 与序列化 send 载荷（RAII 区，全部在本函数内析构）
-  std::vector<std::shared_ptr<GoldfishChannel>> recv_chs;
-  for (s7_pointer p= recv_list; s7_is_pair (p); p= s7_cdr (p)) {
-    auto ch= get_goldfish_channel (sc, s7_car (p));
-    if (!ch) {
-      out.err_kind   = "type-error";
-      out.err_arg    = s7_car (p);
-      t_serialize_err= "select: recv clause expects a channel";
-      return out;
-    }
-    recv_chs.push_back (std::move (ch));
-  }
+  bool init (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t ms, SelectOutcome& err) {
+    timeout_ms= ms;
+    deadline  = std::chrono::steady_clock::now () + std::chrono::milliseconds (ms < 0 ? 0 : ms);
 
-  std::vector<std::pair<std::shared_ptr<GoldfishChannel>, GFValue>> send_cases;
-  for (s7_pointer p= send_list; s7_is_pair (p); p= s7_cdr (p)) {
-    s7_pointer pair= s7_car (p);
-    auto       ch  = get_goldfish_channel (sc, s7_car (pair));
-    if (!ch) {
-      out.err_kind   = "type-error";
-      out.err_arg    = s7_car (pair);
-      t_serialize_err= "select: send clause expects a channel";
-      return out;
-    }
-    GFValue val;
-    if (!s7_to_gfvalue (sc, s7_cdr (pair), val, t_serialize_err)) {
-      out.err_kind= "type-error";
-      out.err_arg = s7_cdr (pair);
-      gfvalue_destroy_deep (val);
-      return out;
-    }
-    send_cases.push_back ({std::move (ch), std::move (val)});
-  }
-
-  // 每个分支拥有独立的载荷/接收缓冲与登记项：只有该分支真正完成操作才
-  // 消费缓冲，避免浅拷贝 GFValue 后递归销毁共享子节点损坏已交付的数据。
-  std::vector<GFValue>                        recv_vals (recv_chs.size ());
-  std::vector<GoldfishChannel::SelectRecvReg> recv_regs (recv_chs.size ());
-  std::vector<GoldfishChannel::SelectSendReg> send_regs (send_cases.size ());
-
-  SelectWaiter w;
-  for (size_t i= 0; i < recv_chs.size (); ++i) {
-    recv_regs[i].w    = &w;
-    recv_regs[i].out  = &recv_vals[i];
-    recv_regs[i].index= i;
-  }
-  for (size_t i= 0; i < send_cases.size (); ++i) {
-    send_regs[i].w    = &w;
-    send_regs[i].val  = &send_cases[i].second;
-    send_regs[i].index= i;
-  }
-
-  std::vector<std::shared_ptr<GoldfishChannel>> all_chs;
-  all_chs.reserve (recv_chs.size () + send_cases.size ());
-  for (const auto& ch : recv_chs)
-    all_chs.push_back (ch);
-  for (const auto& kv : send_cases)
-    all_chs.push_back (kv.first);
-  // unique_chs 与 MultiLock 一样去重，用于临界区外逐 channel 清理残留登记
-  std::vector<GoldfishChannel*> unique_chs;
-  for (const auto& ch : all_chs) {
-    if (std::find (unique_chs.begin (), unique_chs.end (), ch.get ()) == unique_chs.end ())
-      unique_chs.push_back (ch.get ());
-  }
-  const auto deadline= std::chrono::steady_clock::now () + std::chrono::milliseconds (timeout_ms < 0 ? 0 : timeout_ms);
-
-  auto deregister_all= [&] () {
-    for (auto* ch : unique_chs) {
-      ch->select_remove_waiter (&w);
-    }
-  };
-
-  // 前置：调用方持有 MultiLock（覆盖 all_chs 全部锁）。只入队，不唤醒——
-  // 此时 state 仍为 Committing，release_claim 之后外部配对才会生效。
-  auto register_all_locked= [&] () {
-    for (size_t i= 0; i < recv_regs.size (); ++i)
-      recv_chs[i]->select_register_recv_locked (&recv_regs[i]);
-    for (size_t i= 0; i < send_cases.size (); ++i)
-      send_cases[i].first->select_register_send_locked (&send_regs[i]);
-  };
-  auto clear_own_entries_locked= [&] () {
-    for (auto* ch : unique_chs)
-      ch->select_remove_waiter_locked (&w);
-  };
-
-  // 统一整合 recv 与 send 分支，按伪随机洗牌顺序探测（Go select 规范：多 case 就绪时均匀随机选择）
-  enum class CaseKind { Recv, Send };
-  struct CaseDesc {
-    CaseKind kind;
-    size_t   orig_idx;
-    size_t   reg_idx;
-  };
-
-  std::vector<CaseDesc> all_cases;
-  all_cases.reserve (recv_chs.size () + send_cases.size ());
-  for (size_t i= 0; i < recv_chs.size (); ++i) {
-    all_cases.push_back ({CaseKind::Recv, i, i});
-  }
-  for (size_t i= 0; i < send_cases.size (); ++i) {
-    all_cases.push_back ({CaseKind::Send, i, i});
-  }
-
-  std::vector<size_t> poll_order (all_cases.size ());
-  for (size_t i= 0; i < all_cases.size (); ++i) {
-    poll_order[i]= i;
-  }
-
-  static thread_local std::minstd_rand tls_rng ([] () {
-    try {
-      return std::minstd_rand (std::random_device{}());
-    } catch (...) {
-      return std::minstd_rand (
-          static_cast<unsigned int> (std::chrono::high_resolution_clock::now ().time_since_epoch ().count ()));
-    }
-  }());
-
-  auto fill_winner_from_waiter= [&] () {
-    const int kind= w.winner_kind;
-    const int idx = w.winner_index;
-    const int st  = w.winner_status;
-    if (kind == 0 && idx >= 0) {
-      out.kind = 0;
-      out.index= idx;
-      out.value= (st == static_cast<int> (GoldfishChannel::RecvStatus::Closed))
-                     ? s7_eof_object (sc)
-                     : gfvalue_to_s7 (sc, *recv_regs[idx].out);
-    }
-    else if (kind == 1 && idx >= 0) {
-      if (st == static_cast<int> (GoldfishChannel::SendStatus::Closed)) {
-        out.closed_send= true;
+    for (s7_pointer p= recv_list; s7_is_pair (p); p= s7_cdr (p)) {
+      auto ch= get_goldfish_channel (sc, s7_car (p));
+      if (!ch) {
+        err.err_kind   = "type-error";
+        err.err_arg    = s7_car (p);
+        t_serialize_err= "select: recv clause expects a channel";
+        return false;
       }
-      else {
-        out.kind= 1;
-      }
-      out.index= idx;
+      recv_chs.push_back (std::move (ch));
     }
-  };
 
-  // 探测所有分支。前置：调用方持有 MultiLock 与 w 的 Committing 令牌。
-  auto probe_all_locked= [&] () -> bool {
-    for (size_t idx : poll_order) {
-      const auto& c= all_cases[idx];
-      if (c.kind == CaseKind::Recv) {
-        auto st= recv_chs[c.reg_idx]->select_try_recv_locked (&recv_regs[c.reg_idx]);
-        if (st == GoldfishChannel::RecvStatus::Timeout) continue;
-        const int st_val= static_cast<int> (st);
-        const int orig  = static_cast<int> (c.orig_idx);
-        out.kind        = 0;
-        out.index       = orig;
-        out.value=
-            (st == GoldfishChannel::RecvStatus::Closed) ? s7_eof_object (sc) : gfvalue_to_s7 (sc, recv_vals[c.reg_idx]);
-        w.finish_commit (0, orig, st_val);
-        return true;
+    for (s7_pointer p= send_list; s7_is_pair (p); p= s7_cdr (p)) {
+      s7_pointer pair= s7_car (p);
+      auto       ch  = get_goldfish_channel (sc, s7_car (pair));
+      if (!ch) {
+        err.err_kind   = "type-error";
+        err.err_arg    = s7_car (pair);
+        t_serialize_err= "select: send clause expects a channel";
+        return false;
       }
-      else {
-        auto st= send_cases[c.reg_idx].first->select_try_send_locked (&send_regs[c.reg_idx]);
-        if (st == GoldfishChannel::SendStatus::Timeout) continue;
-        const int orig= static_cast<int> (c.orig_idx);
-        if (st == GoldfishChannel::SendStatus::Closed) {
-          out.closed_send= true;
-        }
-        else {
-          out.kind= 1;
-        }
-        out.index= orig;
-        w.finish_commit (1, orig, static_cast<int> (st));
-        return true;
+      GFValue val;
+      if (!s7_to_gfvalue (sc, s7_cdr (pair), val, t_serialize_err)) {
+        err.err_kind= "type-error";
+        err.err_arg = s7_cdr (pair);
+        gfvalue_destroy_deep (val);
+        return false;
       }
+      send_cases.push_back ({std::move (ch), std::move (val)});
     }
-    return false;
-  };
 
-  bool finished= false;
-  while (!finished) {
+    recv_vals.resize (recv_chs.size ());
+    recv_regs.resize (recv_chs.size ());
+    send_regs.resize (send_cases.size ());
+    for (size_t i= 0; i < recv_chs.size (); ++i) {
+      recv_regs[i].w    = &w;
+      recv_regs[i].out  = &recv_vals[i];
+      recv_regs[i].index= i;
+    }
+    for (size_t i= 0; i < send_cases.size (); ++i) {
+      send_regs[i].w    = &w;
+      send_regs[i].val  = &send_cases[i].second;
+      send_regs[i].index= i;
+    }
+
+    all_chs.reserve (recv_chs.size () + send_cases.size ());
+    for (const auto& ch : recv_chs)
+      all_chs.push_back (ch);
+    for (const auto& kv : send_cases)
+      all_chs.push_back (kv.first);
+    for (const auto& ch : all_chs) {
+      if (std::find (unique_chs.begin (), unique_chs.end (), ch.get ()) == unique_chs.end ())
+        unique_chs.push_back (ch.get ());
+    }
+
+    all_cases.reserve (recv_chs.size () + send_cases.size ());
+    poll_order.reserve (recv_chs.size () + send_cases.size ());
+    for (size_t i= 0; i < recv_chs.size (); ++i) {
+      all_cases.push_back ({CaseKind::Recv, i, i});
+      poll_order.push_back (i);
+    }
+    for (size_t i= 0; i < send_cases.size (); ++i) {
+      all_cases.push_back ({CaseKind::Send, i, i});
+      poll_order.push_back (recv_chs.size () + i);
+    }
+    return true;
+  }
+
+  ~SelectWaitOp () {
+    deregister_all ();
+    release_buffers ();
+  }
+
+  bool is_selected () const { return w.state.load (std::memory_order_acquire) == SelectWaiter::Selected; }
+  bool is_cancelled () const { return w.state.load (std::memory_order_acquire) == SelectWaiter::Cancelled; }
+  bool is_terminal () const { return is_selected () || is_cancelled (); }
+
+  // 原子「摘除残留登记 → 随机探测 → 登记全部等待者 → 发布 Pending」。
+  // 返回 true 表示已达终态（Selected 或 Cancelled），调用方不应再等待。
+  bool step () {
     const int st_now= w.state.load (std::memory_order_acquire);
-    if (st_now == SelectWaiter::Selected) {
-      fill_winner_from_waiter ();
-      break;
-    }
-    if (st_now == SelectWaiter::Cancelled) break;
+    if (st_now == SelectWaiter::Selected || st_now == SelectWaiter::Cancelled) return true;
     if (!w.try_begin_commit ()) {
       // 外部配对线程正持有 Committing 令牌完成交付，稍后重读终态。
       std::this_thread::yield ();
-      continue;
+      return false;
     }
 
-    // 原子「摘除残留登记 → 随机探测 → 登记全部等待者 → 发布 Pending」：
-    // 整个过程在覆盖全部 channel 锁的 MultiLock 临界区内完成，外部发送/接收/
-    // 关闭操作只能排在本临界区之前或之后，不存在「探测过但尚未登记」的窗口。
-    // 临界区内不等待 cv，只通过叶锁 wake_mtx 清除旧 ready 标志。
     bool committed_probe= false;
     bool cancelled_here = false;
     {
@@ -1775,7 +1685,7 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
         std::lock_guard<std::mutex> lk (w.wake_mtx);
         w.ready.store (false, std::memory_order_relaxed);
       }
-      std::shuffle (poll_order.begin (), poll_order.end (), tls_rng);
+      std::shuffle (poll_order.begin (), poll_order.end (), rng ());
       if (probe_all_locked ()) {
         committed_probe= true;
       }
@@ -1792,50 +1702,165 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
         }
       }
     }
-    if (committed_probe || cancelled_here) break;
+    return committed_probe || cancelled_here;
+  }
 
-    // 等待唤醒、外部交付完成或超时。此时 state 已是 Pending，任何发生在
-    // MultiLock 释放之后的事件要么直接完成交付（Selected），要么 fire cv，
-    // 谓词检查 state != Pending 与 ready 可保证不错过。
-    bool expired= false;
-    {
-      std::unique_lock<std::mutex> lk (w.wake_mtx);
-      auto                         pred= [&w] () {
-        return w.ready.load (std::memory_order_relaxed) ||
-               w.state.load (std::memory_order_acquire) != SelectWaiter::Pending;
-      };
-      if (timeout_ms < 0) {
-        w.cv.wait (lk, pred);
+  // 同步路径在 cv 上等待唤醒/状态变化/超时；返回 true 表示本次等待到期。
+  bool wait_cv () {
+    bool                         expired= false;
+    std::unique_lock<std::mutex> lk (w.wake_mtx);
+    auto                         pred= [this] () {
+      return w.ready.load (std::memory_order_relaxed) ||
+             w.state.load (std::memory_order_acquire) != SelectWaiter::Pending;
+    };
+    if (timeout_ms < 0) {
+      w.cv.wait (lk, pred);
+    }
+    else {
+      expired= !w.cv.wait_until (lk, deadline, pred);
+    }
+    w.ready.store (false, std::memory_order_relaxed);
+    return expired;
+  }
+
+  // cv 或定时器到期后的超时裁决：返回 true 表示已终止。
+  bool handle_timeout (bool expired) {
+    if (expired && w.state.load (std::memory_order_acquire) == SelectWaiter::Pending) {
+      if (w.cancel ()) return true;
+      // 取消失败说明对端已在提交或已提交，下一轮重读状态。
+    }
+    return is_terminal ();
+  }
+
+  // 清理全部登记、取消未完成的 Pending，填充结果并释放载荷缓冲。
+  // 返回后 SelectWaitOp 仍可被析构（release_buffers 幂等）。
+  void finish (s7_scheme* sc, SelectOutcome& out) {
+    deregister_all ();
+    if (is_selected ()) fill_winner (sc, out);
+    if (!is_selected ()) w.cancel ();
+    deregister_all ();
+    release_buffers ();
+  }
+
+private:
+  enum class CaseKind { Recv, Send };
+  struct CaseDesc {
+    CaseKind kind;
+    size_t   orig_idx;
+    size_t   reg_idx;
+  };
+
+  std::vector<std::shared_ptr<GoldfishChannel>>                     recv_chs;
+  std::vector<std::pair<std::shared_ptr<GoldfishChannel>, GFValue>> send_cases;
+  std::vector<GFValue>                                              recv_vals;
+  std::vector<GoldfishChannel::SelectRecvReg>                       recv_regs;
+  std::vector<GoldfishChannel::SelectSendReg>                       send_regs;
+  std::vector<std::shared_ptr<GoldfishChannel>>                     all_chs;
+  std::vector<GoldfishChannel*>                                     unique_chs;
+  std::vector<CaseDesc>                                             all_cases;
+  std::vector<size_t>                                               poll_order;
+
+  static std::minstd_rand& rng () {
+    static thread_local std::minstd_rand tls_rng ([] () {
+      try {
+        return std::minstd_rand (std::random_device{}());
+      } catch (...) {
+        return std::minstd_rand (
+            static_cast<unsigned int> (std::chrono::high_resolution_clock::now ().time_since_epoch ().count ()));
+      }
+    }());
+    return tls_rng;
+  }
+
+  void deregister_all () {
+    for (auto* ch : unique_chs) {
+      ch->select_remove_waiter (&w);
+    }
+  }
+
+  // 前置：持有 MultiLock（覆盖 all_chs 全部锁）。
+  void clear_own_entries_locked () {
+    for (auto* ch : unique_chs)
+      ch->select_remove_waiter_locked (&w);
+  }
+
+  // 前置：持有 MultiLock，且 w 处于 Committing。只入队，不唤醒。
+  void register_all_locked () {
+    for (size_t i= 0; i < recv_regs.size (); ++i)
+      recv_chs[i]->select_register_recv_locked (&recv_regs[i]);
+    for (size_t i= 0; i < send_cases.size (); ++i)
+      send_cases[i].first->select_register_send_locked (&send_regs[i]);
+  }
+
+  // 前置：持有 MultiLock 与 w 的 Committing 令牌。提交后 winner_* 与 recv_vals
+  // 已完整写好，结果统一由 fill_winner 在收尾阶段转换为 s7 对象。
+  bool probe_all_locked () {
+    for (size_t idx : poll_order) {
+      const auto& c= all_cases[idx];
+      if (c.kind == CaseKind::Recv) {
+        auto st= recv_chs[c.reg_idx]->select_try_recv_locked (&recv_regs[c.reg_idx]);
+        if (st == GoldfishChannel::RecvStatus::Timeout) continue;
+        w.finish_commit (0, static_cast<int> (c.orig_idx), static_cast<int> (st));
+        return true;
       }
       else {
-        expired= !w.cv.wait_until (lk, deadline, pred);
+        auto st= send_cases[c.reg_idx].first->select_try_send_locked (&send_regs[c.reg_idx]);
+        if (st == GoldfishChannel::SendStatus::Timeout) continue;
+        w.finish_commit (1, static_cast<int> (c.orig_idx), static_cast<int> (st));
+        return true;
       }
-      w.ready.store (false, std::memory_order_relaxed);
     }
-
-    if (expired && w.state.load (std::memory_order_acquire) == SelectWaiter::Pending) {
-      if (w.cancel ()) break;
-      // 取消失败说明对端已在提交，下一轮循环会读到 Selected。
-    }
+    return false;
   }
 
-  // 统一清理所有剩余登记，并在返回前消费可能刚完成的 Selected 结果。
-  deregister_all ();
-  if (out.kind == -2 && !out.closed_send && out.err_kind == nullptr &&
-      w.state.load (std::memory_order_acquire) == SelectWaiter::Selected) {
-    fill_winner_from_waiter ();
+  void fill_winner (s7_scheme* sc, SelectOutcome& out) {
+    const int kind= w.winner_kind;
+    const int idx = w.winner_index;
+    const int st  = w.winner_status;
+    if (kind == 0 && idx >= 0 && static_cast<size_t> (idx) < recv_regs.size ()) {
+      out.kind = 0;
+      out.index= idx;
+      out.value= (st == static_cast<int> (GoldfishChannel::RecvStatus::Closed))
+                     ? s7_eof_object (sc)
+                     : gfvalue_to_s7 (sc, *recv_regs[idx].out);
+    }
+    else if (kind == 1 && idx >= 0 && static_cast<size_t> (idx) < send_cases.size ()) {
+      if (st == static_cast<int> (GoldfishChannel::SendStatus::Closed)) {
+        out.closed_send= true;
+      }
+      else {
+        out.kind= 1;
+      }
+      out.index= idx;
+    }
   }
-  if (w.state.load (std::memory_order_acquire) != SelectWaiter::Selected) {
-    w.cancel ();
+
+  void release_buffers () {
+    for (size_t i= 0; i < send_cases.size (); ++i) {
+      gfvalue_destroy_deep (send_cases[i].second);
+      send_cases[i].second= GFValue{};
+    }
+    for (auto& v : recv_vals) {
+      gfvalue_destroy_deep (v);
+    }
   }
-  deregister_all ();
-  for (size_t i= 0; i < send_cases.size (); ++i) {
-    if (!send_regs[i].completed) gfvalue_destroy_deep (send_cases[i].second);
-    else send_cases[i].second= GFValue{}; // 载荷已交付，所有权已转移或部分掏空
+};
+
+SelectOutcome
+select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t timeout_ms) {
+  SelectOutcome out;
+  SelectWaitOp  op;
+  if (!op.init (sc, recv_list, send_list, timeout_ms, out)) {
+    return out;
   }
-  for (auto& v : recv_vals) {
-    gfvalue_destroy_deep (v);
+
+  while (true) {
+    if (op.step ()) break;
+    const bool expired= op.wait_cv ();
+    if (op.handle_timeout (expired)) break;
   }
+
+  op.finish (sc, out);
   return out;
 }
 
