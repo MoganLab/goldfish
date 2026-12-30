@@ -142,7 +142,7 @@ gfcode 迁移完成后（step 4），在 step 5 删除上述旧接口。
 - step 4（gfcode 迁移）：已完成，gfcode `577a1bdb` (#438)，`goldfish-version` 门禁上调为 `>=18.11.87`。
 - step 5（删除旧接口与收敛导出）：本次重构不发版、不做版本 bump，拆为两个 PR——
   - **P0**：拆为 PR-1（迁移仓库内全部旧接口消费者到 `spawn-task` 系列 + 补齐覆盖，行为不变）与 PR-2（删除 `go-call` / `go-apply` / `go-apply/source` / `go-result` / `go-result-recv!` 及旧测试、加反向守卫）。
-  - **P1**：移除 `go-active-worker-count`，清理 internal 中零消费者的 `context` 与 `fiber-chan` 家族。
+  - **P1**：移除 `go-active-worker-count`（观测能力转入 `(liii go internal scheduler)` 的 `%go-active-worker-count`），清理 internal 中零消费者的 `context` 与 `fiber-chan` 家族（已执行）。
 
 第 5 节原计划中的 `%go-spawn` / `%set-scheduler-idle-return!` / `%run-worker-task` / `%drain-suspended!` 已由 #1915 / #1919 从 `(liii go)` 导出移除；`src/liii_go.cpp` 的 worker prelude 已同步改为 `(only (liii go internal scheduler) ...)`。
 

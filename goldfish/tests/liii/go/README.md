@@ -66,12 +66,11 @@ bin/gf doc "函数名"
 - `task-result-value` / `task-result-error-tag` / `task-result-error-args` - 结果访问器
 - `task-result-recv!` - 接收并拆包结果 channel，任务出错时重抛原异常
 - `go-worker-count` - 查询 worker 线程池配置上限（等于硬件核心数）
-- `go-active-worker-count` - 查询当前已创建的 worker 线程数
 
 ### 三、内部库（不属于公开 API）
 
 - `(liii go internal channel)` - channel 构造与生命周期原语
-- `(liii go internal scheduler)` - fiber 协程、context 与 worker 会话初始化钩子
+- `(liii go internal scheduler)` - fiber 协程、真 channel 协程挂起与 worker 会话初始化钩子
 
 以下符号仅由 `(liii go internal scheduler)` 提供，供 C++ worker\_loop 初始化使用，
 不从 `(liii go)` 公开入口导出：

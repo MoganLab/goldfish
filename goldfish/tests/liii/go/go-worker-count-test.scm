@@ -16,16 +16,18 @@
 ;;
 ;; 说明
 ;; ----
-;; 该调用不会触发线程池的创建，只返回配置值。
+;; 该调用不会触发线程池的创建，只返回配置值。当前已创建的 worker 线程数
+;; 仅通过内部接口 %go-active-worker-count（由 (liii go internal scheduler)
+;; 提供）观测，不从 (liii go) 公开导出。
 
-(import (liii check) (liii go) (liii time))
+(import (liii check) (liii go) (liii time) (only (liii go internal scheduler) %go-active-worker-count))
 
 (check-set-mode! 'report-failed)
 
 (define n (go-worker-count))
 (check (integer? n) => #t)
 (check (> n 0) => #t)
-(check (go-active-worker-count) => 0)
+(check (%go-active-worker-count) => 0)
 
 ;; 线程池按需创建：第一个后台任务完成后只保留一个实际 worker，
 ;; 不按 CPU 核数预先创建整套空闲的 S7 会话。
@@ -37,7 +39,7 @@
 ) ;define
 (go (lazy-worker-task lazy-ch))
 (check (chan-recv! lazy-ch 3000 'timeout) => 'done)
-(check (go-active-worker-count) => 1)
+(check (%go-active-worker-count) => 1)
 
 ;; 已有 worker 忙于阻塞式 C 调用时，新任务按需触发扩容，保留并行能力。
 ;;
@@ -55,8 +57,8 @@
   (let ((slow-ch-1 (make-chan 1)) (slow-ch-2 (make-chan 1)))
     (go (slow-worker-task slow-ch-1))
     (go (slow-worker-task slow-ch-2))
-    (check (>= (go-active-worker-count) 2) => #t)
-    (check (<= (go-active-worker-count) n) => #t)
+    (check (>= (%go-active-worker-count) 2) => #t)
+    (check (<= (%go-active-worker-count) n) => #t)
     (check (chan-recv! slow-ch-1 3000 'timeout) => 'done)
     (check (chan-recv! slow-ch-2 3000 'timeout) => 'done)
   ) ;let

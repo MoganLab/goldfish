@@ -1,6 +1,6 @@
 ;; %run-worker-task
 ;; worker 会话的任务执行入口：把任务包成 fiber 推进就绪队列并运行调度器，
-;; 调度器错误（如死锁）由错误处理过程兜底。
+;; 调度器运行期错误由错误处理过程兜底。
 ;;
 ;; 语法
 ;; ----
@@ -42,18 +42,5 @@
   (lambda (tag args) (set! caught tag))
 ) ;%run-worker-task
 (check caught => 'test-error)
-
-;; 3. 死锁路径：任务内 fiber 全部阻塞时抛 deadlock，由错误处理过程兜底
-;; （放在最后：死锁逃逸会跳过调度器的恢复代码）
-
-(define caught-deadlock #f)
-(%run-worker-task
-  (lambda ()
-    (spawn-fiber (lambda () (fiber-recv! (make-fiber-chan))))
-    (fiber-scheduler-run!)
-  ) ;lambda
-  (lambda (tag args) (set! caught-deadlock tag))
-) ;%run-worker-task
-(check caught-deadlock => 'deadlock)
 
 (check-report)

@@ -300,8 +300,7 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// Timer Facility：单一定时线程 + 最小堆，到点关闭 channel
-// 避免每个 timeout context 独占一个 worker 线程导致线程池饿死
+// Timer Facility：单一定时线程 + 最小堆，到点执行回调（select 超时裁决）
 // ---------------------------------------------------------------------------
 
 class GoTimer {
@@ -309,13 +308,6 @@ public:
   static GoTimer& instance () {
     static GoTimer timer;
     return timer;
-  }
-
-  void schedule_close (std::shared_ptr<GoldfishChannel> ch, int64_t delay_ms) {
-    Entry e;
-    e.deadline= std::chrono::steady_clock::now () + std::chrono::milliseconds (delay_ms);
-    e.ch      = std::move (ch);
-    push_entry (std::move (e));
   }
 
   // 到点执行回调（用于 select 超时裁决）；回调在定时器锁外执行。
@@ -329,7 +321,6 @@ public:
 private:
   struct Entry {
     std::chrono::steady_clock::time_point deadline;
-    std::shared_ptr<GoldfishChannel>      ch;
     std::function<void ()>                cb;
     bool                                  operator> (const Entry& o) const { return deadline > o.deadline; }
   };
@@ -363,11 +354,8 @@ private:
       if (entries.top ().deadline <= std::chrono::steady_clock::now ()) {
         Entry e= entries.top ();
         entries.pop ();
-        lock.unlock (); // 关闭 channel 或执行回调不持有定时器锁，避免重入死锁
-        if (e.ch) {
-          e.ch->close ();
-        }
-        else if (e.cb) {
+        lock.unlock (); // 执行回调不持有定时器锁，避免重入死锁
+        if (e.cb) {
           e.cb ();
         }
         lock.lock ();
@@ -2199,23 +2187,6 @@ f_select (s7_scheme* sc, s7_pointer args) {
 }
 
 static s7_pointer
-f_chan_timeout_close (s7_scheme* sc, s7_pointer args) {
-  s7_pointer ch_arg= s7_car (args);
-  s7_pointer ms_arg= s7_cadr (args);
-
-  // raise 时只允许平凡局部变量存活（见 go_error 的 longjmp 约束注释）
-  if (!is_goldfish_channel (sc, ch_arg)) {
-    return go_error (sc, "type-error", "g_chan-timeout-close!: first argument must be a channel", ch_arg);
-  }
-  if (!s7_is_integer (ms_arg) || s7_integer (ms_arg) < 0) {
-    return go_error (sc, "type-error", "g_chan-timeout-close!: ms must be a non-negative integer", ms_arg);
-  }
-
-  GoTimer::instance ().schedule_close (get_goldfish_channel (sc, ch_arg), s7_integer (ms_arg));
-  return s7_unspecified (sc);
-}
-
-static s7_pointer
 f_make_gate (s7_scheme* sc, s7_pointer args) {
   // 构造拆到独立函数调用（帧内无重内容原则，见 make_chan_impl 注释）。
   // gate fire 时唤醒线程池：空闲 worker 能及时进调度器消费事件，
@@ -2412,8 +2383,6 @@ glue_liii_go (s7_scheme* sc) {
                       "(g_select-poll! op gate id) => vector | #f | (op)");
   s7_define_function (sc, "g_select-arm-retry-budget!", f_select_arm_retry_budget, 1, 0, false,
                       "(g_select-arm-retry-budget! n) => previous budget (internal test hook)");
-  s7_define_function (sc, "g_chan-timeout-close!", f_chan_timeout_close, 2, 0, false,
-                      "(g_chan-timeout-close! ch ms) => unspecified, closes ch after ms milliseconds");
   s7_define_function (sc, "g_make-gate", f_make_gate, 0, 0, false, "(g_make-gate) => go-gate");
   s7_define_function (sc, "g_gate-wait", f_gate_wait, 1, 0, false, "(g_gate-wait gate) => integer id");
   s7_define_function (sc, "g_gate-try-wait", f_gate_try_wait, 1, 0, false, "(g_gate-try-wait gate) => integer id | #f");
