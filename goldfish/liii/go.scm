@@ -22,6 +22,7 @@
     (liii error)
     (liii hash-table)
     (liii queue)
+    (only (liii string) char-position string-replace)
     (liii syntax-case)
     (liii go internal channel)
     (only (liii go internal scheduler)
@@ -138,6 +139,16 @@
       (hash-table-contains? ht val)
     ) ;define
 
+    ;; s7 会把含 ~ 的错误消息当作格式串。转义字面量并用 ~* 跳过附带的实参值。
+    (define (%go-error-param-name sym)
+      (let ((name (symbol->string sym)))
+        (if (char-position #\~ name)
+          (string-append (string-replace name "~" "~~") "~*")
+          name
+        ) ;if
+      ) ;let
+    ) ;define
+
     (define (%go-check-arg-val val api index param-name visited)
       (let ((reason (%go-transport-reason val)))
         (when reason
@@ -147,7 +158,7 @@
                 ": argument "
                 (number->string index)
                 " (parameter "
-                (symbol->string param-name)
+                (%go-error-param-name param-name)
                 ") is not serializable ("
                 (symbol->string reason)
                 "): pass data explicitly or construct it on the worker"
@@ -510,12 +521,13 @@
                                                     (rootlet)))
                                              (cadr args))))
                               (if hit-sym
-                                (let ((reason (cdr (assq hit-sym drop-list))))
-                                  (list (string-append "unbound variable "
-                                          (symbol->string hit-sym)
-                                          " on worker: value on main session is not serializable ("
-                                          (symbol->string reason)
-                                          ") and was not transported; construct or inline it in the task body, or import its library on the worker (only serializable data may be passed as arguments)")
+                                (let ((reason (cdr (assq hit-sym drop-list)))
+                                      (fmt "unbound variable ~A on worker: value on main session is not serializable (~A) and was not transported; construct or inline it in the task body, or import its library on the worker (only serializable data may be passed as arguments)~*"))
+                                  ;; 普通名称保留原有纯文本消息；含 ~ 时交给 s7 格式化，~* 跳过原始 args。
+                                  (list (if (char-position #\~
+                                              (symbol->string hit-sym))
+                                          fmt
+                                          (format #f fmt hit-sym reason args))
                                     hit-sym
                                     reason
                                     args))

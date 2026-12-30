@@ -68,4 +68,21 @@
 (define msg-pos (preflight-message f-pos (list 1 2 (lambda (x) x))))
 (check (string-contains msg-pos "argument 3 (parameter c)") => #t)
 
+;; 5. s7 在未捕获时会用其余错误参数格式化含 ~ 的消息。
+(let ((proc (lambda (x) x)))
+  (catch #t
+    (lambda ()
+      (spawn-task (lambda (foo~) foo~) (list proc) ch)
+      (check #f => #t)
+    ) ;lambda
+    (lambda (tag args)
+      (check tag => 'type-error)
+      (check (cdr args) => (list proc))
+      (check (apply format #f args)
+        => "spawn-task: argument 1 (parameter foo~) is not serializable (procedure): pass data explicitly or construct it on the worker"
+      ) ;check
+    ) ;lambda
+  ) ;catch
+) ;let
+
 (check-report)
