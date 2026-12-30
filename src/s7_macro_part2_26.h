@@ -1,0 +1,34 @@
+/* Verbatim preprocessor macro block moved from src/s7.c (included at original position). */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* -------- if_a_a_opla_laq and if_a_opla_laq_a -------- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

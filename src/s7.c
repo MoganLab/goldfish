@@ -1,71 +1,8 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
-/* s7, a Scheme interpreter
- *
- *   derived from TinyScheme 1.39, but not a single byte of that code remains
- *   SPDX-License-Identifier: 0BSD
- *
- * Bill Schottstaedt, bil@ccrma.stanford.edu
- *
- * Mike Scholz provided the FreeBSD support (complex trig funcs, etc)
- * Rick Taube, Andrew Burnson, Donny Ward, Greg Santucci, and Christos Vagias provided the MS Visual C++ support
- * Kjetil Matheussen provided the mingw support
- *
- * Documentation is in s7.h, s7.html, s7-ffi.html, and s7-scm.html.
- * s7test.scm is a regression test.
- * repl.scm is a vt100-based listener.
- * nrepl.scm is a notcurses-based listener.
- * cload.scm and lib*.scm tie in various C libraries.
- * lint.scm checks Scheme code for infelicities.
- * r7rs.scm implements some of r7rs (small).
- * write.scm currrently has pretty-print.
- * mockery.scm has the mock-data definitions.
- * reactive.scm has reactive-set and friends.
- * stuff.scm has some stuff.
- * profile.scm has code to display profile data.
- * debug.scm has debugging aids.
- * case.scm has case*, an extension of case to pattern matching.
- * timing tests are in the s7 tools directory
- *
- * s7.c is organized as follows:
- *    structs and type flags
- *    internal debugging stuff
- *    constants
- *    GC
- *    stacks
- *    symbols and keywords
- *    lets
- *    continuations
- *    numbers
- *    characters
- *    strings
- *    ports
- *    format
- *    lists
- *    vectors
- *    hash-tables
- *    c-objects
- *    functions
- *    equal?
- *    generic length, copy, reverse, fill!, append
- *    error handlers
- *    sundry leftovers
- *    the optimizers
- *    multiple-values, quasiquote
- *    eval
- *    *s7*
- *    initialization and free
- *    repl
- *
- * naming conventions: s7_* usually are C accessible (s7.h), g_* are scheme accessible,
- *   H_* are documentation strings, Q_* are procedure signatures, scheme "?" corresponds to C "is_", scheme "->" to C "_to_",
- *   *_1 are ancillary functions, big_* refer to gmp, *_nr means no return, Inline means always-inline.
- *   In variables, i, j, and k are ints, p is a pair (usually), e is a let (environment), x and y are numbers (usually), o is opt_info*.
- *
- * ---------------- compile time switches ----------------
- */
-
+#include "s7_macro_part2_01.h"
+#line 69 "s7.c"
 #if defined __has_include
 #  if __has_include ("mus-config.h")
 #    include "mus-config.h"
@@ -73,54 +10,8 @@
 #else
 #    include "mus-config.h"
 #endif
-
-/*
- * Your config file goes here, or just replace that #include line with the defines you need.
- * The compile-time switches involve booleans, complex numbers, and multiprecision arithmetic.
- * Currently we assume we have setjmp.h (used by the error handlers).
- *
- * Complex number support, which is problematic in C++, Solaris, and netBSD
- *   is on the HAVE_COMPLEX_NUMBERS switch. In OSX or Linux, if you're not using C++,
- *
- *   #define HAVE_COMPLEX_NUMBERS 1
- *   #define HAVE_COMPLEX_TRIG 1
- *
- *   In g++ I use:
- *
- *   #define HAVE_COMPLEX_NUMBERS 1
- *   #define HAVE_COMPLEX_TRIG 0
- *
- *   In Windows and tcc both are 0.
- *
- *   Some systems (FreeBSD) have complex.h, but some random subset of the trig funcs, so
- *   HAVE_COMPLEX_NUMBERS means we can find
- *      cimag creal cabs csqrt carg conj
- *   and HAVE_COMPLEX_TRIG means we have
- *      cacos cacosh casin casinh catan catanh ccos ccosh cexp clog cpow csin csinh ctan ctanh
- *
- * When HAVE_COMPLEX_NUMBERS is 0, the complex functions are stubs that simply return their
- *   argument -- this will be very confusing for the s7 user because, for example, (sqrt -2)
- *   will return something bogus (it might not signal an error).
- *
- * so the incoming (non-s7-specific) compile-time switches are
- *     HAVE_COMPLEX_NUMBERS, HAVE_COMPLEX_TRIG, SIZEOF_VOID_P
- * if SIZEOF_VOID_P is not defined, we look for __SIZEOF_POINTER__ instead,
- *   the default is to assume that we're running on a 64-bit machine.
- *
- * and we use these predefined macros: __cplusplus, _MSC_VER, __GNUC__, __clang__, __ANDROID__
- *
- * if WITH_SYSTEM_EXTRAS is 1 (default is 1 unless _MSC_VER), various OS and file related functions are included.
- * if you want this file to compile into a stand-alone interpreter, define WITH_MAIN,
- *   to use nrepl also define WITH_NOTCURSES
- *
- * -O3 is often slower than -O2 (at least according to callgrind)
- * -march=native seems to improve tree-vectorization which is important in Snd
- * -ffast-math makes a mess of NaNs, and does not appear to be faster
- *   -fno-math-errno -fno-signed-zeros are slower
- *   I also tried -fno-signaling-nans -fno-trapping-math -fassociative-math, but at least one of them is much slower
- * this code doesn't compile anymore in gcc 4.3
- */
-
+#include "s7_macro_part2_02.h"
+#line 124 "s7.c"
 #if (defined(__GNUC__) || defined(__clang__) || defined(__TINYC__)) /* s7 uses PRId64 so (for example) g++ 4.4 is too old. clang defines __GNUC__ */
   #define WITH_GCC 1
 #else
@@ -1035,35 +926,8 @@ s7_pointer wrap_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
   sc->slot_wrappers = cdr(sc->slot_wrappers);
   return(wrapped_slot);
 }
-
-/* -------- prebuilt lists -------- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* ---------------- error handlers ---------------- */
-
-
-
-
+#include "s7_macro_part2_03.h"
+#line 1067 "s7.c"
 s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let);
 
 
@@ -1115,41 +979,8 @@ s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let);
 s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len); /* calls new_symbol */
 #include "s7_internal_macros.h"
 s7_pointer apply_method_closure(s7_scheme *sc, s7_pointer func, s7_pointer args);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -------------------------------- constants -------------------------------- */
-/* #f and #t */
-
-
-/* () */
-     /* should this be "s7_null" ? */
- /* faster than b_7p because opt_b_p is faster */
-
-/* #<undefined> and #<unspecified> */
-
-/* -------------------------------- eof-object? -------------------------------- */
+#include "s7_macro_part2_04.h"
+#line 1153 "s7.c"
 s7_pointer eof_object = NULL;          /* #<eof> is an entry in the chars array, so it's not a part of sc */
 
 
@@ -1293,80 +1124,8 @@ void s7_show_stack(s7_scheme *sc);
 /* in the non-debugging case, the sc->unused's here are not set, so we can (later) pop free cells */
 
 #else
-
-#define pop_stack(Sc)       do {Sc->stack_end -= 4; memcpy((void *)Sc, (void *)(Sc->stack_end), 4 * sizeof(s7_pointer));} while (0)
-#define pop_stack_no_op(Sc) do {Sc->stack_end -= 4; memcpy((void *)Sc, (void *)(Sc->stack_end), 3 * sizeof(s7_pointer));} while (0)
-
-#define push_stack(Sc, Op, Args, Code) \
-  do { \
-      stack_end_code(Sc) = Code; \
-      stack_end_let(Sc) = Sc->curlet; \
-      stack_end_args(Sc) = Args; \
-      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
-      Sc->stack_end += 4; \
-  } while (0)
-
-#define push_stack_direct(Sc, Op) \
-  do { \
-      Sc->cur_op = Op; \
-      memcpy((void *)(Sc->stack_end), (void *)Sc, 4 * sizeof(s7_pointer)); \
-      /* stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); */ \
-      Sc->stack_end += 4; \
-  } while (0)
-/* is this faster with cur_op because of the cast to s7_pointer, or is callgrind messing up memcpy stats?
- *   time's output is all over the map.  I think the cur_op form should be slower, but callgrind disagrees.
- */
-
-#define push_stack_no_code(Sc, Op, Args) \
-  do { \
-      stack_end_let(Sc) = Sc->curlet; \
-      stack_end_args(Sc) = Args; \
-      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
-      Sc->stack_end += 4; \
-  } while (0)
-
-#define push_stack_no_let_no_code(Sc, Op, Args) \
-  do { \
-      stack_end_args(Sc) = Args; \
-      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
-      Sc->stack_end += 4; \
-  } while (0)
-
-#define push_stack_no_args(Sc, Op, Code) \
-  do { \
-      stack_end_code(Sc) = Code; \
-      stack_end_let(Sc) = Sc->curlet; \
-      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
-      Sc->stack_end += 4; \
-  } while (0)
-
-#define push_stack_no_args_direct(Sc, Op) \
-  do { \
-      memcpy((void *)(Sc->stack_end), (void *)Sc, 2 * sizeof(s7_pointer));	\
-      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
-      Sc->stack_end += 4; \
-  } while (0)
-
-#define push_stack_no_let(Sc, Op, Args, Code) \
-  do { \
-      stack_end_code(Sc) = Code; \
-      stack_end_args(Sc) = Args; \
-      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
-      Sc->stack_end += 4; \
-  } while (0)
-
-#define push_stack_op(Sc, Op) \
-  do { \
-      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
-      Sc->stack_end += 4; \
-  } while (0)
-
-#define push_stack_op_let(Sc, Op) \
-  do { \
-      stack_end_let(Sc) = Sc->curlet; \
-      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
-      Sc->stack_end += 4; \
-  } while (0)
+#include "s7_macro_part2_05.h"
+#line 1370 "s7.c"
 #endif
 /* since we don't GC mark the stack past the stack_top, push_stack_no_args and friends can cause pop_stack to set
  *   sc->code and sc->args to currently free objects.
@@ -1444,31 +1203,8 @@ void s7_show_full_stack(s7_scheme *sc);
   #define set_stack_protected2(Sc, Val, Op) stack_top_code(Sc) = Val
   #define set_stack_protected3(Sc, Val, Op) stack_top_let(Sc) = Val
 #endif
-
-#define gc_protected1(Sc) stack_protected1(Sc, OP_GC_PROTECT)
-#define gc_protected2(Sc) stack_protected2(Sc, OP_GC_PROTECT)
-#define gc_protected3(Sc) stack_protected3(Sc, OP_GC_PROTECT)
-
-#define set_gc_protected1(Sc, Val) set_stack_protected1(Sc, Val, OP_GC_PROTECT)
-#define set_gc_protected2(Sc, Val) set_stack_protected2(Sc, Val, OP_GC_PROTECT)
-#define set_gc_protected3(Sc, Val) set_stack_protected3(Sc, Val, OP_GC_PROTECT)
-
-#define map_unwind_list(Sc)          stack_protected3(Sc, OP_MAP_UNWIND)
-#define set_map_unwind_list(Sc, Val) set_stack_protected3(Sc, Val, OP_MAP_UNWIND)
-
-#define gc_protect_via_stack(Sc, Obj) push_stack_no_code(Sc, OP_GC_PROTECT, Obj)
-#define gc_protect_via_stack_no_let(Sc, Obj) push_stack_no_let_no_code(Sc, OP_GC_PROTECT, Obj)
-#define gc_protect_2_via_stack(Sc, X, Y) do {gc_protect_via_stack(Sc, X); set_gc_protected2(Sc, Y);} while (0)
-  /* often X and Y are fx_calls, so push X, then set Y */
-#define gc_protect_2_via_stack_no_let(Sc, X, Y) do {push_stack_no_let_no_code(Sc, OP_GC_PROTECT, X); set_gc_protected2(Sc, Y);} while (0)
-
-
-/* -------------------------------- symbols -------------------------------- */
-
-
-
-
-/* -------------------------------- symbol-table -------------------------------- */
+#include "s7_macro_part2_06.h"
+#line 1472 "s7.c"
 s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
 
 /* -------------------------------- gensym -------------------------------- */
@@ -1906,31 +1642,8 @@ static s7_pointer update_let_with_four_slots(s7_scheme *sc, s7_pointer let, s7_p
 }
 
 s7_pointer call_setter(s7_scheme *sc, s7_pointer slot, s7_pointer old_value);
-
-/* -------------------------------- let? -------------------------------- */
-
-/* -------------------------------- funclet? -------------------------------- */
-
-/* -------------------------------- unlet -------------------------------- */
-
-/* -------------------------------- openlet? -------------------------------- */
-
-/* -------------------------------- openlet -------------------------------- */
-
-/* -------------------------------- coverlet -------------------------------- */
-
-/* -------------------------------- varlet -------------------------------- */
-
-/* -------------------------------- cutlet -------------------------------- */
-
-/* -------------------------------- sublet -------------------------------- */
-
-/* -------------------------------- inlet -------------------------------- */
-
-#define g_inlet s7_inlet
-
-
-/* -------------------------------- let->list -------------------------------- */
+#include "s7_macro_part2_07.h"
+#line 1934 "s7.c"
 s7_pointer proper_list_reverse_in_place(s7_scheme *sc, s7_pointer list);
 
 /* -------------------------------- let-ref -------------------------------- */
@@ -2096,60 +1809,8 @@ s7_pointer copy_tree(s7_scheme *sc, s7_pointer tree)
 			(is_unquoted_pair(sc, car(tree))) ? COPY_TREE(car(tree)) : car(tree),
 			(is_pair(cdr(tree))) ? COPY_TREE(cdr(tree)) : cdr(tree)));
 }
-
-
-/* -------------------------------- tree-cyclic? -------------------------------- */
-
-
-
-
-/* -------------------------------- defined? -------------------------------- */
-
-
-
-
-
-
-
-
-
-
-
-/* (define (func a) (let ((cvar (+ a 1))) cvar)) (define-constant cvar 23) (func 1) -> ;can't bind an immutable object: cvar
- * (let ((aaa 1)) (define-constant aaa 32) (set! aaa 3)) -> set!: can't alter immutable object: aaa
- */
-
-
-
-/* -------------------------------- keyword? -------------------------------- */
-
-/* -------------------------------- string->keyword -------------------------------- */
-
-/* -------------------------------- keyword->symbol -------------------------------- */
-
-/* -------------------------------- symbol->keyword -------------------------------- */
-#define symbol_to_keyword(Sc, Sym) s7_make_keyword(Sc, symbol_name(Sym))
-
-/* -------------------------------- c-pointer? -------------------------------- */
-
-/* -------------------------------- c-pointer -------------------------------- */
-
-
-
-
-#define NUM_C_POINTER_WRAPPERS 16 /* need at least 9 for gsl */
-
-
-
-
-/* -------------------------------- c-pointer-info -------------------------------- */
-
-/* -------------------------------- c-pointer-type -------------------------------- */
-
-/* -------------------------------- c-pointer-weak1/2 -------------------------------- */
-
-/* -------------------------------- c-pointer->list -------------------------------- */
-
+#include "s7_macro_part2_08.h"
+#line 2153 "s7.c"
 s7_pointer b_simple_setter(s7_scheme *sc, int32_t typer, s7_pointer args);
 
 #include "s7_continuation.h"
@@ -2390,32 +2051,8 @@ s7_pointer make_mutable_integer(s7_scheme *sc, s7_int n)
 /* like s7_make_complex, but keeps a zero imaginary part (R7RS: an inexact zero imaginary part is a complex, not a real) */
 
 s7_pointer c_complex_to_s7(s7_scheme *sc, s7_complex z) {return(make_complex(sc, creal(z), cimag(z)));}
-
-/* using make_ratio here is a desperate kludge trying to maintain backwards compatibility; internally we use make_ratio_with_div_check below */
-
-/* -------------------------------- exact complex numbers -------------------------------- */
-/* R7RS 6.2.1: an exact complex number has exact real and imaginary parts.  Both parts are stored
- * inline as exact rationals (num/den with den > 0 and gcd(|num|, den) == 1), so an exact complex
- * needs no gc-visible sub-objects.  An exact complex always has a non-zero imaginary part: when the
- * imaginary part is an exact zero the result collapses to an exact real, exactly as make-rectangular
- * already does for (make-rectangular 3 0).
- *
- * If an intermediate computation overflows s7_int we fall back to the inexact (double) result, which
- * R7RS 6.2.1 explicitly allows ("silently represent it by an inexact number").  In bignum mode the
- * Scheme-level (liii bignum) reader hook still takes precedence, so nothing changes there.
- */
-
-
-
-
-/* Portable overflow-checked s7_int arithmetic, exported via s7_internal_helpers.h for the exact
- * complex bridges in the s7_scheme_*.c files.  These are intentionally self-contained: the
- * add_overflow/multiply_overflow macros above are gcc/clang builtins, and on MSVC (where xmake
- * defines HAVE_OVERFLOW_CHECKS=0) those names are not defined at all, so referencing them here
- * would be an unresolved external (LNK2019).  The unsigned-arithmetic add check and the
- * CERT INT32-C style multiply check below need no compiler builtins and work on every platform.
- */
-
+#include "s7_macro_part2_09.h"
+#line 2419 "s7.c"
 enum {XC_OP_ADD, XC_OP_SUB, XC_OP_MUL, XC_OP_DIV};
 
 /* normalize num/den; false if den is 0 or a negation would overflow */
@@ -2542,43 +2179,8 @@ static s7_pointer add_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s
     return(num);
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-/* ---------------------------------------- subtract ---------------------------------------- */
-
-
-/* ---------------------------------------- multiply ---------------------------------------- */
-#define QUOTIENT_FLOAT_LIMIT 1e13
-#define QUOTIENT_INT_LIMIT 10000000000000
-/* fraction(x) is not accurate enough if it involves numbers over e18 even when done with long_doubles */
-
-
-/* ---------------------------------------- divide ---------------------------------------- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -------------------------------- quotient -------------------------------- */
-
+#include "s7_macro_part2_10.h"
+#line 2582 "s7.c"
 s7_int quotient_i_ii_unchecked(s7_int i1, s7_int i2) {return(i1 / i2);} /* i2 > 0 */
 
 s7_pointer s7i_quotient_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(quotient_p_pp(sc, x, y));}
@@ -2599,47 +2201,8 @@ s7_pointer s7i_modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(mo
 
 #include "s7_internal_macros.h"
 uint8_t uppers[256], lowers[256];
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -------------------------------- string-position -------------------------------- */
-
-/* -------------------------------- strings -------------------------------- */
-
-
-
-#define NUM_STRING_WRAPPERS 8
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -------------------------------- make-string -------------------------------- */
-
-
-
+#include "s7_macro_part2_11.h"
+#line 2643 "s7.c"
 #if !WITH_PURE_S7
 /* -------------------------------- string-length -------------------------------- */
 
@@ -2670,50 +2233,8 @@ s7_pointer g_length(s7_scheme *sc, s7_pointer args);
 #define g_copy s7_copy
 
 static void check_for_substring_temp(s7_scheme *sc, s7_pointer expr);
-
-
-
-/* -------------------------------- substring -------------------------------- */
-
-
-
-
-
-/* -------------------------------- string-copy -------------------------------- */
-
-
-
-/* -------------------------------- string comparisons -------------------------------- */
-
-
-
-/* string comparison bridge functions */
-
-
-/* s7i_is_keyword_symbol migrated to s7_scheme_symbol.c (g_is_keyword uses sc->is_keyword_symbol directly) */
-/* s7i_is_symbol_symbol migrated to s7_scheme_symbol.c (g_is_symbol uses sc->is_symbol_symbol directly) */
-/* s7i_is_input_port_symbol migrated to s7_port.c (g_is_input_port uses sc->is_input_port_symbol directly) */
-/* s7i_is_iterator_symbol migrated to s7_iterator.c (g_is_iterator uses sc->is_iterator_symbol directly) */
-/* s7i_is_gensym_symbol migrated to s7_scheme_symbol.c (g_is_gensym uses sc->is_gensym_symbol directly) */
-/* s7i_is_syntax_symbol migrated to s7_scheme_symbol.c (g_is_syntax uses sc->is_syntax_symbol directly) */
-/* s7i_is_let_symbol migrated to s7_scheme_let.c (g_is_let uses sc->is_let_symbol directly) */
-/* s7i_is_c_object_symbol migrated to s7_c_object.c (g_is_c_object uses sc->is_c_object_symbol directly) */
-
-/* bridge functions for s7_scheme_predicate.c migration */
-/* s7i_has_methods migrated to s7_scheme_let.c (g_is_openlet uses has_methods macro directly) */
-/* s7i_is_funclet migrated to s7_scheme_let.c (g_is_funclet uses is_funclet macro directly) */
-/* s7i_is_maclet migrated to s7_scheme_let.c (g_is_funclet uses is_maclet macro directly) */
-/* s7i_is_openlet_symbol migrated to s7_scheme_let.c (g_is_openlet uses sc->is_openlet_symbol directly) */
-/* s7i_is_funclet_symbol migrated to s7_scheme_let.c (g_is_funclet uses sc->is_funclet_symbol directly) */
-
-/* bridge functions for g_c_pointer_info and g_c_pointer_type migration */
-
-/* bridge functions for g_tree_is_cyclic and g_type_of migration */
-
-
-
-
-
+#include "s7_macro_part2_12.h"
+#line 2717 "s7.c"
 #include "s7_internal_macros.h"
 static s7_pointer pair_iterate_1(s7_scheme *sc, s7_pointer iter);
 
@@ -2724,102 +2245,8 @@ static s7_pointer pair_iterate_1(s7_scheme *sc, s7_pointer iter);
 
 s7_pointer starlet_make_iterator(s7_scheme *sc, s7_pointer iter);
 s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
-
-
-
-
-/* -------------------------------- iterate -------------------------------- */
-
-
-
-
-
-/* -------------------------------- iterator-at-end? -------------------------------- */
-
-
-/* -------------------------------- iterator-sequence -------------------------------- */
-
-/* iterator-length and iterator-position run up against the function iterator */
-
-/* pair_append: general pair utility used by eval and the writer */
-
-/* -------------------------------- s7i helpers for s7_scheme_write.c -------------------------------- */
-
-/* s7i_port_is_binary migrated to s7_port.c (g_is_binary_port/g_is_textual_port use port_is_binary macro directly) */
-
-
-
-
-
-
-
-
-
-
-
-
-/* s7i_iterator_sequence migrated to s7_iterator.c (g_iterator_sequence uses iterator_sequence directly) */
-
-
-
-
-
-
-
-
-
-/* -------------------------------- object->string -------------------------------- */
-
-
-
-/* -------------------------------- write -------------------------------- */
-
-
-
-/* -------------------------------- display -------------------------------- */
-
-
-/* display may not be following the spec: (display '("a" #\b)): ("a" #\b), whereas Guile says (a b), in s7 write here == display, Guile write == s7 write */
-
-
-/* -------------------------------- call-with-output-string -------------------------------- */
-
-
-/* -------------------------------- call-with-output-file -------------------------------- */
-
-
-/* -------------------------------- with-output-to-string -------------------------------- */
-
-
-/* -------------------------------- with-output-to-file -------------------------------- */
-
-
-/* -------------------------------- lists -------------------------------- */
-
-
-
-
-
-
-
-
-
-/* -------------------------------------------------------------------------------- */
-
-/* ---------------- tree-leaves, tree-memq, tree-set-memq, tree-count ---------------- */
-/* migrated to s7_liii_tree.c */
-
-/* -------------------------------- pair? -------------------------------- */
-
-/* -------------------------------- list? -------------------------------- */
-
-
-/* -------------------------------- proper-list? -------------------------------- */
-
-
-
-/* -------------------------------- make-list -------------------------------- */
-
+#include "s7_macro_part2_13.h"
+#line 2823 "s7.c"
  s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init)
 {
   switch (len)
@@ -2843,82 +2270,8 @@ s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
 /* -------------------------------- list-ref -------------------------------- */
 
 s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indices);
-
-/* -------------------------------- list-set! -------------------------------- */
-
-/* g_list_set and g_list_set_i are now defined in s7_liii_list.c */
-
-/* -------------------------------- list-tail -------------------------------- */
-
-/* -------------------------------- cons -------------------------------- */
-
-/* -------- car -------- */
-
-/* -------- cdr -------- */
-
-/* -------- caar --------*/
-
-/* -------- cadr --------*/
-
-/* -------- cdar -------- */
-
-/* -------- cddr -------- */
-
-/* -------- caaar -------- */
-
-/* -------- caadr -------- */
-
-/* -------- cadar -------- */
-
-/* -------- cdaar -------- */
-
-/* -------- caddr -------- */
-
-/* -------- cdddr -------- */
-
-/* -------- cdadr -------- */
-
-/* -------- cddar -------- */
-
-/* -------- caaaar -------- */
-
-/* -------- caaadr -------- */
-
-/* -------- caadar -------- */
-
-/* -------- cadaar -------- */
-
-/* -------- caaddr -------- */
-
-/* -------- cadddr -------- */
-
-/* -------- cadadr -------- */
-
-/* -------- caddar -------- */
-
-/* -------- cdaaar -------- */
-
-/* -------- cdaadr -------- */
-
-/* -------- cdadar -------- */
-
-/* -------- cddaar -------- */
-
-/* -------- cdaddr -------- */
-
-/* -------- cddddr -------- */
-
-/* -------- cddadr -------- */
-
-/* -------- cdddar -------- */
-
-/* -------------------------------- assoc assv assq -------------------------------- */
-
-/* bridge for g_assq migration */
-
-/* bridge for g_assv migration */
-
-/* a naming experiment, "q_" to match signature "Q_" */
+#include "s7_macro_part2_14.h"
+#line 2922 "s7.c"
 s7_pointer lookup_1(s7_scheme *sc, const s7_pointer symbol);
 s7_pointer s7_length(s7_scheme *sc, s7_pointer obj);
 s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init);
@@ -3103,41 +2456,8 @@ s7_complex s7_complex_vector_set(s7_pointer vec, s7_int index, s7_complex value)
 /* -------------------------------- vector-length -------------------------------- */
 /* g_vector_length, vector_length_i_7p, vector_length_p_p are now defined in s7_liii_vector.c */
 #endif
-
-
-/* -------------------------------- subvector subvector? subvector-vector subvector-position -------------------------------- */
-
-/* -------------------------------- vector-ref -------------------------------- */
-
-/* -------- s7i_ bridges for vector p_p migration to s7_liii_vector.c -------- */
-
-
-/* -------------------------------- vector-set! -------------------------------- */
-
-
-/* -------------------------------- make-vector -------------------------------- */
-
-/* -------------------------------- make-float-vector -------------------------------- */
-
-
-/* -------------------------------- make-complex-vector -------------------------------- */
-
-/* -------------------------------- make-int-vector -------------------------------- */
-
-
-/* -------------------------------- make-byte-vector -------------------------------- */
-
-
-/* -------------------------------- vector? -------------------------------- */
-
-/* -------------------------------- vector-rank -------------------------------- */
-
-/* -------------------------------- vector-dimension -------------------------------- */
-
-/* -------------------------------- vector-dimensions -------------------------------- */
-
-/* -------------------------------- vector-typer -------------------------------- */
-
+#include "s7_macro_part2_15.h"
+#line 3141 "s7.c"
 s7_pointer s7i_set_vector_typer_1(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer vec = car(args), typer = cadr(args);
@@ -3310,32 +2630,8 @@ s7_pointer complex_vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t ar
 {
   return((args == 3) ? sc->cv_set_3 : func);
 }
-
-
-/* -------------------------------- float-vector-ref -------------------------------- */
-
-
-/* -------------------------------- float-vector-set! -------------------------------- */
-
-/* -------------------------------- int-vector-ref -------------------------------- */
-
-
-/* -------------------------------- int-vector-set! -------------------------------- */
-
-
-/* -------------------------------- byte-vector-ref -------------------------------- */
-
-
-/* -------------------------------- byte-vector-set -------------------------------- */
-
-
-/* -------------------------------------------------------------------------------- */
-
-/* -------------------------------- functions -------------------------------- */
-
-
-/* -------------------------------- procedure? -------------------------------- */
-
+#include "s7_macro_part2_16.h"
+#line 3339 "s7.c"
 #if !DISABLE_DEPRECATED
 #endif
 
@@ -3432,111 +2728,11 @@ s7_pointer fallback_set(s7_scheme *sc, s7_pointer args);
 s7_pointer fallback_length(s7_scheme *sc, s7_pointer obj);
 void apply_c_object(s7_scheme *sc);
 bool op_implicit_c_object_ref_a(s7_scheme *sc);
-
-
-/* We could add implicit c-pointer ref/set referring to its let, but that seems confusing -- c-object-ref|set! would be different */
-
-
-/* -------- dilambda -------- */
-
-
-/* -------------------------------- dilambda? -------------------------------- */
-
-/* -------------------------------- dilambda -------------------------------- */
-
-
-/* -------------------------------- arity -------------------------------- */
-
-
-
-
-
-
-
-
-
-/* -------------------------------- aritable? -------------------------------- */
-
-
-
-
-
-
-
-
-/* -------------------------------- sequence? -------------------------------- */
-
+#include "s7_macro_part2_17.h"
+#line 3469 "s7.c"
 bool is_sequence_b(s7_pointer seq) {return(is_simple_sequence(seq));}
-
-
-/* -------------------------------- setter ------------------------------------------------ */
-
-
-/* these are for the simplified setter designation: (let ((x 1)) (set! (setter 'x) integer?) (set! x 3.14)) -> error */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-#define b_setter(sc, typer, args, str, len)	\
-  do {						\
-    if (!typer(cadr(args)))			\
-      error_nr(sc, sc->wrong_type_arg_symbol,			\
-	       set_elist_5(sc, wrap_string(sc, "set! ~S, ~S is ~A but should be ~A", 34), \
-			   car(args), cadr(args), sc->type_names[type(cadr(args))], wrap_string(sc, str, len))); \
-    return(cadr(args));							\
-  } while (0)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#include "s7_macro_part2_18.h"
+#line 3540 "s7.c"
 s7_pointer g_restore_setter(s7_scheme *sc, s7_pointer args) {closure_set_setter(caar(args), cadar(args)); return(cadar(args));}
 /* see dynamic_unwind below -- it passes us list_2(sc, stack_args, sc->value) so we ignore cadr(args) */
 
@@ -4475,138 +3671,11 @@ void fx_curlet_tree_in(s7_scheme *sc, s7_pointer code)
 }
 
 typedef bool (*s7_bfunc)(s7_scheme *sc, s7_pointer expr); /* used in eval */
-
-
-/* when_b cond? do end-test? num_eq_vs|us */
-
-
-/* ---------------------------------------- for-each ---------------------------------------- */
-
-
-
-
-
-
-#define MUTLIM 32 /* was 1000, sets when (in vector-length) to start using a mutated real, rather than make_real during the loop through the vector */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* for-each et al remake the local let, but that's only needed if the local let is exported,
- *   and that can only happen through make-closure in various guises and curlet.
- *   owlet captures, but it would require a deliberate error to use it in this context.
- *   c_objects call object_set_let but that requires a prior curlet or sublet.  So we have
- *   sc->capture_let_counter that is incremented every time a let is captured, then
- *   here we save that ctr, call body, on rerun check ctr, if it has not changed we are safe and
- *   can reuse let.  But that reuse assumes no new slots were added (by define etc), because
- *   update_let* only update the symbol_id's they expect, and that can happen even in op_for_each_2.
- */
-
-
-
-
-
-
-/* ---------------------------------------- map ---------------------------------------- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -------------------------------- multiple-values -------------------------------- */
-
-#define stack_top4_op(Sc)             ((opcode_t)T_Op(Sc->stack_end[-5])) /* top4 == top - 4 */
-#define stack_top4_args(Sc)           (Sc->stack_end[-6])
-/* #define stack_top4_let(Sc)         (Sc->stack_end[-7]) */
-/* #define stack_top4_code(Sc)        (Sc->stack_end[-8]) */
-
+#include "s7_macro_part2_19.h"
+#line 4551 "s7.c"
 void apply_c_rst_no_req_function(s7_scheme *sc);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -------------------------------- values -------------------------------- */
-
-
-
-
-
-
-/* -------------------------------- list-values -------------------------------- */
-
-
-
-
-
-/* -------------------------------- apply-values -------------------------------- */
-
-/* (apply values ...) replaces (unquote_splicing ...)
- *   (define-macro (hi a) `(+ 1 ,a) == (list '+ 1 a)
- *   (define-macro (hi a) `(+ 1 ,@a) == (list '+ 1 (apply values a))
- * this is not the same as CL's quasiquote; for example:
- *   [1]> (let ((a 1) (b 2)) `(,a ,@b)) -> '(1 . 2) but in s7 this is an error.
- * also in CL the target of ,@ can apparently be a circular list
- */
-
-
-/* -------------------------------- quasiquote -------------------------------- */
-
-
-
-
-
-
-
-/* -------------------------------- choosers -------------------------------- */
-
-
-
-
-
-
-
-
-
-/* ---------------- *unbound-variable-hook* ---------------- */
+#include "s7_macro_part2_20.h"
+#line 4610 "s7.c"
 #if !DISABLE_AUTOLOAD
 
 #endif
@@ -4722,32 +3791,8 @@ bool is_safe_fxable(s7_scheme *sc, s7_pointer p)
     fprintf(stderr, "%s[%d]: omit %s: %s\n", __func__, __LINE__, op_names[optimize_op(p)], display(p));
   return(false);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#include "s7_macro_part2_21.h"
+#line 4751 "s7.c"
 int32_t check_lambda(s7_scheme *sc, s7_pointer form, bool optl);
 
 
@@ -4815,44 +3860,8 @@ static inline s7_pointer op_lambda_unchecked(s7_scheme *sc, s7_pointer code)
   int32_t arity = (int32_t)((intptr_t)opt3_any(cdr(code)));
   return(make_closure_gc_checked(sc, cadr(code), cddr(code), T_CLOSURE | ((arity < 0) ? T_COPY_ARGS : 0), arity));
 }
-
-
-
-
-/* -------------------------------- case -------------------------------- */
-
-
-
-
-
-
-
-
-#define if_pair_set_up_begin(Sc) if (is_pair(cdr(Sc->code))) {check_stack_size(Sc); push_stack_no_args(Sc, Sc->begin_op, cdr(Sc->code));} Sc->code = car(Sc->code);
-#define if_pair_set_up_begin_unchecked(Sc) if (is_pair(cdr(Sc->code))) push_stack_no_args(Sc, Sc->begin_op, cdr(Sc->code)); Sc->code = car(Sc->code);
-/* using the one_form bit here was slower */
-
-
-
-
-
-
-
-/* -------------------------------- let -------------------------------- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#include "s7_macro_part2_22.h"
+#line 4856 "s7.c"
 static bool op_let_unchecked(s7_scheme *sc)     /* not named, but has vars, called from eval if looping via op_let->op_let_1 + unopt'd args */
 {
   const s7_pointer code = cadr(sc->code);
@@ -5170,74 +4179,8 @@ static void op_let_3a_old(s7_scheme *sc) /* 3 vars, 1 expr in body */
 
 
 s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer func_name, s7_pointer outer_let);
-
-
-
-
-
-
-
-
-/* -------------------------------- let-temporarily -------------------------------- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -------------------------------- quote -------------------------------- */
-
-
-
-/* -------------------------------- and -------------------------------- */
-
-
-
-/* -------------------------------- or -------------------------------- */
-
-
-
-/* -------------------------------- if -------------------------------- */
-
-#define choose_if_optc(Opc, One, Reversed, Not) \
-          ((One) ? ((Reversed) ? OP_ ## Opc ## _R : \
-            ((Not) ? OP_ ## Opc ## _N : OP_ ## Opc ## _P)) : \
-            ((Not) ? OP_ ## Opc ## _N_N : OP_ ## Opc ## _P_P))
-
+#include "s7_macro_part2_23.h"
+#line 5241 "s7.c"
 void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool reversed) /* cdr(form) == sc->code */
 {
   const s7_pointer code = cdr(form);
@@ -7051,113 +5994,8 @@ bool copy_if_end_ok(s7_scheme *sc, s7_pointer dest, s7_pointer source, s7_int i,
 	}}
   return(false);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -------------------------------- apply functions -------------------------------- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#include "s7_macro_part2_24.h"
+#line 7161 "s7.c"
 static bool op_f_np_1(s7_scheme *sc)
 {
   s7_pointer slot = gc_protected1(sc);
@@ -7971,115 +6809,8 @@ static s7_pointer g_report_missed_calls(s7_scheme *sc, s7_pointer args)
 #else
 #define tick_tc(Sc, Op)
 #endif
-
-/* op_tc_case */
-
-
-
-
-
-
-
-
-
-/* op_tc_when_la|l2a|l3a */
-
-
-
-
-
-
-
-
-
-/* tc_if_a_z_la|la2|la3 */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -------- rec -------- */
-
+#include "s7_macro_part2_25.h"
+#line 8083 "s7.c"
 #ifndef INITIAL_RECUR_STACK_SIZE
   #define INITIAL_RECUR_STACK_SIZE 1024  /* stack max size 39 in s7test.scm, 1001 trec, 513 c, 100 b */
 #endif
@@ -8104,39 +6835,8 @@ void initialize_recur_stack(s7_scheme *sc)
   sc->rec_len = INITIAL_RECUR_STACK_SIZE;
   sc->rec_loc = 0;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -------- if_a_a_opla_laq and if_a_opla_laq_a -------- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#include "s7_macro_part2_26.h"
+#line 8140 "s7.c"
 s7_pointer op_recur_if_a_a_opla_laq(s7_scheme *sc, s7_pointer code)
 {
   const opt_pid_t choice = opinit_if_a_a_opla_laq(sc, code);
@@ -12005,112 +10705,8 @@ int main(int argc, char **argv)
  */
 #endif
 #endif
-
-/* ----------------------------------------------
- *             19.0   21.0   23.0   25.0   25.4
- * ----------------------------------------------
- * tpeak        148    114    105    109    110
- * tref        1081    687    459    412    405
- * tlimit      3936   5371   5371    783    774
- * index              1016    967    988    987   998
- * tmock              1145   1042   1031   1033
- * tvect       3408   2464   1669   1457   1482
- * thook       7651   ----   2030   1731   1744
- * tauto                     2048   1760   1792
- * texit                     3094   3093   1831
- * lt          2222   2172   2185   1892   1896
- * s7test             1831   1829   1849   1913  1925
- * dup                3788   2239   2012   1989  2003 [bool_optimize]
- * tread              2421   2408   2241   2251
- * tcopy              5546   2375   2352   2358
- * tload                     2404   2506   2679  2694
- * trclo       8248   2782   2634   2499   2490
- * fbench      2933   2583   2430   2536   2545
- * tmat               3042   2578   2522   2624  2634
- * tsort       3683   3104   2804   2858   2857
- * titer       4550   3349   2985   2917   2929
- * tio                3752   3620   3127   3135
- * tbit        3836   3305   3261   3181   3186
- * tobj               3970   3577   3434   3453
- * teq                4045   3486   3556   3564
- * tmac               4373   4193   4024   3948
- * tcomplex           3869   3844   4215   4212
- * tcase              4793   4430   4376   4387
- * tmap               8774   4541   4380   4375
- * tlet        11.0   6974   5980   4470   4478
- * tfft               7729   4476   4538   4585  4576
- * tshoot             5447   5055   4833   4836
- * tstar              7121   5565   5237   5249  5260 [starlet_set_1]
- * tnum               6013   5396   5402   5394
- * concordance 10.0   6095   5165   5345   5422
- * tlist       9219   7546   6240   5770   5793
- * tari        14.3   12.5   6662   6292   5997  6085 [gc opt_if_b7p opt_p_pi_ss_fvref_direct]
- * trec        19.6   6980   6656   6015   6074
- * tgsl               7802   6282   6208   6221
- * tset                      6260   6278   6284
- * tleft       12.2   9753   7331   6393   6419
- * tmisc                     7614   7130   7131
- * tgc                10.4   7579   7619   7659
- * tclo               8025   8809   7627   7657
- * tlamb                     8003   7920   7926
- * tform                     9992   9626   9034
- * thash              11.7   9479   9283   9192
- * cb          12.9   11.0   9564   9657   9667
- * tmap-hash                        10.3   10.2
- * tgen               11.4   12.1   12.4   12.5  12.6 [malloc?]
- * tall        15.9   15.6   15.6   15.1   15.1
- * timp               24.4   19.6   15.5   15.6
- * tmv                21.9   20.7   16.6   17.7
- * calls              37.5   37.5   37.1   37.4  38.4 [unknown: mus_tap_dpd negate_p_p mus_rand_interp mus_table_lookup_dv -> 0]
- * sg                        55.8   55.3   55.4  56.4 [same?]
- * tbig              175.8  148.1  145.5  145.2
- * ----------------------------------------------
- *
- * t883 -> s7test:
- *    (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))): opt_p_ii_ss
- *        not an integer but an int-vector (debugger), but if run #i(2 2 2)!!
- *    type mixup above to t725, if loop_end large -> opt?
- *    maybe no b_i_s if func not restricted to int arg, or if only ints in expr (b_d_s -> b_D_s if float+int as above)
- *
- * if safe func + s7_value -> sc->code clobbered error -- can we use this to warn user? this is misleading -- not itself a bug (apply_mv).
- *   in s7test we're using unsafe functions here even though they claim to be safe, why does the safe case work?
- *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
- *     use wrappers
- *
- * tmethod? why the (quote ...) in t725 output (not '...)
- *
- * (*s7* scheme-version) possible unnecessary load_string/inits, check #_ funcs via t884, lint
- *   r7rs: string-copy needs to be protected/restored, as does delay, rtst->s7test
- *         problematic: guard (wrong return type)
- *         promise.scm has tests, provide for local?
- *         #;<> is supposed to return nothing(?), what is #;#;? #;3 reads more than it should
- *
- * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
- *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
- *
- * [do_tree again -- instrumented...]
- *
- * old, maybe someday:
- *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
- *   the fx_tree->fx_tree_in etc routes are a mess (redundant and flags get set at pessimal times)
- *   use optn pointers for if branches (also on existing cases -- many ops can be removed)
- *     the rec_p1 swap can collapse funcs in oprec_if_a_opla_aq_a and presumably elsewhere
- *     extend oprec_i* and also to oprec_p[air]* where base p is protected but locals need not be?
- *     tc_if_a_z_la et al in check_tc_cond et al need code merge
- *     recur_if_a_a_if_a_a_la_la needs the 3 other choices (true_quits etc) and combined
- *     op_recur_if_a_a_opa_la_laq op_recur_if_a_a_opla_la_laq can use existing if_and_cond blocks, need cond cases
- *   see s7-ffi.html 2631 -- needs rewrite!
- *     unsafe: apply-values values sort! apply [maybe because fx* does not protect against values, sc->code change in apply syntax etc]
- *     unsafe: s7_apply_function s7_values s7_call s7_eval s7_eval_c_string, only phase-vocoder is unsafe in clm2xen.c
- *     ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
- *     t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
- *   tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- *     there's room for int32_t in cell func
- */
-
-
-/* ========================================== format bridge functions ========================================== */
-
+#include "s7_macro_part2_27.h"
+#line 12114 "s7.c"
 void s7i_add_format_column(s7_scheme *sc, s7_int val) { sc->format_column += val; }
 s7_int s7i_format_column(s7_scheme *sc) { return sc->format_column; }
 void s7i_set_format_column(s7_scheme *sc, s7_int val) { sc->format_column = val; }
