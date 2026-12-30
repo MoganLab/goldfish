@@ -2005,22 +2005,41 @@ schedule_select_op_timeout (std::shared_ptr<SelectWaitOp> op) {
   }
 }
 
+// 内联重试预算：单次推进最多尝试绑定 gate 的次数。
+// 默认 64；仅供内部测试通过 g_select-arm-retry-budget! 临时调整，以确定性地
+// 覆盖「预算耗尽」回退路径（生产路径从不修改该值）。
+static std::atomic<int> g_select_arm_retry_budget{64};
+
+// (g_select-arm-retry-budget! n) 内部测试钩子：设置内联重试预算并返回旧值。
+static s7_pointer
+f_select_arm_retry_budget (s7_scheme* sc, s7_pointer args) {
+  s7_pointer n_arg= s7_car (args);
+  if (!s7_is_integer (n_arg) || s7_integer (n_arg) < 0) {
+    return go_error (sc, "type-error", "g_select-arm-retry-budget!: argument must be a non-negative integer", n_arg);
+  }
+  const int prev= g_select_arm_retry_budget.exchange (static_cast<int> (s7_integer (n_arg)), std::memory_order_relaxed);
+  return s7_make_integer (sc, prev);
+}
+
 // 首次挂起与唤醒重入共用同一推进循环：
 //   step 探测/登记 → handle_timeout 按原 deadline 裁决 → arm_wakeup 原子绑定 gate。
 // arm_wakeup 返回 false 表示 step 与 arm 之间到达了未消费的通知或外部正在提交，
 // 此时立即重新探测而不挂起，杜绝携带未消费通知进入睡眠造成的丢失唤醒。
 // 注意：notify_select_* 在任意 send/recv/watch/close 时都会置位 ready，跨线程
 // 高频操作可能使 arm_wakeup 连续失败。这里在迭代间 yield 并限制内联重试预算
-// （单次调用最坏重试 kSelectArmMaxRetries 次，timeout-ms = -1 时整体挂起轮次
+// （单次调用最坏重试 g_select_arm_retry_budget 次，timeout-ms = -1 时整体挂起轮次
 // 由 fiber 调度器调度，不在 C++ 内死循环），预算耗尽后向 gate 投入当前 id 的
 // 重试事件并返回 (op) 句柄，由 fiber 挂起并让出调度器；因 GoGate 为计数信号量
 // 且 Scheme 侧先登记 thunk 再 schedule-next! 消费事件，该事件必被后续唤醒消费。
+// 预算耗尽时本轮并未绑定 gate，但等待对象仍为 Pending 且可能已登记在分支通道上：
+// 必须在此复核原 deadline 并为仍待决的定时操作补挂超时定时器，否则若后续 poll
+// 被其他可运行 fiber 推迟到 deadline 之后，等待对象会在超时后仍接受迟到交付。
 // 返回 nullptr 表示已达终态（结果写入 out），非空则为本轮待挂起的 (op) 句柄。
 static s7_pointer
 advance_select_op_to_park (s7_scheme* sc, std::shared_ptr<SelectWaitOp> op, std::shared_ptr<GoGate> gate, int64_t id,
                            SelectOutcome& out) {
-  constexpr int kSelectArmMaxRetries= 64;
-  for (int attempt= 0; attempt < kSelectArmMaxRetries; ++attempt) {
+  const int arm_retry_budget= g_select_arm_retry_budget.load (std::memory_order_relaxed);
+  for (int attempt= 0; attempt < arm_retry_budget; ++attempt) {
     op->step ();
     op->handle_timeout (op->timeout_ms > 0 && std::chrono::steady_clock::now () >= op->deadline);
     if (op->is_terminal ()) {
@@ -2033,7 +2052,17 @@ advance_select_op_to_park (s7_scheme* sc, std::shared_ptr<SelectWaitOp> op, std:
     }
     std::this_thread::yield ();
   }
-  // 预算耗尽仍未完成原子绑定：主动 fire 一次当前 id 触发重入，避免未绑定状态丢失唤醒
+  // 预算耗尽仍未完成原子绑定：本轮没有绑定 gate，因此不会有定时器随绑定一起挂上。
+  // 先按原 deadline 复核是否已到期：已到期则立即裁决为超时，不得再把活着的等待
+  // 对象交回 Scheme 侧；仍未到期则为仍待决的定时操作补挂原 deadline 的超时定时器，
+  // 保证后续 poll 即使被推迟到 deadline 之后也不会接受迟到交付。
+  op->handle_timeout (op->timeout_ms > 0 && std::chrono::steady_clock::now () >= op->deadline);
+  if (op->is_terminal ()) {
+    op->finish (sc, out);
+    return nullptr;
+  }
+  schedule_select_op_timeout (op);
+  // 主动 fire 一次当前 id 触发重入，避免未绑定状态丢失唤醒
   gate->fire (id);
   return s7_list (sc, 1, make_select_op_object (sc, op));
 }
@@ -2381,6 +2410,8 @@ glue_liii_go (s7_scheme* sc) {
                       "(g_select-op recv-chs send-pairs timeout-ms gate id) => vector | #f | (op)");
   s7_define_function (sc, "g_select-poll!", f_select_poll, 3, 0, false,
                       "(g_select-poll! op gate id) => vector | #f | (op)");
+  s7_define_function (sc, "g_select-arm-retry-budget!", f_select_arm_retry_budget, 1, 0, false,
+                      "(g_select-arm-retry-budget! n) => previous budget (internal test hook)");
   s7_define_function (sc, "g_chan-timeout-close!", f_chan_timeout_close, 2, 0, false,
                       "(g_chan-timeout-close! ch ms) => unspecified, closes ch after ms milliseconds");
   s7_define_function (sc, "g_make-gate", f_make_gate, 0, 0, false, "(g_make-gate) => go-gate");
