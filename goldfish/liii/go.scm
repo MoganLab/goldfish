@@ -28,7 +28,6 @@
       %fiber-chan-send!
       %fiber-chan-recv!
       %fiber-select
-      %select-blocking
     ) ;only
   ) ;import
   (export go go-worker-count go-active-worker-count make-chan chan? chan-send!
@@ -548,26 +547,21 @@
                             ) ;unsyntax-splicing
                            ) ;
                        (let (((unsyntax result-sym)
-                              ((unsyntax (if (or timeout-branch timeout-arrow)
-                                           (quasisyntax %select-blocking)
-                                           (quasisyntax %fiber-select)
-                                         ) ;if
-                               ) ;unsyntax
-                               (list (unsyntax-splicing (map cadr recv-cases)))
-                               (list
-                                 (unsyntax-splicing
-                                   (map
-                                     (lambda (c) (quasisyntax (cons (unsyntax (cadr c)) (unsyntax (caddr c)))))
-                                     send-cases
-                                   ) ;map
-                                 ) ;unsyntax-splicing
-                               ) ;list
-                               (unsyntax (cond (else-branch 0)
-                                               ((or timeout-branch timeout-arrow) timeout-ms)
-                                               (else -1)
-                                         ) ;cond
-                               ) ;unsyntax
-                              ) ;
+                              (%fiber-select (list (unsyntax-splicing (map cadr recv-cases)))
+                                (list
+                                  (unsyntax-splicing
+                                    (map
+                                      (lambda (c) (quasisyntax (cons (unsyntax (cadr c)) (unsyntax (caddr c)))))
+                                      send-cases
+                                    ) ;map
+                                  ) ;unsyntax-splicing
+                                ) ;list
+                                (unsyntax (cond (else-branch 0)
+                                                ((or timeout-branch timeout-arrow) timeout-ms)
+                                                (else -1)
+                                          ) ;cond
+                                ) ;unsyntax
+                              ) ;%fiber-select
                              ) ;
                             ) ;
                          (if (not (unsyntax result-sym))

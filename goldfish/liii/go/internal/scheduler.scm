@@ -24,7 +24,7 @@
   (export make-context make-timeout-context context? context-done?
     context-cancel! context-channel spawn-fiber fiber-yield!
     fiber-scheduler-run! make-fiber-chan fiber-chan? fiber-send! fiber-recv!
-    %fiber-chan-send! %fiber-chan-recv! %fiber-select %select-blocking
+    %fiber-chan-send! %fiber-chan-recv! %fiber-select
     %set-scheduler-idle-return! %run-worker-task %drain-suspended!
   ) ;export
   (begin
@@ -255,15 +255,11 @@
       ) ;fiber-suspend-on!
     ) ;define
 
-    (define (%select-blocking recv-chs send-pairs timeout-ms)
-      (g_select recv-chs send-pairs timeout-ms)
-    ) ;define
-
     (define (%fiber-select recv-chs send-pairs timeout-ms)
-      ;; select 执行入口：不在调度器上下文内（如主会话直接调用）时走同步 g_select，
-      ;; 否则挂起当前 fiber 而绝不阻塞物理线程。
+      ;; select 执行入口：else（timeout-ms = 0）或非调度器上下文走非阻塞/同步 g_select；
+      ;; 其余在 fiber 内挂起协程而不阻塞物理线程，超时由 GoTimer 回调裁决唤醒。
       ;; g_select-op / g_select-poll! 返回 (op) 表示已登记需继续挂起。
-      (if (not *scheduler-return*)
+      (if (or (= timeout-ms 0) (not *scheduler-return*))
         (g_select recv-chs send-pairs timeout-ms)
         (let loop
           ((op #f))
