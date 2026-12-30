@@ -93,4 +93,21 @@
   ) ;let*
 ) ;let
 
+;; 7. 非 unbound-variable 异常（如 value-error）的参数中即使带有 dropped 符号，
+;; 也保留原始错误消息与参数结构，不被误改写为 unbound-variable 诊断。
+(let ((ch (make-chan 1)) (env (inlet 'custom-helper (lambda (x) x))))
+  (spawn-task/source '(lambda ()
+                        (if #f custom-helper)
+                        (error 'value-error "boom" 'custom-helper))
+    env
+    '()
+    ch
+  ) ;spawn-task/source
+  (let ((r (chan-recv! ch 2000 #f)))
+    (check (task-result-error? r) => #t)
+    (check (task-result-error-tag r) => 'value-error)
+    (check (task-result-error-args r) => '("boom" custom-helper))
+  ) ;let
+) ;let
+
 (check-report)

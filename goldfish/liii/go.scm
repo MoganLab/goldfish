@@ -384,7 +384,7 @@
                        (else (loop (cdr xs)))))
             ) ;find-sym
            ) ;
-        `(let ((hit-sym ,find-sym))
+        `(let ((hit-sym (if (eq? tag 'unbound-variable) ,find-sym #f)))
            (let ((err-args (if hit-sym
                              (let ((reason (cdr (assq hit-sym ,drop-sym))))
                                (list (string-append "unbound variable "
