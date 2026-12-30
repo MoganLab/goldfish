@@ -184,5 +184,3 @@
 ) ;let*
 
 (check-report)
-
-(check-report)
