@@ -127,6 +127,7 @@ void glue_scheme_char (s7_scheme* sc);
 void glue_liii_hashlib (s7_scheme* sc);
 void glue_liii_zlib (s7_scheme* sc);
 void glue_liii_os (s7_scheme* sc);
+void glue_liii_file_lock (s7_scheme* sc);
 void glue_liii_fs_watch (s7_scheme* sc);
 void glue_liii_path (s7_scheme* sc);
 void glue_liii_path_stat (s7_scheme* sc);
@@ -697,6 +698,7 @@ glue_for_community_edition (s7_scheme* sc) {
   glue_http (sc);
   glue_http_async (sc);
 #endif
+  glue_liii_file_lock (sc);
 }
 
 static void

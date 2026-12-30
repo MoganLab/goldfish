@@ -6,4 +6,5 @@
 
 | 模块 | 说明 |
 | --- | --- |
+| `file-lock` | 跨平台进程级文件锁与进程单实例锁 |
 | `zlib` | gzip / deflate / 裸 DEFLATE 压缩解压、自动识别容器解压、CRC-32 / Adler-32 校验和 |
