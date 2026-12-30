@@ -451,7 +451,24 @@
                           (list 'error
                             tag
                             (let ((hit-sym (and (eq? tag 'unbound-variable)
+                                             ;; 仅识别 s7 运行时生成的 unbound-variable 错误形状：
+                                             ;; (car args) 为运行时格式串（以 "unbound variable " 开头，
+                                             ;; 或为 set! 形式 "~S is unbound in (set! ~S ~S)"），
+                                             ;; 避免把显式抛出的 (error 'unbound-variable "自定义消息" sym)
+                                             ;; 误判为运输失败而覆盖原始消息。运行时格式串可能带额外后缀
+                                             ;; （如 ", perhaps ~S?"），故用前缀匹配。
                                              (pair? args)
+                                             (string? (car args))
+                                             (let ((fmt (car args))
+                                                   (pfx "unbound variable "))
+                                               (or (and (>= (string-length fmt)
+                                                          (string-length pfx))
+                                                     (string=? (substring fmt
+                                                                 0
+                                                                 (string-length pfx))
+                                                       pfx))
+                                                 (string=? fmt
+                                                   "~S is unbound in (set! ~S ~S)")))
                                              (pair? (cdr args))
                                              (symbol? (cadr args))
                                              (assq (cadr args) drop-list)
