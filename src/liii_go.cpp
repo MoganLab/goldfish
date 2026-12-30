@@ -397,8 +397,12 @@ SelectWaiter::wake_and_notify () {
   {
     std::lock_guard<std::mutex> lk (wake_mtx);
     ready.store (true, std::memory_order_relaxed);
-    gate   = fiber_gate;
-    gate_id= fiber_gate_id;
+    // 单次消费：取出后立即解除绑定，后续并发唤醒只置 ready 不再重复 fire
+    if (fiber_gate && fiber_gate_id >= 0) {
+      gate         = std::move (fiber_gate);
+      gate_id      = fiber_gate_id;
+      fiber_gate_id= -1;
+    }
   }
   cv.notify_one ();
   if (gate && gate_id >= 0) {
@@ -1722,6 +1726,10 @@ public:
       {
         std::lock_guard<std::mutex> lk (w.wake_mtx);
         w.ready.store (false, std::memory_order_relaxed);
+        // 重新探测即开始新一轮挂起：解除上一轮 gate 绑定，避免自身探测提交
+        // （finish_commit -> wake_and_notify）向已恢复的协程发送残留唤醒。
+        w.fiber_gate.reset ();
+        w.fiber_gate_id= -1;
       }
       std::shuffle (poll_order.begin (), poll_order.end (), rng ());
       if (probe_all_locked ()) {
@@ -1773,10 +1781,7 @@ public:
   // 清理全部登记、取消未完成的 Pending，填充结果并释放载荷缓冲。
   // 返回后 SelectWaitOp 仍可被析构（release_buffers 幂等）。
   void finish (s7_scheme* sc, SelectOutcome& out) {
-    {
-      std::lock_guard<std::mutex> lk (w.wake_mtx);
-      w.fiber_gate_id= -1; // 完成后不再向 gate 发送事件，避免残留唤醒
-    }
+    w.disarm_wakeup (); // 完成后不再向 gate 发送事件，避免残留唤醒
     deregister_all ();
     if (is_selected ()) fill_winner (sc, out);
     if (!is_selected ()) w.cancel ();
@@ -1984,19 +1989,13 @@ raise_info_from_outcome (const SelectOutcome& out) {
   return info;
 }
 
-// 为准备挂起的等待对象绑定本轮的 (gate, id) 并注册超时定时器。
+// 等待对象绑定本轮 (gate, id) 后注册原 deadline 的超时定时器（每次重新挂起最多一个有效绑定）。
 // 定时器到点只做 w.cancel()（CAS Pending -> Cancelled）：若外部正在提交（Committing）
 // 或已提交（Selected），CAS 失败，超时自动放弃，由提交方获胜；反之超时先赢，
 // 后续外部配对因 state 非 Pending 无法取得 Committing 令牌，保证至多一次交付。
 static void
-arm_select_op_wakeup (std::shared_ptr<SelectWaitOp> op, std::shared_ptr<GoGate> gate, int64_t id) {
-  {
-    std::lock_guard<std::mutex> lk (op->w.wake_mtx);
-    op->w.fiber_gate   = std::move (gate);
-    op->w.fiber_gate_id= id;
-  }
-  op->handle_timeout (op->timeout_ms > 0 && std::chrono::steady_clock::now () >= op->deadline);
-  if (!op->is_terminal () && op->timeout_ms > 0) {
+schedule_select_op_timeout (std::shared_ptr<SelectWaitOp> op) {
+  if (op->timeout_ms > 0 && !op->is_terminal ()) {
     std::weak_ptr<SelectWaitOp> weak_op= op;
     GoTimer::instance ().schedule_callback (op->deadline, [weak_op] () {
       if (auto p= weak_op.lock ()) {
@@ -2004,6 +2003,68 @@ arm_select_op_wakeup (std::shared_ptr<SelectWaitOp> op, std::shared_ptr<GoGate> 
       }
     });
   }
+}
+
+// 内联重试预算：单次推进最多尝试绑定 gate 的次数。
+// 默认 64；仅供内部测试通过 g_select-arm-retry-budget! 临时调整，以确定性地
+// 覆盖「预算耗尽」回退路径（生产路径从不修改该值）。
+static std::atomic<int> g_select_arm_retry_budget{64};
+
+// (g_select-arm-retry-budget! n) 内部测试钩子：设置内联重试预算并返回旧值。
+static s7_pointer
+f_select_arm_retry_budget (s7_scheme* sc, s7_pointer args) {
+  s7_pointer n_arg= s7_car (args);
+  if (!s7_is_integer (n_arg) || s7_integer (n_arg) < 0) {
+    return go_error (sc, "type-error", "g_select-arm-retry-budget!: argument must be a non-negative integer", n_arg);
+  }
+  const int prev= g_select_arm_retry_budget.exchange (static_cast<int> (s7_integer (n_arg)), std::memory_order_relaxed);
+  return s7_make_integer (sc, prev);
+}
+
+// 首次挂起与唤醒重入共用同一推进循环：
+//   step 探测/登记 → handle_timeout 按原 deadline 裁决 → arm_wakeup 原子绑定 gate。
+// arm_wakeup 返回 false 表示 step 与 arm 之间到达了未消费的通知或外部正在提交，
+// 此时立即重新探测而不挂起，杜绝携带未消费通知进入睡眠造成的丢失唤醒。
+// 注意：notify_select_* 在任意 send/recv/watch/close 时都会置位 ready，跨线程
+// 高频操作可能使 arm_wakeup 连续失败。这里在迭代间 yield 并限制内联重试预算
+// （单次调用最坏重试 g_select_arm_retry_budget 次，timeout-ms = -1 时整体挂起轮次
+// 由 fiber 调度器调度，不在 C++ 内死循环），预算耗尽后向 gate 投入当前 id 的
+// 重试事件并返回 (op) 句柄，由 fiber 挂起并让出调度器；因 GoGate 为计数信号量
+// 且 Scheme 侧先登记 thunk 再 schedule-next! 消费事件，该事件必被后续唤醒消费。
+// 预算耗尽时本轮并未绑定 gate，但等待对象仍为 Pending 且可能已登记在分支通道上：
+// 必须在此复核原 deadline 并为仍待决的定时操作补挂超时定时器，否则若后续 poll
+// 被其他可运行 fiber 推迟到 deadline 之后，等待对象会在超时后仍接受迟到交付。
+// 返回 nullptr 表示已达终态（结果写入 out），非空则为本轮待挂起的 (op) 句柄。
+static s7_pointer
+advance_select_op_to_park (s7_scheme* sc, std::shared_ptr<SelectWaitOp> op, std::shared_ptr<GoGate> gate, int64_t id,
+                           SelectOutcome& out) {
+  const int arm_retry_budget= g_select_arm_retry_budget.load (std::memory_order_relaxed);
+  for (int attempt= 0; attempt < arm_retry_budget; ++attempt) {
+    op->step ();
+    op->handle_timeout (op->timeout_ms > 0 && std::chrono::steady_clock::now () >= op->deadline);
+    if (op->is_terminal ()) {
+      op->finish (sc, out);
+      return nullptr;
+    }
+    if (op->w.arm_wakeup (gate, id)) {
+      schedule_select_op_timeout (op);
+      return s7_list (sc, 1, make_select_op_object (sc, op));
+    }
+    std::this_thread::yield ();
+  }
+  // 预算耗尽仍未完成原子绑定：本轮没有绑定 gate，因此不会有定时器随绑定一起挂上。
+  // 先按原 deadline 复核是否已到期：已到期则立即裁决为超时，不得再把活着的等待
+  // 对象交回 Scheme 侧；仍未到期则为仍待决的定时操作补挂原 deadline 的超时定时器，
+  // 保证后续 poll 即使被推迟到 deadline 之后也不会接受迟到交付。
+  op->handle_timeout (op->timeout_ms > 0 && std::chrono::steady_clock::now () >= op->deadline);
+  if (op->is_terminal ()) {
+    op->finish (sc, out);
+    return nullptr;
+  }
+  schedule_select_op_timeout (op);
+  // 主动 fire 一次当前 id 触发重入，避免未绑定状态丢失唤醒
+  gate->fire (id);
+  return s7_list (sc, 1, make_select_op_object (sc, op));
 }
 
 // (g_select-op recv-chs send-pairs timeout-ms gate id)
@@ -2041,19 +2102,7 @@ f_select_op (s7_scheme* sc, s7_pointer args) {
       out.err_arg = init_err.err_arg;
     }
     else {
-      op->step ();
-      if (op->is_selected () || op->is_cancelled ()) {
-        op->finish (sc, out);
-      }
-      else {
-        arm_select_op_wakeup (op, get_go_gate (sc, gate_arg), s7_integer (id_arg));
-        if (op->is_terminal ()) {
-          op->finish (sc, out);
-        }
-        else {
-          handle= s7_list (sc, 1, make_select_op_object (sc, op));
-        }
-      }
+      handle= advance_select_op_to_park (sc, op, get_go_gate (sc, gate_arg), s7_integer (id_arg), out);
     }
   }
 
@@ -2092,16 +2141,7 @@ f_select_poll (s7_scheme* sc, s7_pointer args) {
   s7_pointer    handle= nullptr;
   {
     auto op= get_select_op (sc, op_arg);
-    op->step ();
-    if (!op->is_terminal ()) {
-      arm_select_op_wakeup (op, get_go_gate (sc, gate_arg), s7_integer (id_arg));
-    }
-    if (op->is_terminal ()) {
-      op->finish (sc, out);
-    }
-    else {
-      handle= s7_list (sc, 1, make_select_op_object (sc, op));
-    }
+    handle = advance_select_op_to_park (sc, op, get_go_gate (sc, gate_arg), s7_integer (id_arg), out);
   }
 
   if (out.closed_send) {
@@ -2370,6 +2410,8 @@ glue_liii_go (s7_scheme* sc) {
                       "(g_select-op recv-chs send-pairs timeout-ms gate id) => vector | #f | (op)");
   s7_define_function (sc, "g_select-poll!", f_select_poll, 3, 0, false,
                       "(g_select-poll! op gate id) => vector | #f | (op)");
+  s7_define_function (sc, "g_select-arm-retry-budget!", f_select_arm_retry_budget, 1, 0, false,
+                      "(g_select-arm-retry-budget! n) => previous budget (internal test hook)");
   s7_define_function (sc, "g_chan-timeout-close!", f_chan_timeout_close, 2, 0, false,
                       "(g_chan-timeout-close! ch ms) => unspecified, closes ch after ms milliseconds");
   s7_define_function (sc, "g_make-gate", f_make_gate, 0, 0, false, "(g_make-gate) => go-gate");

@@ -101,11 +101,33 @@ struct SelectWaiter {
   int                     winner_index = -1;
   int                     winner_status= 0; // 对应 RecvStatus / SendStatus 底层值（0=Ok, 1=Closed）
 
-  // 协程级挂起唤醒：首次 poll 时一次性写入，之后不再修改（无数据竞争）。
-  // wake_and_notify 同时向该 gate fire fiber_gate_id，使跨线程提交或就绪通知
-  // 唤醒挂在 fiber 调度器上的 select 协程。
+  // 协程级挂起唤醒：绑定与消费均在 wake_mtx 保护下进行。
+  // arm_wakeup 原子检查 ready/state 后绑定本轮 (fiber_gate, fiber_gate_id)；
+  // wake_and_notify 消费该绑定（取出后立即置回 -1）并 fire 一次，保证同一轮
+  // 挂起至多产生一次 gate 事件；重入 step 探测或 finish 收尾时解除旧绑定，
+  // 使自身提交与完成后的定时器到期不再产生残留唤醒。
   std::shared_ptr<GoGate> fiber_gate;
   int64_t                 fiber_gate_id= -1;
+
+  // 前置：调用方不持有 wake_mtx（内部加锁）。
+  // 原子地检查「自 step() 清除 ready 以来无新唤醒且仍为 Pending」并绑定 gate。
+  // 返回 false 表示已有未消费的就绪通知或已进入提交/终态，调用方应立即重新探测。
+  bool arm_wakeup (std::shared_ptr<GoGate> gate, int64_t id) {
+    std::lock_guard<std::mutex> lk (wake_mtx);
+    if (ready.load (std::memory_order_relaxed) || state.load (std::memory_order_acquire) != Pending) {
+      return false;
+    }
+    fiber_gate   = std::move (gate);
+    fiber_gate_id= id;
+    return true;
+  }
+
+  // 解除当前 gate 绑定（内部加锁，调用方不得持有 wake_mtx），用于收尾。
+  void disarm_wakeup () {
+    std::lock_guard<std::mutex> lk (wake_mtx);
+    fiber_gate.reset ();
+    fiber_gate_id= -1;
+  }
 
   // CAS Pending → Committing：成功者独占本次 select 的提交权，在持有
   // channel 锁内完成数据搬运并写好 winner_* 后调用 finish_commit。
