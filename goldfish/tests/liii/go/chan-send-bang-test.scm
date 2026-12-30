@@ -79,4 +79,66 @@
 (check (car order) => 'send-done)
 (check (chan-recv! ch-block) => "new")
 
+;; 缓冲满时多个后台发送者竞争同一缓冲位：复合载荷恰好交付一次且完整
+
+(define (compete-send ch i done)
+  (chan-send! ch (list 'item i (vector i (* i 2))))
+  (chan-send! done i)
+) ;define
+
+(let ((ch-cap (make-chan 1)) (done (make-chan 20)) (items '()))
+  (chan-send! ch-cap 'init)
+  (let loop
+    ((i 0))
+    (when (< i 20)
+      (go (compete-send ch-cap i done))
+      (loop (+ i 1))
+    ) ;when
+  ) ;let
+  (let loop
+    ((k 0))
+    (when (< k 21)
+      (set! items (cons (chan-recv! ch-cap 5000 'timeout) items))
+      (loop (+ k 1))
+    ) ;when
+  ) ;let
+  (check (length items) => 21)
+  (check (pair? (member 'timeout items)) => #f)
+  (check (member 'init items) => '(init))
+  (let check-all
+    ((k 0) (ok #t))
+    (if (< k 20)
+      (let* ((target (list 'item k (vector k (* k 2)))) (pos (member target items)))
+        (check-all (+ k 1) (and ok (pair? pos) (not (member target (cdr pos)))))
+      ) ;let*
+      (check ok => #t)
+    ) ;if
+  ) ;let
+  (let loop
+    ((k 0))
+    (when (< k 20)
+      (chan-recv! done 5000)
+      (loop (+ k 1))
+    ) ;when
+  ) ;let
+) ;let
+
+;; 缓冲满时挂起的后台发送者在通道关闭后收到 value-error，不写入已关闭通道
+
+(define (close-send-worker ch out)
+  (chan-send! out 'started)
+  (chan-send! out
+    (catch #t (lambda () (chan-send! ch 'never)) (lambda (tag args) tag))
+  ) ;chan-send!
+) ;define
+
+(let ((ch-cl (make-chan 1)) (out (make-chan 2)))
+  (chan-send! ch-cl 'full)
+  (go (close-send-worker ch-cl out))
+  (check (chan-recv! out 5000) => 'started)
+  (chan-close! ch-cl)
+  (check (chan-recv! out 5000) => 'value-error)
+  (check (chan-recv! ch-cl 100 'empty) => 'full)
+) ;let
+
 (check-report)
