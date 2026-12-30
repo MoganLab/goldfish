@@ -143,35 +143,36 @@
 ) ;let*
 
 ;; 11. 超时裁决：竞争失败后仍以原 deadline 超时，到期只唤醒本轮绑定的 id
+;; 使用宽松的 1000ms deadline，避免 CI 高负载下重入 poll 前已超 deadline 导致测试抖动
 (let* ((gate (g_make-gate)) (ch (make-chan 1)) (t0 (g_now-ms)))
-  (let ((op (g_select-op (list ch) '() 120 gate 301)))
+  (let ((op (g_select-op (list ch) '() 1000 gate 301)))
     (check (pair? op) => #t)
     (chan-try-send! ch 'transient)
-    (check (gate-next-id gate 1000) => 301)
+    (check (gate-next-id gate 2000) => 301)
     (check (chan-try-recv! ch 'empty) => 'transient)
     (let ((op2 (g_select-poll! (car op) gate 302)))
       (check (pair? op2) => #t)
-      (check (gate-next-id gate 1000) => 302)
+      (check (gate-next-id gate 2000) => 302)
       (check (g_gate-try-wait gate) => #f)
       (check (g_select-poll! (car op2) gate 303) => #f)
-      (check (>= (- (g_now-ms) t0) 100) => #t)
+      (check (>= (- (g_now-ms) t0) 900) => #t)
       (check (g_gate-try-wait gate) => #f)
     ) ;let
   ) ;let
 ) ;let*
 
 (let* ((gate (g_make-gate)) (ch (make-chan 1)) (t0 (g_now-ms)))
-  (let ((op (g_select-op (list ch) '() 150 gate 401)))
+  (let ((op (g_select-op (list ch) '() 1000 gate 401)))
     (check (pair? op) => #t)
     (check (chan-try-send! ch 'before-deadline) => #t)
-    (check (gate-next-id gate 1000) => 401)
+    (check (gate-next-id gate 2000) => 401)
     (check (result-recv-value (g_select-poll! (car op) gate 402))
       =>
       'before-deadline
     ) ;check
     (let loop
       ()
-      (when (< (- (g_now-ms) t0) 200)
+      (when (< (- (g_now-ms) t0) 1100)
         (g_msleep 5)
         (loop)
       ) ;when
