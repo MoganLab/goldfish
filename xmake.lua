@@ -222,6 +222,7 @@ target ("goldfish") do
     add_files ("src/s7_eval_args.c", {languages = "c11"})
     add_files ("src/s7_public_api.c", {languages = "c11"})
     add_files ("src/s7_list_core.c", {languages = "c11"})
+    add_files ("src/s7_equiv_aux.c", {languages = "c11"})
     add_files ("src/s7_fx_tc.c", {languages = "c11"})
     add_files ("src/s7_let_temp.c", {languages = "c11"})
     add_files ("src/s7_safe_closure.c", {languages = "c11"})
