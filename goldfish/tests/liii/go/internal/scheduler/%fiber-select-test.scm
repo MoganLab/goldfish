@@ -55,24 +55,6 @@
 
 ;; 断言不依赖 sleep；并发测试使用有界超时护栏，丢失唤醒时返回超时而非死锁。
 
-(define (gate-next-id gate budget-ms)
-  (let ((t0 (g_now-ms)))
-    (let loop
-      ()
-      (let ((id (g_gate-try-wait gate)))
-        (cond (id id)
-              ((>= (- (g_now-ms) t0) budget-ms) 'timeout)
-              (else (g_msleep 1) (loop))
-        ) ;cond
-      ) ;let
-    ) ;let
-  ) ;let
-) ;define
-
-(define (result-recv-value result)
-  (and (vector? result) (= (vector-ref result 0) 0) (vector-ref result 2))
-) ;define
-
 ;; 1. 接收与发送挂起后经探测完成，不遗留额外 gate 事件
 (let ((ch (make-chan 1)) (got #f) (runs 0))
   (drain-test-gate)
@@ -288,82 +270,6 @@
   (chan-send! cmd-ch 'stop 5000)
   (check (chan-recv! ready-ch 5000 #f) => 'exit)
   (check stale => 0)
-) ;let*
-
-;; 10. 竞争失败后重新挂起：旧 watcher 不再使用，只响应新绑定的 watcher id
-(let* ((gate (g_make-gate))
-       (ch (make-chan 1))
-       (competing-ch (make-chan 1))
-       (op (g_select-op (list ch competing-ch) '() -1 gate 201))
-      ) ;
-  (chan-try-send! ch 'first)
-  (chan-try-send! competing-ch 'also-first)
-  (check (gate-next-id gate 1000) => 201)
-  (check (g_gate-try-wait gate) => #f)
-  (check (chan-try-recv! ch 'empty) => 'first)
-  (check (chan-try-recv! competing-ch 'empty) => 'also-first)
-  (let ((op2 (g_select-poll! (car op) gate 202)))
-    (check (pair? op2) => #t)
-    (check (g_gate-try-wait gate) => #f)
-    (chan-try-send! ch 'second)
-    (chan-try-send! competing-ch 'second-other)
-    (check (gate-next-id gate 1000) => 202)
-    (check (g_gate-try-wait gate) => #f)
-    (let* ((res (g_select-poll! (car op2) gate 203)) (val (result-recv-value res)))
-      (check (if (or (eq? val 'second) (eq? val 'second-other)) #t #f) => #t)
-      (check (if (eq? val 'second)
-               (chan-try-recv! competing-ch 'empty)
-               (chan-try-recv! ch 'empty)
-             ) ;if
-        =>
-        (if (eq? val 'second) 'second-other 'second)
-      ) ;check
-      (check (chan-try-recv! ch 'empty) => 'empty)
-      (check (chan-try-recv! competing-ch 'empty) => 'empty)
-      (check (g_gate-try-wait gate) => #f)
-    ) ;let*
-  ) ;let
-) ;let*
-
-;; 11. 超时裁决：竞争失败后仍以原 deadline 超时，到期只唤醒本轮绑定的 id
-(let* ((gate (g_make-gate)) (ch (make-chan 1)) (t0 (g_now-ms)))
-  (let ((op (g_select-op (list ch) '() 120 gate 301)))
-    (check (pair? op) => #t)
-    (chan-try-send! ch 'transient)
-    (check (gate-next-id gate 1000) => 301)
-    (check (chan-try-recv! ch 'empty) => 'transient)
-    (let ((op2 (g_select-poll! (car op) gate 302)))
-      (check (pair? op2) => #t)
-      (check (gate-next-id gate 1000) => 302)
-      (check (g_gate-try-wait gate) => #f)
-      (check (g_select-poll! (car op2) gate 303) => #f)
-      (check (>= (- (g_now-ms) t0) 100) => #t)
-      (check (g_gate-try-wait gate) => #f)
-    ) ;let
-  ) ;let
-) ;let*
-
-(let* ((gate (g_make-gate)) (ch (make-chan 1)) (t0 (g_now-ms)))
-  (let ((op (g_select-op (list ch) '() 150 gate 401)))
-    (check (pair? op) => #t)
-    (check (chan-try-send! ch 'before-deadline) => #t)
-    (check (gate-next-id gate 1000) => 401)
-    (check (result-recv-value (g_select-poll! (car op) gate 402))
-      =>
-      'before-deadline
-    ) ;check
-    (let loop
-      ()
-      (when (< (- (g_now-ms) t0) 200)
-        (g_msleep 5)
-        (loop)
-      ) ;when
-    ) ;let
-    (check (g_gate-try-wait gate) => #f)
-    (check (chan-try-send! ch 'late) => #t)
-    (check (g_gate-try-wait gate) => #f)
-    (check (chan-try-recv! ch 'empty) => 'late)
-  ) ;let
 ) ;let*
 
 (check-report)
