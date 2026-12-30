@@ -107,12 +107,24 @@
     ;; 注意：捕获变量只支持可序列化的数据类型（数字、字符串、符号、列表、vector、
     ;; bytevector、channel、let 等），不支持过程/闭包——传入函数会在 spawn 时
     ;; 抛 type-error。在 body 中直接引用全局函数名（如 car、display）即可，无需捕获。
+    ;; s7 内建引用（如 #_car、#_if）会被 GFValue 序列化器转换为对应符号，
+    ;; 预检应放行这类引用；普通闭包、宏与 syntax 仍视为不可序列化。
+    (define (%go-builtin-ref? val)
+      (let ((s (object->string val)))
+        (and (>= (string-length s) 2) (string=? (substring s 0 2) "#_"))
+      ) ;let
+    ) ;define
+
     (define (%go-transport-reason val)
-      (cond ((procedure? val) 'procedure)
-            ((macro? val) 'macro)
-            ((syntax? val) 'syntax)
-            ((undefined? val) 'unbound)
-            (else #f)
+      (cond
+       ((and (or (procedure? val) (macro? val) (syntax? val)) (%go-builtin-ref? val))
+        #f
+       ) ;
+       ((procedure? val) 'procedure)
+       ((macro? val) 'macro)
+       ((syntax? val) 'syntax)
+       ((undefined? val) 'unbound)
+       (else #f)
       ) ;cond
     ) ;define
 

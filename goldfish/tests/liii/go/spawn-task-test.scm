@@ -264,4 +264,15 @@
         (check (list-ref args 2) => 'procedure))))
   '(loop xs tag args drop-list))
 
+;; s7 内建引用 #_car / #_if 由序列化器转换为符号，预检放行；普通闭包仍拒绝。
+(let ((ch (make-chan 1)))
+  (spawn-task (lambda (x) (list (car x) (cadr x))) (list (list #_car #_if)) ch)
+  (check (task-result-recv! ch 5000) => '(car if)))
+
+(let ((ch (make-chan 1)))
+  (spawn-task (lambda (x) (symbol? (car x))) (list '(#_car)) ch)
+  (check (task-result-recv! ch 5000) => #t))
+
+(check-catch 'type-error (spawn-task (lambda (x) x) (list (list (lambda (z) z))) (make-chan 1)))
+
 (check-report)
