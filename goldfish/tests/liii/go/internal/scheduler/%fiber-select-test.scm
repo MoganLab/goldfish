@@ -55,34 +55,6 @@
 
 ;; 断言不依赖 sleep；并发测试使用有界超时护栏，丢失唤醒时返回超时而非死锁。
 
-(%set-scheduler-idle-return!)
-
-(define test-gate (let-ref (funclet %fiber-select) '*gate*))
-
-(define (drain-test-gate)
-  (let loop
-    ((n 0))
-    (if (g_gate-try-wait test-gate) (loop (+ n 1)) n)
-  ) ;let
-) ;define
-
-(define (run-one-fiber thunk)
-  (spawn-fiber thunk)
-  (fiber-scheduler-run!)
-) ;define
-
-(define (wait-until pred budget-ms)
-  (let ((t0 (g_now-ms)))
-    (let loop
-      ()
-      (cond ((pred) #t)
-            ((>= (- (g_now-ms) t0) budget-ms) #f)
-            (else (fiber-scheduler-run!) (g_msleep 1) (loop))
-      ) ;cond
-    ) ;let
-  ) ;let
-) ;define
-
 (define (gate-next-id gate budget-ms)
   (let ((t0 (g_now-ms)))
     (let loop
