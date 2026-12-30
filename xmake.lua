@@ -214,6 +214,7 @@ target ("goldfish") do
     add_files ("src/s7_gc.c", {languages = "c11"})
     add_files ("src/s7_list_core.c", {languages = "c11"})
     add_files ("src/s7_for_map.c", {languages = "c11"})
+    add_files ("src/s7_op_tc.c", {languages = "c11"})
     add_files ("src/s7_check_do.c", {languages = "c11"})
     add_files ("src/s7_sort.c", {languages = "c11"})
     add_files ("src/s7_symbol.c", {languages = "c11"})
