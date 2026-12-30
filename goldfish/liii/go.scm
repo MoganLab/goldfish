@@ -481,7 +481,7 @@
                                           (symbol->string hit-sym)
                                           " on worker: value on main session is not serializable ("
                                           (symbol->string reason)
-                                          ") and was not transported; pass it as an argument, inline it in the task body, or import its library on the worker")
+                                          ") and was not transported; construct or inline it in the task body, or import its library on the worker (only serializable data may be passed as arguments)")
                                     hit-sym
                                     reason
                                     args))
