@@ -264,6 +264,7 @@ target ("goldfish") do
     add_files ("src/s7_c_object_type.c", {languages = "c11"})
     add_files ("src/s7_syntax_rules.c", {languages = "c11"})
     add_files ("src/s7_stacktrace.c", {languages = "c11"})
+    add_files ("src/s7_choosers_init.c", {languages = "c11"})
     add_files ("src/s7_check_recur.c", {languages = "c11"})
     add_files ("src/s7_check_special.c", {languages = "c11"})
     add_files ("src/s7_check_tc.c", {languages = "c11"})
