@@ -145,27 +145,28 @@
     (define (%go-check-arg-val val api index param-name budget-box ancestors)
       (let ((reason (%go-transport-reason val)))
         (when reason
-          (error 'type-error
-            (if param-name
-              (string-append (symbol->string api)
-                ": argument "
-                (number->string index)
-                " (parameter "
-                (%go-error-param-name param-name)
-                ") is not serializable ("
-                (symbol->string reason)
-                "): pass data explicitly or construct it on the worker"
-              ) ;string-append
-              (string-append (symbol->string api)
-                ": argument "
-                (number->string index)
-                " is not serializable ("
-                (symbol->string reason)
-                "): pass data explicitly or construct it on the worker"
-              ) ;string-append
-            ) ;if
-            val
-          ) ;error
+          (let ((msg (if param-name
+                       (string-append (symbol->string api)
+                         ": argument "
+                         (number->string index)
+                         " (parameter "
+                         (%go-error-param-name param-name)
+                         ") is not serializable ("
+                         (symbol->string reason)
+                         "): pass data explicitly or construct it on the worker"
+                       ) ;string-append
+                       (string-append (symbol->string api)
+                         ": argument "
+                         (number->string index)
+                         " is not serializable ("
+                         (symbol->string reason)
+                         "): pass data explicitly or construct it on the worker"
+                       ) ;string-append
+                     ) ;if
+                ) ;msg
+               ) ;
+            (error 'type-error msg val)
+          ) ;let
         ) ;when
       ) ;let
       (cond

@@ -85,4 +85,32 @@
   ) ;catch
 ) ;let
 
+;; 6. 验证完整 args 列表未被 s7 破坏（无循环引用）且支持重新抛出 (re-raise)
+(let ((proc (lambda (a) a)))
+  (catch #t
+    (lambda ()
+      (catch #t
+        (lambda ()
+          (spawn-task (lambda (a) a) (list proc) ch)
+          (check #f => #t)
+        ) ;lambda
+        (lambda (tag args)
+          (check tag => 'type-error)
+          (check (length args) => 2)
+          (check (string? (car args)) => #t)
+          (check (cadr args) => proc)
+          ;; 重新抛出 (re-raise) 模式，例如 (liii par) 的 %par-rethrow!
+          (apply error tag args)
+        ) ;lambda
+      ) ;catch
+    ) ;lambda
+    (lambda (re-tag re-args)
+      (check re-tag => 'type-error)
+      (check (length re-args) => 2)
+      (check (string? (car re-args)) => #t)
+      (check (cadr re-args) => proc)
+    ) ;lambda
+  ) ;catch
+) ;let
+
 (check-report)
