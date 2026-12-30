@@ -1072,12 +1072,14 @@ GoldfishChannel::try_send_unlocked (GFValue& val, const SelectWaiter* exclude_w)
     // 自身的登记项，防止同一个 select 的两个分支互相自配对。
     for (auto it= select_recv_entries.begin (); it != select_recv_entries.end ();) {
       SelectRecvReg* sr= *it;
-      if (!sr->w || sr->w == exclude_w || sr->completed || !sr->out) {
+      if (!sr->w || sr->completed || !sr->out) {
         it= select_recv_entries.erase (it);
         continue;
       }
-      if (!sr->w->try_begin_commit ()) {
-        it= select_recv_entries.erase (it);
+      if (sr->w == exclude_w || !sr->w->try_begin_commit ()) {
+        // Committing（对端正持有令牌）或 Pending 状态都只是本次不可配对，
+        // 绝不能顺手删除登记项，否则对端释放令牌后将无人唤醒。
+        ++it;
         continue;
       }
       *sr->out            = std::move (val);
@@ -1127,12 +1129,12 @@ GoldfishChannel::try_recv_unlocked (GFValue& out, const SelectWaiter* exclude_w)
     // 并跳过属于同一 select（exclude_w）的 send 登记项。
     for (auto it= select_send_entries.begin (); it != select_send_entries.end ();) {
       SelectSendReg* ss= *it;
-      if (!ss->w || ss->w == exclude_w || ss->completed || !ss->val) {
+      if (!ss->w || ss->completed || !ss->val) {
         it= select_send_entries.erase (it);
         continue;
       }
-      if (!ss->w->try_begin_commit ()) {
-        it= select_send_entries.erase (it);
+      if (ss->w == exclude_w || !ss->w->try_begin_commit ()) {
+        ++it;
         continue;
       }
       out                 = std::move (*ss->val);
@@ -1175,44 +1177,52 @@ GoldfishChannel::try_recv_unlocked (GFValue& out, const SelectWaiter* exclude_w)
   return closed ? RecvStatus::Closed : RecvStatus::Timeout;
 }
 
+GoldfishChannel::MultiLock::MultiLock (const std::vector<std::shared_ptr<GoldfishChannel>>& chs) {
+  std::vector<GoldfishChannel*> ptrs;
+  ptrs.reserve (chs.size ());
+  for (const auto& ch : chs) {
+    if (ch) ptrs.push_back (ch.get ());
+  }
+  std::sort (ptrs.begin (), ptrs.end ());
+  ptrs.erase (std::unique (ptrs.begin (), ptrs.end ()), ptrs.end ());
+  locks_.reserve (ptrs.size ());
+  for (auto* p : ptrs) {
+    locks_.emplace_back (p->mtx);
+  }
+}
+
+GoldfishChannel::MultiLock::~MultiLock ()= default;
+
 GoldfishChannel::SendStatus
-GoldfishChannel::select_probe_send (SelectSendReg* reg) {
-  std::unique_lock<std::mutex> lock (mtx);
-  // 本线程已持有 reg->w 的 Committing 令牌，且 exclude_w=reg->w 跳过自身登记。
+GoldfishChannel::select_try_send_locked (SelectSendReg* reg) {
+  // 调用方已持有本 channel 的 mtx 与 reg->w 的 Committing 令牌。
   return try_send_unlocked (*reg->val, reg->w);
 }
 
 GoldfishChannel::RecvStatus
-GoldfishChannel::select_probe_recv (SelectRecvReg* reg) {
-  std::unique_lock<std::mutex> lock (mtx);
+GoldfishChannel::select_try_recv_locked (SelectRecvReg* reg) {
   return try_recv_unlocked (*reg->out, reg->w);
 }
 
 void
-GoldfishChannel::select_register_send (SelectSendReg* reg) {
-  std::unique_lock<std::mutex> lock (mtx);
+GoldfishChannel::select_register_send_locked (SelectSendReg* reg) {
   for (auto* p : select_send_entries) {
     if (p == reg) return;
   }
   select_send_entries.push_back (reg);
-  // 新 sender 就绪意味着接收方可尝试配对（唤醒对端 select 发送分支唤醒）
-  notify_select_recv_ready ();
 }
 
 void
-GoldfishChannel::select_register_recv (SelectRecvReg* reg) {
-  std::unique_lock<std::mutex> lock (mtx);
+GoldfishChannel::select_register_recv_locked (SelectRecvReg* reg) {
   for (auto* p : select_recv_entries) {
     if (p == reg) return;
   }
   select_recv_entries.push_back (reg);
-  notify_select_send_ready ();
 }
 
 void
-GoldfishChannel::select_remove_waiter (SelectWaiter* w) {
-  std::lock_guard<std::mutex> lock (mtx);
-  auto                        rm= [w] (auto& q) {
+GoldfishChannel::select_remove_waiter_locked (const SelectWaiter* w) {
+  auto rm= [w] (auto& q) {
     for (auto it= q.begin (); it != q.end ();) {
       if (*it && (*it)->w == w) it= q.erase (it);
       else ++it;
@@ -1220,6 +1230,12 @@ GoldfishChannel::select_remove_waiter (SelectWaiter* w) {
   };
   rm (select_recv_entries);
   rm (select_send_entries);
+}
+
+void
+GoldfishChannel::select_remove_waiter (SelectWaiter* w) {
+  std::lock_guard<std::mutex> lock (mtx);
+  select_remove_waiter_locked (w);
 }
 
 GoldfishChannel::RecvStatus
@@ -1586,25 +1602,37 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
     send_regs[i].index= i;
   }
 
-  std::vector<GoldfishChannel*> registered;
+  std::vector<std::shared_ptr<GoldfishChannel>> all_chs;
+  all_chs.reserve (recv_chs.size () + send_cases.size ());
+  for (const auto& ch : recv_chs)
+    all_chs.push_back (ch);
+  for (const auto& kv : send_cases)
+    all_chs.push_back (kv.first);
+  // unique_chs 与 MultiLock 一样去重，用于临界区外逐 channel 清理残留登记
+  std::vector<GoldfishChannel*> unique_chs;
+  for (const auto& ch : all_chs) {
+    if (std::find (unique_chs.begin (), unique_chs.end (), ch.get ()) == unique_chs.end ())
+      unique_chs.push_back (ch.get ());
+  }
   const auto deadline= std::chrono::steady_clock::now () + std::chrono::milliseconds (timeout_ms < 0 ? 0 : timeout_ms);
 
   auto deregister_all= [&] () {
-    for (auto* ch : registered) {
+    for (auto* ch : unique_chs) {
       ch->select_remove_waiter (&w);
     }
-    registered.clear ();
   };
 
-  auto register_all= [&] () {
-    for (size_t i= 0; i < recv_regs.size (); ++i) {
-      recv_chs[i]->select_register_recv (&recv_regs[i]);
-      registered.push_back (recv_chs[i].get ());
-    }
-    for (size_t i= 0; i < send_regs.size (); ++i) {
-      send_cases[i].first->select_register_send (&send_regs[i]);
-      registered.push_back (send_cases[i].first.get ());
-    }
+  // 前置：调用方持有 MultiLock（覆盖 all_chs 全部锁）。只入队，不唤醒——
+  // 此时 state 仍为 Committing，release_claim 之后外部配对才会生效。
+  auto register_all_locked= [&] () {
+    for (size_t i= 0; i < recv_regs.size (); ++i)
+      recv_chs[i]->select_register_recv_locked (&recv_regs[i]);
+    for (size_t i= 0; i < send_cases.size (); ++i)
+      send_cases[i].first->select_register_send_locked (&send_regs[i]);
+  };
+  auto clear_own_entries_locked= [&] () {
+    for (auto* ch : unique_chs)
+      ch->select_remove_waiter_locked (&w);
   };
 
   // 统一整合 recv 与 send 分支，按伪随机洗牌顺序探测（Go select 规范：多 case 就绪时均匀随机选择）
@@ -1660,12 +1688,12 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
     }
   };
 
-  // 探测所有分支（调用方持有 Committing 令牌且已完成 deregister_all）。
-  auto probe_all= [&] () -> bool {
+  // 探测所有分支。前置：调用方持有 MultiLock 与 w 的 Committing 令牌。
+  auto probe_all_locked= [&] () -> bool {
     for (size_t idx : poll_order) {
       const auto& c= all_cases[idx];
       if (c.kind == CaseKind::Recv) {
-        auto st= recv_chs[c.reg_idx]->select_probe_recv (&recv_regs[c.reg_idx]);
+        auto st= recv_chs[c.reg_idx]->select_try_recv_locked (&recv_regs[c.reg_idx]);
         if (st == GoldfishChannel::RecvStatus::Timeout) continue;
         const int st_val= static_cast<int> (st);
         const int orig  = static_cast<int> (c.orig_idx);
@@ -1677,7 +1705,7 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
         return true;
       }
       else {
-        auto st= send_cases[c.reg_idx].first->select_probe_send (&send_regs[c.reg_idx]);
+        auto st= send_cases[c.reg_idx].first->select_try_send_locked (&send_regs[c.reg_idx]);
         if (st == GoldfishChannel::SendStatus::Timeout) continue;
         const int orig= static_cast<int> (c.orig_idx);
         if (st == GoldfishChannel::SendStatus::Closed) {
@@ -1703,46 +1731,48 @@ select_impl (s7_scheme* sc, s7_pointer recv_list, s7_pointer send_list, int64_t 
     }
     if (st_now == SelectWaiter::Cancelled) break;
     if (!w.try_begin_commit ()) {
+      // 外部配对线程正持有 Committing 令牌完成交付，稍后重读终态。
       std::this_thread::yield ();
       continue;
     }
 
-    // 已持有 Committing 令牌：外部配对线程此刻无法对本 select 完成交付。
-    // 先摘除上一轮所有残留登记再探测，保证绝不与自身分支自配对。
-    deregister_all ();
-    std::shuffle (poll_order.begin (), poll_order.end (), tls_rng);
-    if (probe_all ()) break;
-
-    // 无人就绪：非阻塞或已到截止时间则取消共享状态，禁止后续迟到交付。
-    const auto now= std::chrono::steady_clock::now ();
-    if (timeout_ms == 0 || (timeout_ms > 0 && now >= deadline)) {
-      w.cancel_claimed ();
-      break;
-    }
-
-    // 持有 Committing 令牌期间登记所有分支，清空旧唤醒后释放为 Pending。
-    register_all ();
+    // 原子「摘除残留登记 → 随机探测 → 登记全部等待者 → 发布 Pending」：
+    // 整个过程在覆盖全部 channel 锁的 MultiLock 临界区内完成，外部发送/接收/
+    // 关闭操作只能排在本临界区之前或之后，不存在「探测过但尚未登记」的窗口。
+    // 临界区内不等待 cv，只通过叶锁 wake_mtx 清除旧 ready 标志。
+    bool committed_probe= false;
+    bool cancelled_here = false;
     {
-      std::lock_guard<std::mutex> lk (w.wake_mtx);
-      w.ready.store (false, std::memory_order_relaxed);
-    }
-    w.release_claim ();
-
-    // 释放后立刻复查一次：覆盖「外部发送者在 Committing 期间到达但未投递」
-    // 的窗口，防止错过唤醒后睡死到超时。复查期间若外部抢到 Committing，
-    // 则由下一轮循环顶部的 Selected 分支处理。
-    if (w.try_begin_commit ()) {
-      deregister_all ();
-      if (probe_all ()) break;
-      register_all ();
+      GoldfishChannel::MultiLock locks (all_chs);
+      clear_own_entries_locked ();
+      // 若上一轮收到过唤醒（如登记期对端唤醒），先清掉旧 ready；真正在状态
+      // 发布后发生的唤醒/配对会重新置位 ready 或推进 state，不会被误吞。
       {
         std::lock_guard<std::mutex> lk (w.wake_mtx);
         w.ready.store (false, std::memory_order_relaxed);
       }
-      w.release_claim ();
+      std::shuffle (poll_order.begin (), poll_order.end (), tls_rng);
+      if (probe_all_locked ()) {
+        committed_probe= true;
+      }
+      else {
+        const auto now= std::chrono::steady_clock::now ();
+        if (timeout_ms == 0 || (timeout_ms > 0 && now >= deadline)) {
+          clear_own_entries_locked ();
+          w.cancel_claimed ();
+          cancelled_here= true;
+        }
+        else {
+          register_all_locked ();
+          w.release_claim ();
+        }
+      }
     }
+    if (committed_probe || cancelled_here) break;
 
-    // 等待唤醒、外部交付完成或超时。条件同时检查 state，避免错过 Selected。
+    // 等待唤醒、外部交付完成或超时。此时 state 已是 Pending，任何发生在
+    // MultiLock 释放之后的事件要么直接完成交付（Selected），要么 fire cv，
+    // 谓词检查 state != Pending 与 ready 可保证不错过。
     bool expired= false;
     {
       std::unique_lock<std::mutex> lk (w.wake_mtx);

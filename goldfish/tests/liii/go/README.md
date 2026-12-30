@@ -48,7 +48,9 @@ bin/gf doc "函数名"
 
 - `select` - 等待多个通道操作中第一个就绪者，支持 timeout 与 else 分支。
   一次 `select` 至多提交一个分支（未命中的分支不产生收发副作用），
-  且同一 `select` 的发送与接收分支不会在同一个无缓冲通道上自配对。
+  同一 `select` 的发送与接收分支不会在同一个无缓冲通道上自配对；
+  探测与等待登记在按地址排序的多通道锁临界区内原子完成，不会丢失唤醒
+  （close、投递或超时在窗口内到达均能被正确处理）。
 
 ### 二、并发任务
 
@@ -68,7 +70,7 @@ bin/gf doc "函数名"
 - `(liii go internal channel)` - channel 构造与生命周期原语
 - `(liii go internal scheduler)` - fiber 协程、context 与 worker 会话初始化钩子
 
-以下符号仅由 `(liii go internal scheduler)` 提供，供 C++ worker_loop 初始化使用，
+以下符号仅由 `(liii go internal scheduler)` 提供，供 C++ worker\_loop 初始化使用，
 不从 `(liii go)` 公开入口导出：
 
 - `%set-scheduler-idle-return!` / `%run-worker-task` / `%drain-suspended!`

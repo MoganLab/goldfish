@@ -78,8 +78,12 @@ void gfvalue_destroy_deep (GFValue& root);
 // 整个 select 共享一个原子状态机，保证所有分支合起来至多完成一次交付：
 //   Pending → Committing → Selected（有对端或自身探测抢到 CAS 后提交唯一命中）
 //   Pending → Cancelled（超时、非阻塞未命中或异常退出时取消，之后拒绝一切交付）
-// 锁顺序约束：任何持有 channel->mtx 的线程都不获取 mtx，只通过 wake_mtx
-// 修改 ready 并唤醒 cv（wake_mtx 为叶锁，持有它时绝不获取 channel 锁）。
+// 锁顺序约束（必须严格遵守，避免死锁）：
+//   1. 需要同时锁定多个 channel 时，只能通过 GoldfishChannel::MultiLock
+//      按统一地址顺序加锁，禁止按业务分支顺序手工多锁。
+//   2. 持有 channel->mtx 的线程绝不获取其他 channel 锁（多锁场景由 MultiLock
+//      在进入临界区前一次按序拿齐），只可通过 wake_mtx 修改 ready 并唤醒 cv。
+//   3. wake_mtx 为叶锁：持有 wake_mtx 时绝不获取 channel->mtx。
 struct SelectWaiter {
   enum State {
     Pending   = 0,
@@ -225,14 +229,33 @@ public:
     size_t        index    = 0;
     bool          completed= false;
   };
-  // 前置：调用方（select_impl）已持有本 waiter 的 Committing 令牌，且已完成
-  // deregister_all。探测只做非阻塞配对；登记只入队不立刻对端交付（因状态为
-  // Committing，外部线程的 try_begin_commit 会失败，待 release_claim 后生效）。
-  SendStatus select_probe_send (SelectSendReg* reg);
-  RecvStatus select_probe_recv (SelectRecvReg* reg);
-  void       select_register_send (SelectSendReg* reg);
-  void       select_register_recv (SelectRecvReg* reg);
-  void       select_remove_waiter (SelectWaiter* w);
+  // 多 channel 有序加锁 RAII：对传入 channel 去空、去重并按地址排序后依次加锁，
+  // 析构时释放全部锁。不同 select 即使分支顺序相反，加锁顺序也完全一致。
+  // 非阻塞语义：不提供 try_lock，构造成功后即持有全部锁，析构时统一释放。
+  class MultiLock {
+  public:
+    explicit MultiLock (const std::vector<std::shared_ptr<GoldfishChannel>>& chs);
+    ~MultiLock ();
+    MultiLock (const MultiLock&)           = delete;
+    MultiLock& operator= (const MultiLock&)= delete;
+
+  private:
+    std::vector<std::unique_lock<std::mutex>> locks_;
+  };
+
+  // 以下 select_*_locked 接口的前置条件：调用方持有本 channel 的 mtx
+  // （通常通过持有 MultiLock 保证），且本 select 的 waiter 处于 Committing
+  // 状态（由自身持有 Committing 令牌，或由外部配对者持有后调用）。
+  // 这些接口自身不再加 mtx 锁，使「探测 + 登记 + 状态翻转」能在所有相关
+  // channel 锁保护的同一个临界区内原子完成，彻底消除探测与登记之间的空窗。
+  SendStatus select_try_send_locked (SelectSendReg* reg);
+  RecvStatus select_try_recv_locked (SelectRecvReg* reg);
+  void       select_register_send_locked (SelectSendReg* reg);
+  void       select_register_recv_locked (SelectRecvReg* reg);
+  void       select_remove_waiter_locked (const SelectWaiter* w);
+
+  // 从本 channel 的 select 队列中摘除属于 w 的所有登记项（自行加 mtx 锁）。
+  void select_remove_waiter (SelectWaiter* w);
 
   // fiber 支持：原子地"尝试非阻塞操作；不可行则登记一次性 watcher，
   // 通道就绪时 watcher 触发 gate->fire(id)（一次性，触发后自动摘除）"
@@ -257,6 +280,8 @@ private:
   };
 
   // 前置条件：调用方持有 mtx。exclude_w 用于排除同一 select 自身的登记项（防自配对）。
+  // 对 try_begin_commit() 失败的 select 登记项只跳过不删除：对端可能正处于
+  // Committing 临界区，删除会静默丢失其有效登记并导致后续永久丢失唤醒。
   SendStatus try_send_unlocked (GFValue& val, const SelectWaiter* exclude_w= nullptr);
   RecvStatus try_recv_unlocked (GFValue& out, const SelectWaiter* exclude_w= nullptr);
   void       notify_select_recv_ready (); // 前置：持有 mtx
