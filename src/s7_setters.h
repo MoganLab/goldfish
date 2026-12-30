@@ -1,0 +1,56 @@
+#ifndef S7_SETTERS_H
+#define S7_SETTERS_H
+
+s7_pointer bind_symbol_with_setter(s7_scheme *sc, opcode_t op, s7_pointer symbol, s7_pointer new_value);
+s7_pointer call_setter(s7_scheme *sc, s7_pointer slot, s7_pointer new_value);
+s7_pointer call_c_function_setter(s7_scheme *sc, s7_pointer func, s7_pointer symbol, s7_pointer new_value);
+s7_pointer g_set_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer symbol_set_setter(s7_scheme *sc, s7_pointer sym, s7_pointer args);
+s7_pointer g_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer let);
+s7_pointer symbol_setter(s7_scheme *sc, s7_pointer sym, s7_pointer let);
+s7_pointer lambda_setter(s7_scheme *sc, s7_pointer clo);
+s7_pointer b_is_proper_list_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_weak_hash_table_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_vector_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_subvector_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_sequence_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_real_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_rational_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_procedure_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_openlet_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_number_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_macro_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_list_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_keyword_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_integer_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_gensym_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_float_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_dilambda_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_complex_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_byte_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_unspecified_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_undefined_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_syntax_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_symbol_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_string_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_random_state_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_pair_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_output_port_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_null_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_let_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_iterator_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_int_vector_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_input_port_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_hash_table_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_goto_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_complex_vector_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_float_vector_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_eof_object_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_char_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_c_pointer_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_c_object_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_byte_vector_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_is_boolean_setter(s7_scheme *sc, s7_pointer args);
+s7_pointer b_simple_setter(s7_scheme *sc, int32_t typer, s7_pointer args);
+#endif /* S7_SETTERS_H */
