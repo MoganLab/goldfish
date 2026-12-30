@@ -10,6 +10,10 @@
 
 #include "s7_internal.h"
 #include "s7_error.h"
+#define LEVEN_MIN_LEN 2
+#define LEVEN_MAX_LEN 23
+static int32_t **original_distance;
+static int32_t levenshtein(s7_scheme *sc, const char *s1, int32_t len1, const char *s2, int32_t len2);
 #include "s7_list_core.h"
 #include "s7_port.h"
 #include "s7_continuation.h"
@@ -1435,3 +1439,201 @@ no_return void missing_method_error_nr(s7_scheme *sc, s7_pointer method, s7_poin
 }
 
 void immutable_object_error_nr(s7_scheme *sc, s7_pointer info) {error_nr(sc, sc->immutable_error_symbol, info);}
+
+
+void init_leven(void)
+{
+  int32_t i, j;
+  original_distance = (int32_t **)malloc((LEVEN_MAX_LEN + 1) * sizeof(int32_t *));
+  for (i = 0; i <= LEVEN_MAX_LEN; i++) original_distance[i] = (int32_t *)calloc(LEVEN_MAX_LEN + 1, sizeof(int32_t));
+  for (j = 0; j <= LEVEN_MAX_LEN; j++) original_distance[0][j] = j;
+  for (i = 0; i <= LEVEN_MAX_LEN; i++) original_distance[i][0] = i;
+}
+
+static int32_t levenshtein(s7_scheme *sc, const char *s1, int32_t len1, const char *s2, int32_t len2)
+{
+  int32_t i, j;
+  int32_t mx = (len1 > len2) ? len1 : len2;
+  if ((mx > LEVEN_MAX_LEN) || (mx < LEVEN_MIN_LEN)) return(100);
+  for (i = 0; i <= mx; i++)
+    memcpy((void *)(sc->current_distance[i]), (void *)(original_distance[i]), mx * sizeof(int32_t)); /* TODO: (mx+1?) */
+  for (i = 1; i <= len2; i++)
+    for (j = 1; j <= len1; j++)
+      {
+	int32_t c1, c2, c3;
+	c1 = sc->current_distance[i][j - 1] + 1;
+	c2 = sc->current_distance[i - 1][j] + 1;
+	c3 = sc->current_distance[i - 1][j - 1] + ((s2[i - 1] == s1[j - 1]) ? 0 : 1);
+	if (c1 > c2) c1 = c2;
+	if (c1 > c3) c1 = c3;
+	sc->current_distance[i][j] = c1;
+      }
+  return(sc->current_distance[len2][len1]);
+}
+
+void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
+{
+  s7_pointer err_code = NULL;
+  if ((is_pair(current_code(sc))) && (s7_tree_memq(sc, sym, current_code(sc))))
+    err_code = current_code(sc);
+  else
+    if ((is_pair(sc->code)) && (s7_tree_memq(sc, sym, sc->code)))
+      err_code = sc->code;
+#if WITH_HISTORY
+  else
+    {
+      s7_pointer p;
+      for (p = cdr(sc->cur_code); cdr(p) != sc->cur_code; p = cdr(p));
+      if ((is_pair(car(p))) && (s7_tree_memq(sc, sym, car(p)))) err_code = car(p);
+    }
+#endif
+
+  if (starlet_symbol_id(T_Sym(sym)) != sl_no_field)
+    {
+      if (err_code)
+	error_nr(sc, sc->unbound_variable_symbol,
+		 set_elist_4(sc, wrap_string(sc, "unbound variable ~S in ~S, perhaps you meant (*s7* '~S)?", 56), sym, err_code, sym));
+      error_nr(sc, sc->unbound_variable_symbol,
+	       set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps you meant (*s7* '~S)?", 50), sym, sym));
+    }
+  /* fprintf(stderr, "%s: %s in %s %" ld64 "\n", __func__, display(sym), (err_code) ? display(err_code) : "no code", (err_code && (has_location(err_code))) ? pair_line_number(err_code) : -1); */
+  {
+    const s7_int sym_len = symbol_name_length(sym);
+    int32_t min_diff = (sym_len == 1) ? 0 : ((sym_len == 2) ? 2 : 3);
+    if (min_diff > 0)
+      {
+	/* check let chain */
+	const char *sym_name = symbol_name(sym);
+	s7_pointer min_sym = NULL;
+	for (s7_pointer let = sc->curlet; let; let = let_outlet(let))
+	  for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
+	    {
+	      const s7_pointer cur_sym = slot_symbol(slot);
+	      if (s7_int_abs(sym_len - symbol_name_length(cur_sym)) < 2)
+		{
+		  int32_t diff = levenshtein(sc, sym_name, sym_len, symbol_name(cur_sym), symbol_name_length(cur_sym));
+		  if (sym_name[0] != symbol_name(cur_sym)[0]) diff++;
+		  if (diff < min_diff)
+		    {
+		      min_diff = diff;
+		      min_sym = cur_sym;
+		    }}}
+	/* fprintf(stderr, "min_sym: %s, err_code: %s\n", (min_sym) ? display(min_sym) : "none", display(err_code)); */
+	if ((!min_sym) && (err_code) && (is_pair(err_code)) &&
+	    (sym == car(err_code)) && (sym_len < 24))     /* don't treat these as common variables */
+	  {         /* perhaps also check that the suggested new name actually fits the rest of err_code!: "char -> caar (char #\a)" */
+	    /* check main symbols, from t865.scm */
+	    #define MAIN_NAMES_SIZE 443
+	    static const char *main_names[MAIN_NAMES_SIZE] = {
+      "<=", ">=", "do", "gc", "if", "or", "pi", "abs", "and", "ash", "car", "cdr", "cos", "eq?", "exp", "gcd",
+        "lcm", "let", "log", "map", "s7-max", "s7-min", "nan", "not", "sin", "sym", "tan", "*s7*", "acos", "asin",
+        "assq", "assv", "atan", "caar", "cadr", "case", "cdar", "cddr", "cond", "cons", "copy", "cosh", "else",
+        "eqv?", "eval", "exit", "expt", "help", "let*", "let?", "list", "load", "memq", "memv", "nan?", "odd?",
+        "read", "set!", "sinh", "sqrt", "tanh", "when", "abort", "acosh", "angle", "apply", "arity", "asinh",
+        "assoc", "atanh", "bacro", "begin", "byte?", "caaar", "caadr", "cadar", "caddr", "catch", "cdaar",
+        "cdadr", "cddar", "cdddr", "char?", "error", "even?", "fill!", "floor", "goto?", "index", "inlet",
+        "list?", "macro", "null?", "owlet", "pair?", "quote", "real?", "s7-round", "sort!", "throw", "unlet",
+        "write", "zero?", "append", "bacro*", "bignum", "caaaar", "caaadr", "caadar", "caaddr", "cadaar",
+        "cadadr", "caddar", "cadddr", "cdaaar", "cdaadr", "cdadar", "cdaddr", "cddaar", "cddadr", "cdddar",
+        "cddddr", "char<?", "char=?", "char>?", "curlet", "cutlet", "define", "equal?", "exact?", "float?",
+        "format", "gensym", "getenv", "lambda", "length", "letrec", "logand", "logior", "lognot", "logxor",
+        "macro*", "macro?", "member", "s7-modulo", "outlet", "random", "setter", "string", "sublet", "symbol",
+        "system", "unless", "values", "varlet", "vector", "bignum?", "call/cc", "s7-ceiling", "char<=?",
+        "char>=?", "complex", "define*", "display", "funclet", "gensym?", "iterate", "lambda*", "let-ref",
+        "letrec*", "logbit?", "newline", "number?", "openlet", "provide", "require", "reverse", "rootlet",
+        "string?", "symbol?", "syntax?", "type-of", "unquote", "vector?", "boolean?", "complex?", "coverlet",
+        "defined?", "dilambda", "for-each", "funclet?", "inexact?", "integer?", "keyword?", "let-set!",
+        "list-ref", "openlet?", "quotient", "reverse!", "set-car!", "set-cdr!", "string<?", "string=?",
+        "string>?", "s7-truncate", "with-let", "aritable?", "c-object?", "c-pointer", "constant?", "dilambda?",
+        "hash-code", "imag-part", "infinite?", "iterator?", "let->list",
+        "list-set!", "list-tail", "magnitude", "make-hook", "make-list", "negative?", "numerator", "peek-char",
+        "port-file", "positive?", "provided?", "rational?", "read-byte", "read-char", "read-line", "real-part",
+        "remainder", "sequence?", "signature", "string<=?", "string>=?", "substring", "subvector",
+        "*function*", "c-pointer?", "directory?", "file-mtime", "hash-table",
+        "immutable!", "immutable?", "int-vector", "make-polar", "procedure?", "profile-in", "quasiquote",
+        "stacktrace", "string-ref", "subvector?", "tree-count", "tree-memq?", "undefined?", "vector-ref", "write-byte",
+        "write-char", "byte-vector", "char-ready?", "char-upcase", "cond-expand", "delete-file", "denominator",
+        "eof-object?", "equivalent?", "eval-string", "hash-table?", "input-port?", "int-vector?",
+        "list-values", "macroexpand", "make-string", "make-vector", "nan-payload", "object->let",
+        "port-string", "rationalize", "read-string", "reader-cond", "string-copy", "string-set!",
+        "tree-leaves", "vector-rank", "vector-set!",
+        "with-baffle", "apply-values", "byte-vector?", "c-object-let", "define-bacro", "define-macro",
+        "dynamic-wind", "file-exists?", "float-vector", "list->string", "list->vector", "output-port?",
+        "port-closed?", "proper-list?", "random-state", "string->list",
+        "string-fill!", "symbol-table", "tree-cyclic?", "tree-member?", "unspecified?", "vector->list", "vector-fill!",
+        "vector-typer", "write-string", "c-object-type", "char->integer", "char-downcase", "char-numeric?",
+        "char-position", "continuation?", "define-bacro*", "define-macro*", "documentation", "float-vector?",
+        "integer->char", "make-iterator", "pair-filename", "port-filename", "port-position", "random-state?",
+        "string-append", "string-length", "symbol->value", "tree-set-memq", "vector-append",
+        "vector-length", "c-pointer-info", "c-pointer-type", "call-with-exit", "complex-vector",
+        "dynamic-unwind", "emergency-exit", "exact->inexact", "hash-table-ref", "hook-functions",
+        "inexact->exact", "int-vector-ref", "integer-length", "number->string", "object->string",
+        "string->number", "string->symbol", "symbol->string", "byte-vector-ref", "c-pointer->list",
+        "c-pointer-weak1", "c-pointer-weak2", "complex-vector?", "define-constant", "directory->list",
+        "int-vector-set!", "keyword->symbol", "let-temporarily", "make-int-vector", "open-input-file",
+        "string->keyword", "string-position", "symbol->keyword", "weak-hash-table",
+        "byte-vector-set!", "call-with-values", "char-alphabetic?", "char-upper-case?", "char-whitespace?",
+        "close-input-port", "cyclic-sequences", "define-expansion", "float-vector-ref", "iterator-at-end?",
+        "make-byte-vector", "make-rectangular", "open-output-file", "pair-line-number", "port-line-number",
+        "procedure-source", "subvector-vector", "vector-dimension", "weak-hash-table?", "close-output-port",
+        "define-expansion*", "float-vector-set!", "flush-output-port", "get-output-string",
+        "iterator-sequence", "make-float-vector", "open-input-string", "procedure-arglist",
+        "vector-dimensions", "complex-vector-ref", "current-error-port", "current-input-port",
+        "hash-table-entries", "open-output-string", "random-state->list", "s7-hash-table-set!",
+        "s7-make-hash-table", "substring-uncopied", "subvector-position", "byte-vector->string",
+        "complex-vector-set!", "current-output-port", "make-complex-vector", "multiple-value-bind",
+        "open-input-function", "string->byte-vector", "with-output-to-file", "call-with-input-file",
+        "hash-table-key-typer", "integer-decode-float", "make-weak-hash-table", "open-output-function",
+        "symbol-initial-value", "with-input-from-file", "call-with-output-file", "symbol->dynamic-value",
+        "with-output-to-string", "call-with-input-string", "hash-table-value-typer", "set-current-error-port",
+        "set-current-input-port", "with-input-from-string", "call-with-output-string",
+        "set-current-output-port"
+      };
+
+	    static const int32_t main_names_index[LEVEN_MAX_LEN] = {0, 7, 27, 62, 103, 156, 184, 206, 243, 265, 296, 321, 344, 361,
+							 378, 397, 407, 417, 425, 432, 435, 440, 442}; /* 443==NULL, 7858 - 3576 bytes */
+	    const int32_t start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
+#if 0
+	    { /* if above list changed, this might help: */
+	      const char *starts[22] = {"<=", "cos", "acos", "error", "define", "letrec*", "quotient", "substring",
+					"int-vector", "object->let", "float-vector", "string-append",
+					"hook-functions", "c-pointer-weak2", "iterator-at-end?", "open-input-string",
+					"open-output-string", "string->byte-vector", "with-input-from-file",
+					"with-output-to-string", "set-current-error-port", "set-current-output-port"};
+	      fprintf(stderr, "starts[22] = {");
+	      for (int32_t i = 0; i < 22; i++)
+		for (int32_t j = 0; j < MAIN_NAMES_SIZE; j++)
+		  if (strcmp(main_names[j], starts[i]) == 0)
+		    {
+		      fprintf(stderr, "%d, ", j);
+		      break;
+		    }}
+	    for (int32_t i = 0; i < LEVEN_MAX_LEN; i++) fprintf(stderr, "%s\n", main_names[main_names_index[i]]);
+#endif
+	    for (int32_t i = start; i < end; i++)
+	      {
+		/* main_names has only 430 entries but main_names_index is sized
+		   for 443, so the length-20..23 buckets run into trailing NULL
+		   slots; skip NULLs to avoid dereferencing them in levenshtein. */
+		if (main_names[i] == NULL) continue;
+		int32_t diff = levenshtein(sc, sym_name, sym_len, main_names[i], sym_len) + 1; /* perhaps same but i+/-1 as well */
+		if (sym_name[0] != main_names[i][0]) diff++;
+		if (diff < min_diff)
+		  {
+		    min_diff = diff;
+		    min_sym = make_symbol(sc, main_names[i], sym_len);
+		  }}}
+	if (min_sym)
+	  {
+	    if (err_code)
+	      error_nr(sc, sc->unbound_variable_symbol, set_elist_4(sc, wrap_string(sc, "unbound variable ~S in ~S, perhaps ~S?", 38), sym, err_code, min_sym));
+	    error_nr(sc, sc->unbound_variable_symbol, set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps ~S?", 32), sym, min_sym));
+	  }}}
+
+  if (err_code) /* these cases look ok */
+    error_nr(sc, sc->unbound_variable_symbol, set_elist_3(sc, wrap_string(sc, "unbound variable ~S in ~S", 25), sym, err_code));
+  if ((symbol_name(sym)[symbol_name_length(sym) - 1] == ',') &&
+      (lookup_unexamined(sc, make_symbol(sc, symbol_name(sym), symbol_name_length(sym) - 1))))
+    error_nr(sc, sc->unbound_variable_symbol, set_elist_2(sc, wrap_string(sc, "unbound variable ~S (perhaps a stray comma?)", 44), sym));
+  error_nr(sc, sc->unbound_variable_symbol, set_elist_2(sc, wrap_string(sc, "unbound variable ~S", 19), sym));
+}
