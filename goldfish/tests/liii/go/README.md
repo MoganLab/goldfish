@@ -67,6 +67,19 @@ bin/gf doc "函数名"
 - `task-result-recv!` - 接收并拆包结果 channel，任务出错时重抛原异常
 - `go-worker-count` - 查询 worker 线程池配置上限（等于硬件核心数）
 
+源码运输限制与报错：
+
+- `go` 与 `spawn-task` 通过 `procedure-source` 提取目标过程源码在 worker 会话执行，
+  不递归运输目标函数外部引用的用户辅助函数；`go` 不捕获词法自由变量，所有外部值必须作为实参显式传入。
+- 实参必须可序列化（数字、字符串、符号、列表、vector、bytevector、let、channel 等，不支持过程/闭包/宏）。
+  `go` / `spawn-task` / `spawn-task/source` 在 spawn 时预检过程、宏、syntax 与未定义值（含嵌套在 pair/vector 内的情况），
+  抛出 `type-error`，消息中指明参数序号、形参名（可得时）与原因。
+- `spawn-task` / `spawn-task/source` 自动捕获主会话环境可见的可序列化自由变量；
+  过程等不可序列化的自由变量会被丢弃。若 worker 执行时因此报 `unbound-variable`
+  （且该符号在 worker 会话未定义），错误信封的 `args` 首元素改写为说明该符号在主会话不可序列化、
+  未被运输及修复建议的消息（附带符号名、原因与原错误参数列表）。
+  结果信封形状仍为 `(ok value)` / `(error tag args)`，`tag` 仍为 `unbound-variable`。
+
 ### 三、内部库（不属于公开 API）
 
 - `(liii go internal channel)` - channel 构造与生命周期原语

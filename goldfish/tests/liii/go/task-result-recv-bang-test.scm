@@ -24,7 +24,7 @@
 ;; 收到 (error tag args) 时按 tag 与 args 重抛异常；
 ;; 超时抛出 timeout-error；结果对象非法时抛出 type-error。
 
-(import (liii check) (liii go))
+(import (liii check) (liii go) (only (liii string) string-contains?))
 
 (check-set-mode! 'report-failed)
 
@@ -56,5 +56,22 @@
 (define ch5 (make-chan 1))
 (chan-send! ch5 '(bogus))
 (check-catch 'type-error (task-result-recv! ch5))
+
+;; 6. 重抛时过程名里的 ~ 不应成为格式指令；用完整参数模拟未捕获错误的输出。
+(let ((ch (make-chan 1)) (foo~ (lambda (x) x)))
+  (spawn-task (lambda () (foo~ 1)) '() ch)
+  (catch #t
+    (lambda ()
+      (task-result-recv! ch 5000)
+      (check #f => #t)
+    ) ;lambda
+    (lambda (tag args)
+      (check tag => 'unbound-variable)
+      (check (cadr args) => 'foo~)
+      (check (caddr args) => 'procedure)
+      (check (string-contains? (apply format #f args) "unbound variable foo~ on worker") => #t)
+    ) ;lambda
+  ) ;catch
+) ;let
 
 (check-report)

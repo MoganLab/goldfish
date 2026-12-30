@@ -39,7 +39,7 @@
 ;;    如 (let ((x 10)) (define (f ch) ... x ...) (go (f ch)))，闭包中的 x 无法被自动运输。
 ;;    所有外部变量必须作为实参显式传入：(go (f ch x))。
 
-(import (liii check) (liii go))
+(import (liii check) (liii string) (liii go))
 
 (check-set-mode! 'report-failed)
 
@@ -126,6 +126,21 @@
 
 ;; 异常路径：(go (fn arg ...)) 首项不是 procedure
 (check-catch 'type-error (go ("not-a-func" 123)))
+
+;; 异常路径：go 实参含不可序列化过程时在 spawn 前抛 type-error，消息指明参数序号与形参名
+
+(define go-proc-arg-val (lambda (x) x))
+(let ((msg
+        (catch #t
+          (lambda () (go (my-add-worker test-ch1 go-proc-arg-val 2)) #f)
+          (lambda (tag args) (if (eq? tag 'type-error) (car args) #f))
+        ) ;catch
+      ) ;msg
+     ) ;
+  (check (string? msg) => #t)
+  (check (string-contains? msg "go: argument 2 (parameter a)") => #t)
+) ;let
+(check (chan-try-recv! test-ch1 'empty) => 'empty)
 
 ;; 5. Worker 内导入 (scheme file) 与 (liii path)（验证 boot.scm 已在 worker 初始化时载入）
 

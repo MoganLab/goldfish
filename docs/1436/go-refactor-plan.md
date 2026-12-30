@@ -8,12 +8,27 @@
 
 ### 1.1 goldfish 侧已落地
 
-| commit | 内容 |
-| --- | --- |
-| `824da822a` (#1915) | 新增 `spawn-task` / `spawn-task/source` / `task-result-*`；拆出 `(liii go internal channel)`（`make-chan` / `chan?` / `chan-close!` / `chan-closed?`）与 `(liii go internal scheduler)`（fiber、context、worker 钩子）；`context-*` / `fiber-*` / `%go-spawn` 移出公开导出；`library/liii/fs-watch.scm` 改用 `g_go-spawn` |
-| `3ca6c7cf3` (#1919) | `%set-scheduler-idle-return!` / `%run-worker-task` / `%drain-suspended!` 移出公开导出；`src/liii_go.cpp` worker prelude 改为 `(only (liii go internal scheduler) ...)`；`go-test.scm` 增加泄漏断言 |
+| commit                                    | 内容                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `824da822a` (#1915)                       | 新增 `spawn-task` / `spawn-task/source` / `task-result-*`；拆出 `(liii go internal channel)`（`make-chan` / `chan?` / `chan-close!` / `chan-closed?`）与 `(liii go internal scheduler)`（fiber、context、worker 钩子）；`context-*` / `fiber-*` / `%go-spawn` 移出公开导出；`library/liii/fs-watch.scm` 改用 `g_go-spawn` |
+| `3ca6c7cf3` (#1919)                       | `%set-scheduler-idle-return!` / `%run-worker-task` / `%drain-suspended!` 移出公开导出；`src/liii_go.cpp` worker prelude 改为 `(only (liii go internal scheduler) ...)`；`go-test.scm` 增加泄漏断言                                                                                                                        |
+| `87c26409c` (#1958) / `80c1d9678` (#1962) | P0 PR-1 / PR-2：迁移仓库内消费者到 `spawn-task` 系列并删除 5 个旧 worker 接口（见 2.1、第 3 节）                                                                                                                                                                                                                          |
+| `7b86d465d` (#2049)                       | P1：移除 `go-active-worker-count`（转入 internal `%go-active-worker-count`），清理零消费者的 `context` 与 `fiber-chan` 家族（见第 4 节）                                                                                                                                                                                  |
 
-基线：`bin/gf test goldfish/tests/liii/go/` → 50/50 PASS。
+协程化系列（worker 内阻塞调用改为挂起当前 fiber、让出物理线程）：
+
+| commit                                    | 内容                                                                                           |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `ef5608db9` / `e7ffd1073` (#2018 / #2020) | 修复 select 发送复合载荷、rendezvous 配对、自配对与多分支重复交付                              |
+| `c6f590b05` (#2025)                       | 消除 select 探测与等待登记之间的丢失唤醒竞态                                                   |
+| `76988089e` (#2013) / `0bbeb7832` (#2028) | 修复无缓冲 channel 与非阻塞收发配对、缓冲 channel 发送 watcher 残留                            |
+| `cbf668e6b` (#2030)                       | 重构 `select_impl`，将等待对象生命周期与物理线程阻塞解耦（协程化 Step 1）                      |
+| `6439631d7` (#2029)                       | 支持无 timeout `select` 的协程级挂起与恢复                                                     |
+| `e565e0d35` (#2031)                       | `GoTimer` 支持通用回调，支持带 timeout `select` 的协程级挂起与超时裁决                         |
+| `8eece53e1` (#2036)                       | 带 timeout 的 `chan-recv!` / `chan-send!` 在调度器上下文中走协程级挂起（复用 `%fiber-select`） |
+| `a52cedcca` (#2044)                       | 修复协程级 select 丢失唤醒与残留 gate 事件（原子 arm/disarm 与单次消费）                       |
+
+当前公开导出见 1.3（P0/P1 后的最新面）。基线：`bin/gf test goldfish/tests/liii/go/` → 44/44 PASS。
 
 ### 1.2 gfcode 侧已落地
 
@@ -27,32 +42,35 @@
 
 ### 1.3 当前 `(liii go)` 公开导出
 
-| 分类 | 导出 |
-| --- | --- |
-| channel | `make-chan` `chan?` `chan-send!` `chan-recv!` `chan-try-recv!` `chan-try-send!` `chan-close!` `chan-closed?` `select` |
-| 任务 | `go`（宏）、`spawn-task`、`spawn-task/source` |
-| 结果 | `task-result-ok?` `task-result-error?` `task-result-value` `task-result-error-tag` `task-result-error-args` `task-result-recv!` |
-| 旧接口（deprecated 薄包装） | `go-call` `go-apply` `go-apply/source` `go-result`（宏） `go-result-recv!` |
-| 观测 | `go-worker-count` `go-active-worker-count` |
+| 分类    | 导出                                                                                                                            |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| channel | `make-chan` `chan?` `chan-send!` `chan-recv!` `chan-try-recv!` `chan-try-send!` `chan-close!` `chan-closed?` `select`           |
+| 任务    | `go`（宏）、`spawn-task`、`spawn-task/source`                                                                                   |
+| 结果    | `task-result-ok?` `task-result-error?` `task-result-value` `task-result-error-tag` `task-result-error-args` `task-result-recv!` |
+| 观测    | `go-worker-count`（`go-active-worker-count` 已在 P1 移入 internal `%go-active-worker-count`）                                   |
+
+旧接口 `go-call` `go-apply` `go-apply/source` `go-result`（宏） `go-result-recv!` 已在 P0 PR-2（#1962）删除。
+
+注：1.4 及以下 gfcode 统计为 P0/P1 前的历史盘点快照；gfcode 迁移后实际使用 `go`（38 处）、`spawn-task*` 与 `task-result-*`，不使用旧接口、`go-worker-count` 或 `go-active-worker-count`。
 
 ### 1.4 gfcode 实际使用（`577a1bdb` 时点 grep 计数，含注释与同名局部定义）
 
-| API | 使用量 | 备注 |
-| --- | ---: | --- |
-| `make-chan` | 314 | |
-| `chan-send!` | 293 | 2 参与带 timeout 的 3 参形式 |
-| `chan-try-recv!` | 356 | 几乎全部 `(chan-try-recv! ch #f)` |
-| `chan-recv!` | 84 | 含 1 参（fiber 路径）/ 2 参 / 3 参（timeout + default） |
-| `chan-close!` | 49 | |
-| `chan?` | 49 | |
-| `chan-try-send!` | 38 | |
-| `chan-closed?` | 14 | |
-| `select` | 1 处真实调用 | `app/gfcode/app/interactive/diff-worker.scm:168`，仅用「recv clause + 绑定 + body」，未用 timeout / else / `=>` / send |
-| `go`（宏） | 38 处 / 20 文件 | 全部「顶层命名函数 + 可序列化参数」 |
-| `spawn-task/source` | 2 处 | `worker-spawn.scm`、`completion-jobs.scm`，统一 `(procedure-source fn) (rootlet) args ch` |
-| `spawn-task` | 2 处 | `config-worker-registry-test.scm` |
-| `task-result-*` | 少量 | `worker-spawn.scm`、`completion-jobs.scm`、config 测试 |
-| **零使用** | `go-call` `go-apply` `go-apply/source` `go-result` `go-result-recv!` `go-worker-count` `go-active-worker-count` `context-channel` `context-cancel!` `context-done?` `spawn-fiber` `fiber-*` | `make-context` / `context?` 的匹配为 gfcode 自身的同名局部定义或更长名字的子串，动手前需再核一次 |
+| API                 | 使用量                                                                                                                                                                                      | 备注                                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | ---------------------------------------------------------------------------------------------------------------------- |
+| `make-chan`         | 314                                                                                                                                                                                         |                                                                                                                        |
+| `chan-send!`        | 293                                                                                                                                                                                         | 2 参与带 timeout 的 3 参形式                                                                                           |
+| `chan-try-recv!`    | 356                                                                                                                                                                                         | 几乎全部 `(chan-try-recv! ch #f)`                                                                                      |
+| `chan-recv!`        | 84                                                                                                                                                                                          | 含 1 参（fiber 路径）/ 2 参 / 3 参（timeout + default）                                                                |
+| `chan-close!`       | 49                                                                                                                                                                                          |                                                                                                                        |
+| `chan?`             | 49                                                                                                                                                                                          |                                                                                                                        |
+| `chan-try-send!`    | 38                                                                                                                                                                                          |                                                                                                                        |
+| `chan-closed?`      | 14                                                                                                                                                                                          |                                                                                                                        |
+| `select`            | 1 处真实调用                                                                                                                                                                                | `app/gfcode/app/interactive/diff-worker.scm:168`，仅用「recv clause + 绑定 + body」，未用 timeout / else / `=>` / send |
+| `go`（宏）          | 38 处 / 20 文件                                                                                                                                                                             | 全部「顶层命名函数 + 可序列化参数」                                                                                    |
+| `spawn-task/source` | 2 处                                                                                                                                                                                        | `worker-spawn.scm`、`completion-jobs.scm`，统一 `(procedure-source fn) (rootlet) args ch`                              |
+| `spawn-task`        | 2 处                                                                                                                                                                                        | `config-worker-registry-test.scm`                                                                                      |
+| `task-result-*`     | 少量                                                                                                                                                                                        | `worker-spawn.scm`、`completion-jobs.scm`、config 测试                                                                 |
+| **零使用**          | `go-call` `go-apply` `go-apply/source` `go-result` `go-result-recv!` `go-worker-count` `go-active-worker-count` `context-channel` `context-cancel!` `context-done?` `spawn-fiber` `fiber-*` | `make-context` / `context?` 的匹配为 gfcode 自身的同名局部定义或更长名字的子串，动手前需再核一次                       |
 
 ### 1.5 goldfish 仓库内剩余的旧 API / 内部依赖
 
@@ -66,18 +84,18 @@
 
 本次重构**不发版、不做版本 bump**：goldfish 与 gfcode 均在 main 上演进，旧接口删除后下游消费者已先迁移完毕，无需通过版本号断点。`function-library-index.json` 在 `.gitignore` 中、不提交，`bin/gf doc --build-json` 仅用于本地验证，不进入 PR。
 
-| 阶段 | 性质 | gfcode 影响 |
-| --- | --- | --- |
-| P0 | 删除 5 个已 deprecated 的旧 worker 接口 + 迁移 goldfish 内部消费者 | 零改动，门禁保持 `>= 18.11.87` |
-| P1（已完成） | 公开面移除 `go-active-worker-count` + internal `context`/`fiber-chan` 死代码清理 | 零改动，门禁不变 |
-| P2 | 语义 / ergonomics 改进 | 仅「信封换 record」需要配套（若走 wire 保持 list 的方案则不需要） |
+| 阶段         | 性质                                                                             | gfcode 影响                                                       |
+| ------------ | -------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| P0           | 删除 5 个已 deprecated 的旧 worker 接口 + 迁移 goldfish 内部消费者               | 零改动，门禁保持 `>= 18.11.87`                                    |
+| P1（已完成） | 公开面移除 `go-active-worker-count` + internal `context`/`fiber-chan` 死代码清理 | 零改动，门禁不变                                                  |
+| P2           | 语义 / ergonomics 改进（P2-4 报错增强已完成，其余未做）                          | 仅「信封换 record」需要配套（若走 wire 保持 list 的方案则不需要） |
 
 ### 2.1 P0 拆分为两个 PR
 
-| PR | 范围 | 性质 | 状态 |
-| --- | --- | --- | --- |
-| PR-1 | 迁移仓库内全部旧接口消费者到 `spawn-task` 系列 + 补齐覆盖 | 行为不变，中间态全绿，可独立 review/回滚 | ✅ 已合并（#1958） |
-| PR-2 | 删除 5 个旧接口及实现、删除 5 个旧测试、`go-test.scm` 加反向守卫、README 删「兼容接口」小节 | 纯破坏性，diff 干净 | ✅ 已合并（#1962） |
+| PR   | 范围                                                                                        | 性质                                     | 状态              |
+| ---- | ------------------------------------------------------------------------------------------- | ---------------------------------------- | ----------------- |
+| PR-1 | 迁移仓库内全部旧接口消费者到 `spawn-task` 系列 + 补齐覆盖                                   | 行为不变，中间态全绿，可独立 review/回滚 | ✅ 已合并（#1958） |
+| PR-2 | 删除 5 个旧接口及实现、删除 5 个旧测试、`go-test.scm` 加反向守卫、README 删「兼容接口」小节 | 纯破坏性，diff 干净                      | ✅ 已合并（#1962） |
 
 顺序约束：旧接口的「删除」与消费者的「迁移」不能拆到同一中间态——PR-1 完成并合并后再开 PR-2，否则 PR-2 与 PR-1 之间会出现 CI 红的窗口。
 
@@ -102,15 +120,15 @@
 
 ### 3.6 P0 删除旧测试会丢的覆盖（在 PR-1 补进现有新测试）
 
-| 丢失的覆盖 | 现有新测试 | 处理 |
-| --- | --- | --- |
-| worker 前导自动 import（旧 `go-result` 用 `(liii base64)` 验证） | ❌ 无 | 补进 `spawn-task-test.scm` |
-| worker 加载 boot.scm（gc 堆阈值） | ❌ 无 | 改为「worker 可用 boot 提供的 R7RS 能力」间接验证（不可序列化的 *s7* 星表无法经自由变量捕获运输），补进 `spawn-task-test.scm` |
-| `go-result-recv!` 收到非法结果对象 → `type-error` | ❌ 无 | 补进 `task-result-recv-bang-test.scm` |
-| `go-apply` 多参数（`(lambda (a b) ...)`） | ❌ `spawn-task-test` 只测 1 参 | 补进 `spawn-task-test.scm` |
-| 异常任务后线程池仍可用 | ❌ 无 | 补进 `spawn-task-test.scm` |
-| `go-result` 的「捕获变量列表」形式 | 能力随宏消失 | 用 `spawn-task` 自动捕获等价覆盖（已有），不补 |
-| `go-call` 可 `apply` 动态参数列表 | 能力随接口消失（`go` 是宏） | 有意移除，README 写明 |
+| 丢失的覆盖                                                       | 现有新测试                    | 处理                                                                                                                          |
+| ---------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| worker 前导自动 import（旧 `go-result` 用 `(liii base64)` 验证） | ❌ 无                          | 补进 `spawn-task-test.scm`                                                                                                    |
+| worker 加载 boot.scm（gc 堆阈值）                                | ❌ 无                          | 改为「worker 可用 boot 提供的 R7RS 能力」间接验证（不可序列化的 *s7* 星表无法经自由变量捕获运输），补进 `spawn-task-test.scm` |
+| `go-result-recv!` 收到非法结果对象 → `type-error`                | ❌ 无                          | 补进 `task-result-recv-bang-test.scm`                                                                                         |
+| `go-apply` 多参数（`(lambda (a b) ...)`）                        | ❌ `spawn-task-test` 只测 1 参 | 补进 `spawn-task-test.scm`                                                                                                    |
+| 异常任务后线程池仍可用                                           | ❌ 无                          | 补进 `spawn-task-test.scm`                                                                                                    |
+| `go-result` 的「捕获变量列表」形式                               | 能力随宏消失                  | 用 `spawn-task` 自动捕获等价覆盖（已有），不补                                                                                |
+| `go-call` 可 `apply` 动态参数列表                                | 能力随接口消失（`go` 是宏）   | 有意移除，README 写明                                                                                                         |
 
 补覆盖只写进已有文件，不新增测试文件。
 
@@ -160,7 +178,10 @@ bin/gf check --changed-since=main
    备选方案（换 record）风险更高：信封在 worker 会话内以 `(list 'ok ...)` 构造、经 C++ 深拷贝跨线程传回，换 record 要求 worker 会话能构造同一 record 类型且序列化支持跨会话传输；gfcode `worker-spawn.scm` 的 `%worker-spawn-error-envelope?` 仍依赖 `(= (length result) 3)` 的 list 形状。
 2. **`go` 与 `spawn-task` 的关系**。当前三者能力不对等：`go`（无结果、不捕获自由变量、要求顶层命名函数）、`spawn-task`（有信封、从 `(funclet f)` 捕获）、`spawn-task/source`（显式 source + env）。若统一到 `spawn-task`，必须补 stderr 上报，否则 fire-and-forget 的失败会从「stderr 可见」变成「buffered channel 里没人读的信封」而变静默。倾向保持分工 + 文档写清限制，统一放 P2。
 3. **worker prelude 成本**。每个任务都拼「恢复 `*load-path*` + import 主会话全部活动库」的 prelude；可考虑 prelude 缓存、显式库列表或 `spawn-task` 接受 `:libs`。同时「worker import 全世界」会掩盖依赖问题。
-4. **源码运输限制的报错**。不支持过程/闭包、不支持自递归、不自动捕获词法自由变量（`go`）；当前在 spawn 时抛 `type-error`，可改进为指明具体符号/值。
+4. **源码运输限制的报错（已完成，P2-4）**。
+   - **实参不可序列化预检**：`go` / `spawn-task` / `spawn-task/source` 在 spawn 前对过程、宏、syntax、未定义值（含嵌套在 pair / vector 内的值）抛出 `type-error`，消息指明 API 名、参数序号、形参名（可得时）与原因；`spawn-task/source` 对 `src` 符号形参名不可知时省略形参名。
+   - **丢弃自由变量的错误富化**：`%go-free-vars` 返回 `(captured . dropped)`，把主会话存在但不可序列化的自由变量及原因（`procedure` / `macro` / `syntax`）运输到 worker；worker 侧 `catch` handler 仅在 `tag` 为 `unbound-variable`、错误参数中出现该符号且该符号在 worker 会话 `defined?` 为假时，改写消息模板（`tag` 仍为 `unbound-variable`，信封仍为长度 3 的 `(error tag args)`）。库函数因 worker prelude / rootlet 可解析，不会触发误报。
+   - 未做：`go`（fire-and-forget）的自由变量捕获 / stderr 富化（维持 `go` 宏「不捕获自由变量」语义，见第 6 节待定决策）。
 
 ## 6. 待定决策
 
@@ -173,14 +194,14 @@ bin/gf check --changed-since=main
 
 ## 7. 风险清单
 
-| 风险 | 说明 | 缓解 |
-| --- | --- | --- |
-| `go` 宏实现依赖 `go-call` | 删接口等于给实现重新安家 | 私有实现 + `go-test.scm` 行为覆盖 |
-| fiber-chan 与 deadlock 分支 | ~~删 fiber-chan 后 deadlock 分支成死代码~~（P1 已删并验证） | 重点跑无 timeout fiber 路径测试 |
-| `context` 无取消语义 | 是死代码而非可复用基础设施 | ~~直接删~~（P1 已删）；取消语义按新特性重做 |
-| 信封是跨会话 wire format | 换 record 需跨会话类型一致 + 序列化支持 | 走「wire 保持 list + 接收侧包装」 |
-| 本地二进制落后 | `bin/gf.exe` 报 `18.11.86`，`xmake.lua` 为 `18.11.87`；gfcode `worker-spawn` 有 `>= 18.11.87` 运行时门禁 | 动手前 `xmake b goldfish` |
-| `demo/go/05_context_cancel.scm` 已失效 | 自 #1915 起 unbound-variable，无测试覆盖 | ~~P1 删除~~（已随 P1 删除） |
+| 风险                                   | 说明                                                                                                     | 缓解                                        |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `go` 宏实现依赖 `go-call`              | 删接口等于给实现重新安家                                                                                 | 私有实现 + `go-test.scm` 行为覆盖           |
+| fiber-chan 与 deadlock 分支            | ~~删 fiber-chan 后 deadlock 分支成死代码~~（P1 已删并验证）                                              | 重点跑无 timeout fiber 路径测试             |
+| `context` 无取消语义                   | 是死代码而非可复用基础设施                                                                               | ~~直接删~~（P1 已删）；取消语义按新特性重做 |
+| 信封是跨会话 wire format               | 换 record 需跨会话类型一致 + 序列化支持                                                                  | 走「wire 保持 list + 接收侧包装」           |
+| 本地二进制落后                         | `bin/gf.exe` 报 `18.11.86`，`xmake.lua` 为 `18.11.87`；gfcode `worker-spawn` 有 `>= 18.11.87` 运行时门禁 | 动手前 `xmake b goldfish`                   |
+| `demo/go/05_context_cancel.scm` 已失效 | 自 #1915 起 unbound-variable，无测试覆盖                                                                 | ~~P1 删除~~（已随 P1 删除）                 |
 
 ## 8. gfcode 影响与回归
 
