@@ -35,8 +35,8 @@ bin/gf doc "函数名"
 
 收发：
 
-- `chan-send!` - 发送值（可选超时毫秒数）
-- `chan-recv!` - 接收值（可选超时与默认值；关闭且读空返回 eof-object）
+- `chan-send!` - 发送值（可选超时毫秒数；在 worker/fiber 调度上下文中超时等待同样挂起协程）
+- `chan-recv!` - 接收值（可选超时与默认值；关闭且读空返回 eof-object；超时等待同样支持协程级挂起）
 - `chan-try-send!` / `chan-try-recv!` - 非阻塞收发
 
 生命周期：
