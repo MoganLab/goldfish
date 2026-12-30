@@ -188,14 +188,21 @@
        ((vector? val)
         (unless (%go-visited? visited val)
           (hash-table-set! visited val #t)
-          ;; 直接按索引遍历向量元素，避免 vector->list 分配中间列表。
-          (let loop
-            ((i 0) (n (vector-length val)))
-            (when (< i n)
-              (%go-check-arg-val (vector-ref val i) api index param-name visited)
-              (loop (+ i 1) n)
-            ) ;when
-          ) ;let
+          (if (= (length (vector-dimensions val)) 1)
+            ;; 一维向量直接按索引遍历元素，避免 vector->list 分配中间列表。
+            (let loop
+              ((i 0) (n (vector-length val)))
+              (when (< i n)
+                (%go-check-arg-val (vector-ref val i) api index param-name visited)
+                (loop (+ i 1) n)
+              ) ;when
+            ) ;let
+            ;; 多维向量的 vector-length 是总元素数，而单索引 vector-ref 沿第一维
+            ;; 取子向量（只到维度 0 长度为止），这里改用扁平化的 vector->list 遍历。
+            (for-each (lambda (x) (%go-check-arg-val x api index param-name visited))
+              (vector->list val)
+            ) ;for-each
+          ) ;if
         ) ;unless
        ) ;
       ) ;cond
