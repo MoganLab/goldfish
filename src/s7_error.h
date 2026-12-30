@@ -76,4 +76,6 @@ no_return void syntax_error_with_caller_nr(s7_scheme *sc, const char *errmsg, s7
 no_return void syntax_error_with_caller2_nr(s7_scheme *sc, const char *errmsg, s7_int len, s7_pointer caller, s7_pointer name, s7_pointer obj);
 no_return void missing_method_error_nr(s7_scheme *sc, s7_pointer method, s7_pointer obj);
 void immutable_object_error_nr(s7_scheme *sc, s7_pointer info);
+void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym);
+void init_leven(void);
 #endif /* S7_ERROR_H */
