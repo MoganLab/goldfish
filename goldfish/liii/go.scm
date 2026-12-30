@@ -24,7 +24,12 @@
     (liii queue)
     (liii syntax-case)
     (liii go internal channel)
-    (liii go internal scheduler)
+    (only (liii go internal scheduler)
+      %fiber-chan-send!
+      %fiber-chan-recv!
+      %fiber-select
+      %select-blocking
+    ) ;only
   ) ;import
   (export go go-worker-count go-active-worker-count make-chan chan? chan-send!
     chan-recv! chan-try-recv! chan-try-send! chan-close! chan-closed? select
@@ -543,21 +548,26 @@
                             ) ;unsyntax-splicing
                            ) ;
                        (let (((unsyntax result-sym)
-                              (g_select (list (unsyntax-splicing (map cadr recv-cases)))
-                                (list
-                                  (unsyntax-splicing
-                                    (map
-                                      (lambda (c) (quasisyntax (cons (unsyntax (cadr c)) (unsyntax (caddr c)))))
-                                      send-cases
-                                    ) ;map
-                                  ) ;unsyntax-splicing
-                                ) ;list
-                                (unsyntax (cond (else-branch 0)
-                                                ((or timeout-branch timeout-arrow) timeout-ms)
-                                                (else -1)
-                                          ) ;cond
-                                ) ;unsyntax
-                              ) ;g_select
+                              ((unsyntax (if (or timeout-branch timeout-arrow)
+                                           (quasisyntax %select-blocking)
+                                           (quasisyntax %fiber-select)
+                                         ) ;if
+                               ) ;unsyntax
+                               (list (unsyntax-splicing (map cadr recv-cases)))
+                               (list
+                                 (unsyntax-splicing
+                                   (map
+                                     (lambda (c) (quasisyntax (cons (unsyntax (cadr c)) (unsyntax (caddr c)))))
+                                     send-cases
+                                   ) ;map
+                                 ) ;unsyntax-splicing
+                               ) ;list
+                               (unsyntax (cond (else-branch 0)
+                                               ((or timeout-branch timeout-arrow) timeout-ms)
+                                               (else -1)
+                                         ) ;cond
+                               ) ;unsyntax
+                              ) ;
                              ) ;
                             ) ;
                          (if (not (unsyntax result-sym))

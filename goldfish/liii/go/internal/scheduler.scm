@@ -24,8 +24,8 @@
   (export make-context make-timeout-context context? context-done?
     context-cancel! context-channel spawn-fiber fiber-yield!
     fiber-scheduler-run! make-fiber-chan fiber-chan? fiber-send! fiber-recv!
-    %fiber-chan-send! %fiber-chan-recv! %set-scheduler-idle-return!
-    %run-worker-task %drain-suspended!
+    %fiber-chan-send! %fiber-chan-recv! %fiber-select %select-blocking
+    %set-scheduler-idle-return! %run-worker-task %drain-suspended!
   ) ;export
   (begin
     (define-record-type <go-context>
@@ -253,6 +253,54 @@
       ;; 真 channel 的 fiber 版发送：挂起协程而非阻塞物理线程
       (fiber-suspend-on! (lambda (id tag) (g_chan-send-or-watch! ch val *gate* id tag))
       ) ;fiber-suspend-on!
+    ) ;define
+
+    (define (%select-blocking recv-chs send-pairs timeout-ms)
+      (g_select recv-chs send-pairs timeout-ms)
+    ) ;define
+
+    (define (%fiber-select recv-chs send-pairs timeout-ms)
+      ;; select 执行入口：不在调度器上下文内（如主会话直接调用）时走同步 g_select，
+      ;; 否则挂起当前 fiber 而绝不阻塞物理线程。
+      ;; g_select-op / g_select-poll! 返回 (op) 表示已登记需继续挂起。
+      (if (not *scheduler-return*)
+        (g_select recv-chs send-pairs timeout-ms)
+        (let loop
+          ((op #f))
+          ;; 每轮挂起使用全新的 watcher id：select 的唤醒通知不是一次性 watcher
+          ;; （就绪、配对都可能 fire），滞留在 gate 中的旧 id 事件不会命中任何
+          ;; 新 watcher，杜绝历史事件重入已运行的 continuation。
+          (let* ((id *next-watch-id*)
+                 (res (if op
+                        (g_select-poll! (car op) *gate* id)
+                        (g_select-op recv-chs send-pairs timeout-ms *gate* id)
+                      ) ;if
+                 ) ;res
+                ) ;
+            (if (not (pair? res))
+              res
+              (begin
+                (set! *next-watch-id* (+ id 1))
+                (call/cc
+                  (lambda (k)
+                    (set! *real-chan-suspended* (+ *real-chan-suspended* 1))
+                    (hash-table-set! *watch-thunks*
+                      id
+                      (lambda ()
+                        (hash-table-set! *watch-thunks* id #f)
+                        (set! *real-chan-suspended* (- *real-chan-suspended* 1))
+                        (k #t)
+                      ) ;lambda
+                    ) ;hash-table-set!
+                    (schedule-next!)
+                  ) ;lambda
+                ) ;call/cc
+                (loop res)
+              ) ;begin
+            ) ;if
+          ) ;let*
+        ) ;let
+      ) ;if
     ) ;define
 
     ;; worker 会话的任务执行入口：把任务包成 fiber 推进就绪队列并运行调度器。
