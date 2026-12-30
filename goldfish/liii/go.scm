@@ -129,15 +129,8 @@
       ) ;cond
     ) ;define
 
-    ;; 按身份（eq?）记录已访问的 pair / vector，避免环形结构死循环与共享子结构指数级展开。
-    ;; 使用原生 eq? 哈希表（按对象地址哈希），既支持环形对象作为键，又避免碰撞链退化。
-    (define (%go-make-visited-table)
-      (s7-make-hash-table 64 eq?)
-    ) ;define
-
-    (define (%go-visited? ht val)
-      (hash-table-contains? ht val)
-    ) ;define
+    ;; 预检遍历节点预算上限，用于防止病态 DAG 共享与非 cdr 环的无限展开。
+    (define %go-arg-check-budget 1000000)
 
     ;; s7 会把含 ~ 的错误消息当作格式串。转义字面量并用 ~* 跳过附带的实参值。
     (define (%go-error-param-name sym)
@@ -149,7 +142,7 @@
       ) ;let
     ) ;define
 
-    (define (%go-check-arg-val val api index param-name visited)
+    (define (%go-check-arg-val val api index param-name budget-box ancestors)
       (let ((reason (%go-transport-reason val)))
         (when reason
           (error 'type-error
@@ -178,17 +171,30 @@
       (cond
        ((pair? val)
         (let loop
-          ((xs val))
-          (cond ((not (pair? xs))
-                 (unless (null? xs)
-                   (%go-check-arg-val xs api index param-name visited)
+          ((curr val) (teleport val) (steps 0) (power 1))
+          (cond ((not (pair? curr))
+                 (unless (null? curr)
+                   (%go-check-arg-val curr api index param-name budget-box ancestors)
                  ) ;unless
                 ) ;
-                ((not (%go-visited? visited xs))
-                 (hash-table-set! visited xs #t)
-                 (%go-check-arg-val (car xs) api index param-name visited)
-                 (loop (cdr xs))
-                ) ;
+                ((and (> steps 0) (eq? curr teleport)) #t)
+                (else
+                  (let ((b (vector-ref budget-box 0)))
+                    (if (<= b 0)
+                      #t
+                      (begin
+                        (vector-set! budget-box 0 (- b 1))
+                        (%go-check-arg-val (car curr) api index param-name budget-box ancestors)
+                        (let ((next (cdr curr)))
+                          (if (= steps power)
+                            (loop next curr 0 (* power 2))
+                            (loop next teleport (+ steps 1) power)
+                          ) ;if
+                        ) ;let
+                      ) ;begin
+                    ) ;if
+                  ) ;let
+                ) ;else
           ) ;cond
         ) ;let
        ) ;
@@ -197,24 +203,40 @@
        ;; 1 MiB bytevector 带来的约 160ms 量级开销。
        ((bytevector? val) #f)
        ((vector? val)
-        (unless (%go-visited? visited val)
-          (hash-table-set! visited val #t)
-          (if (= (length (vector-dimensions val)) 1)
-            ;; 一维向量直接按索引遍历元素，避免 vector->list 分配中间列表。
-            (let loop
-              ((i 0) (n (vector-length val)))
-              (when (< i n)
-                (%go-check-arg-val (vector-ref val i) api index param-name visited)
-                (loop (+ i 1) n)
-              ) ;when
-            ) ;let
-            ;; 多维向量的 vector-length 是总元素数，而单索引 vector-ref 沿第一维
-            ;; 取子向量（只到维度 0 长度为止），这里改用扁平化的 vector->list 遍历。
-            (for-each (lambda (x) (%go-check-arg-val x api index param-name visited))
-              (vector->list val)
-            ) ;for-each
-          ) ;if
-        ) ;unless
+        (if (memq val ancestors)
+          #t
+          (let ((b (vector-ref budget-box 0)))
+            (if (<= b 0)
+              #t
+              (begin
+                (vector-set! budget-box 0 (- b 1))
+                (let ((new-ancestors (cons val ancestors)))
+                  (if (= (length (vector-dimensions val)) 1)
+                    ;; 一维向量直接按索引遍历元素，避免 vector->list 分配中间列表。
+                    (let loop
+                      ((i 0) (n (vector-length val)))
+                      (when (< i n)
+                        (%go-check-arg-val (vector-ref val i)
+                          api
+                          index
+                          param-name
+                          budget-box
+                          new-ancestors
+                        ) ;%go-check-arg-val
+                        (loop (+ i 1) n)
+                      ) ;when
+                    ) ;let
+                    ;; 多维向量的 vector-length 是总元素数，而单索引 vector-ref 沿第一维
+                    ;; 取子向量（只到维度 0 长度为止），这里改用扁平化的 vector->list 遍历。
+                    (for-each (lambda (x) (%go-check-arg-val x api index param-name budget-box new-ancestors))
+                      (vector->list val)
+                    ) ;for-each
+                  ) ;if
+                ) ;let
+              ) ;begin
+            ) ;if
+          ) ;let
+        ) ;if
        ) ;
       ) ;cond
     ) ;define
@@ -230,7 +252,7 @@
     ) ;define
 
     (define (%go-check-args args lambda-list api)
-      (let* ((visited (%go-make-visited-table))
+      (let* ((budget-box (vector %go-arg-check-budget))
              (info (if (null? lambda-list) (cons '() #f) (%go-binding-info lambda-list)))
              (fixed-names (car info))
              (rest-name (cdr info))
@@ -245,7 +267,7 @@
                     (if uncertain? #f (cond ((pair? ps) (car ps)) (rest-name rest-name) (else #f)))
                   ) ;pname
                  ) ;
-              (%go-check-arg-val (car as) api i pname visited)
+              (%go-check-arg-val (car as) api i pname budget-box '())
               (loop (cdr as) (if (pair? ps) (cdr ps) '()) (+ i 1))
             ) ;let
           ) ;when
