@@ -52,5 +52,7 @@
 (check-catch 'type-error (file-lock-acquire 42))
 (check-catch 'type-error (file-lock-acquire "x" "bad"))
 (check-catch 'value-error (file-lock-acquire "x" -1))
+(check-catch 'value-error
+  (file-lock-acquire (string-append "x" (string (integer->char 0)) ".lock")))
 
 (check-report)

@@ -147,6 +147,35 @@
       (process-close holder)
       (check (run-attempt data-dir) => "locked")
     ) ;let*
+
+    ;; An embedded NUL must never truncate the lock path before ".lock".
+    (let* ((victim (path->string (path-join data-dir "victim")))
+           (link-path (path->string (path-join data-dir "nul.lock")))
+          ) ;
+      (path-write-text (path victim) "victim-content")
+      (check-catch 'type-error
+        (take-process-lock (string-append "victim" (string (integer->char 0))) data-dir)
+      ) ;check-catch
+      (check-catch 'type-error
+        (take-process-lock (string-append "nul" (string (integer->char 0))) data-dir)
+      ) ;check-catch
+      (check (path-read-text (path victim)) => "victim-content")
+      (check-false (file-exists? link-path))
+      (check-false (file-exists? (path->string (path-join data-dir "nul"))))
+    ) ;let*
+
+    ;; A symlink at <name>.lock must not redirect truncation to its target.
+    (unless (os-windows?)
+      (let* ((target (path->string (path-join data-dir "target.txt")))
+             (link-path (path->string (path-join data-dir "sym.lock")))
+            ) ;
+        (path-write-text (path target) "sentinel-data")
+        (run (list "ln" "-s" target link-path) :timeout 5000)
+        (check-catch 'os-error (take-process-lock "sym" data-dir))
+        (check-catch 'os-error (file-lock-acquire link-path))
+        (check (path-read-text (path target)) => "sentinel-data")
+      ) ;let*
+    ) ;unless
   ) ;lambda
   "goldfish-file-lock-test-"
 ) ;with-temp-dir
@@ -157,6 +186,10 @@
 (check-catch 'type-error (file-lock-release! #f))
 (check-catch 'type-error (take-process-lock 42 "dir"))
 (check-catch 'type-error (take-process-lock "a/b" "dir"))
+(check-catch 'type-error (take-process-lock "D:server" "dir"))
+(check-catch 'type-error (take-process-lock "C:" "dir"))
+(check-catch 'type-error
+  (take-process-lock (string-append "a" (string (integer->char 0)) "b") "dir"))
 (check-catch 'value-error (take-process-lock "server" "dir" -1))
 
 (check-report)

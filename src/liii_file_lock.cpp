@@ -30,6 +30,7 @@
 #elif !defined(__EMSCRIPTEN__)
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -123,6 +124,10 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
     return s7_error (sc, s7_make_symbol (sc, "type-error"),
                      s7_list (sc, 2, s7_make_string (sc, "file-lock-acquire: path must be a string"), path_arg));
   }
+  if (std::strlen (s7_string (path_arg)) != static_cast<size_t> (s7_string_length (path_arg))) {
+    return s7_error (sc, s7_make_symbol (sc, "value-error"),
+                     s7_list (sc, 1, s7_make_string (sc, "file-lock-acquire: path must not contain NUL bytes")));
+  }
   s7_int timeout_ms= 0;
   if (s7_is_pair (s7_cdr (args))) {
     s7_pointer timeout_arg= s7_cadr (args);
@@ -149,29 +154,59 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
   const char* path= s7_string (path_arg);
 #ifdef TB_CONFIG_OS_WINDOWS
   wchar_t wide_path[32768];
-  if (MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide_path,
+  int     path_len= static_cast<int> (s7_string_length (path_arg));
+  if (MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, path, path_len, wide_path,
                            static_cast<int> (sizeof (wide_path) / sizeof (wide_path[0]))) == 0) {
     int error_code= static_cast<int> (GetLastError ());
     delete lock;
     return file_lock_os_error (sc, "file-lock-acquire: invalid UTF-8 path", error_code);
   }
+  wide_path[path_len]= L'\0';
   lock->file= CreateFileW (wide_path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                           OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                           OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
   if (lock->file == INVALID_HANDLE_VALUE) {
     int error_code= static_cast<int> (GetLastError ());
     delete lock;
     return file_lock_os_error (sc, "file-lock-acquire: unable to open lock file", error_code);
+  }
+  BY_HANDLE_FILE_INFORMATION info;
+  if (!GetFileInformationByHandle (lock->file, &info)) {
+    int error_code= static_cast<int> (GetLastError ());
+    file_lock_handle_close (lock);
+    delete lock;
+    return file_lock_os_error (sc, "file-lock-acquire: unable to inspect lock file", error_code);
+  }
+  if ((info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) != 0) {
+    file_lock_handle_close (lock);
+    delete lock;
+    return file_lock_os_error (sc, "file-lock-acquire: lock file must not be a reparse point or directory",
+                               ERROR_ACCESS_DENIED);
   }
 #else
   int open_flags= O_RDWR | O_CREAT;
 #ifdef O_CLOEXEC
   open_flags|= O_CLOEXEC;
 #endif
+#ifdef O_NOFOLLOW
+  open_flags|= O_NOFOLLOW;
+#endif
   lock->fd= open (path, open_flags, 0666);
   if (lock->fd < 0) {
     int error_code= errno;
     delete lock;
     return file_lock_os_error (sc, "file-lock-acquire: unable to open lock file", error_code);
+  }
+  struct stat st;
+  if (fstat (lock->fd, &st) != 0) {
+    int error_code= errno;
+    file_lock_handle_close (lock);
+    delete lock;
+    return file_lock_os_error (sc, "file-lock-acquire: unable to inspect lock file", error_code);
+  }
+  if (!S_ISREG (st.st_mode)) {
+    file_lock_handle_close (lock);
+    delete lock;
+    return file_lock_os_error (sc, "file-lock-acquire: lock file must be a regular file", EINVAL);
   }
   int fd_flags= fcntl (lock->fd, F_GETFD);
   if (fd_flags < 0 || fcntl (lock->fd, F_SETFD, fd_flags | FD_CLOEXEC) < 0) {
@@ -206,19 +241,24 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
       return s7_make_c_object (sc, file_lock_type_tag (sc), lock);
     }
     int error_code= errno;
-    if (error_code == EINTR) continue;
-    if (error_code != EACCES && error_code != EWOULDBLOCK && error_code != EAGAIN) {
+    bool interrupted= (error_code == EINTR);
+    if (!interrupted && error_code != EACCES && error_code != EWOULDBLOCK && error_code != EAGAIN) {
       file_lock_handle_close (lock);
       delete lock;
       return file_lock_os_error (sc, "file-lock-acquire: unable to lock file", error_code);
     }
 #endif
-    if (std::chrono::steady_clock::now () >= deadline) {
+    const auto now= std::chrono::steady_clock::now ();
+    if (now >= deadline) {
       file_lock_handle_close (lock);
       delete lock;
       return s7_f (sc);
     }
-    std::this_thread::sleep_for (std::chrono::milliseconds (5));
+    const auto remaining_ms= std::chrono::duration_cast<std::chrono::milliseconds> (deadline - now).count ();
+    const auto sleep_ms= remaining_ms < 5 ? remaining_ms : 5;
+    if (sleep_ms > 0) {
+      std::this_thread::sleep_for (std::chrono::milliseconds (sleep_ms));
+    }
   }
 #endif
 }
@@ -334,6 +374,10 @@ f_file_lock_read_metadata (s7_scheme* sc, s7_pointer args) {
     return s7_error (sc, s7_make_symbol (sc, "type-error"),
                      s7_list (sc, 2, s7_make_string (sc, "file-lock metadata path must be a string"), path_arg));
   }
+  if (std::strlen (s7_string (path_arg)) != static_cast<size_t> (s7_string_length (path_arg))) {
+    return s7_error (sc, s7_make_symbol (sc, "value-error"),
+                     s7_list (sc, 1, s7_make_string (sc, "file-lock: path must not contain NUL bytes")));
+  }
   const char* path= s7_string (path_arg);
   char        content[4096];
   size_t      length= 0;
@@ -341,10 +385,12 @@ f_file_lock_read_metadata (s7_scheme* sc, s7_pointer args) {
   return s7_f (sc);
 #elif defined(TB_CONFIG_OS_WINDOWS)
   wchar_t wide_path[32768];
-  if (MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide_path,
+  int     path_len= static_cast<int> (s7_string_length (path_arg));
+  if (MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, path, path_len, wide_path,
                            static_cast<int> (sizeof (wide_path) / sizeof (wide_path[0]))) == 0) {
     return file_lock_os_error (sc, "file-lock: invalid metadata path", static_cast<int> (GetLastError ()));
   }
+  wide_path[path_len]= L'\0';
   HANDLE file= CreateFileW (wide_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
                             FILE_ATTRIBUTE_NORMAL, nullptr);
   if (file == INVALID_HANDLE_VALUE) return s7_f (sc);

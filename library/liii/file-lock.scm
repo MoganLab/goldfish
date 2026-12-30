@@ -21,10 +21,15 @@
       ) ;unless
     ) ;define
 
+    (define %nul-char (integer->char 0))
+
     (define (%validate-path path)
       (unless (string? path)
         (type-error "file-lock-acquire: path must be a string")
       ) ;unless
+      (when (string-index path %nul-char)
+        (value-error "file-lock-acquire: path must not contain NUL bytes")
+      ) ;when
     ) ;define
 
     (define* (file-lock-acquire path (timeout-ms 0))
@@ -79,6 +84,8 @@
         (not (string-null? name))
         (not (string-contains? name "/"))
         (not (string-contains? name "\\"))
+        (not (string-contains? name ":"))
+        (not (string-index name %nul-char))
       ) ;and
     ) ;define
 
