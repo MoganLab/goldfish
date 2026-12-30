@@ -22,6 +22,7 @@
 ;; 说明
 ;; ----
 ;; 通过 %set-scheduler-idle-return! 与 g_gate-try-wait 非阻塞检查 gate 队列，
+;; 断言挂起与唤醒后无残留 gate 事件；并发用例使用有界预算避免丢失唤醒时死锁。
 (import (liii check) (liii go) (liii go internal scheduler))
 
 (check-set-mode! 'report-failed)
