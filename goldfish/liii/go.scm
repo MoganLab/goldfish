@@ -384,42 +384,44 @@
     ;; 生成 worker 侧错误处理代码：unbound-variable 且符号在 worker 会话未定义时，
     ;; 若该符号在主会话存在但因不可序列化被丢弃，改写错误消息指明符号、原因与建议。
     ;; tag 保持 unbound-variable，信封仍为 (error tag args)。
-    ;; 诊断逻辑放在 with-let (rootlet) 构造的词法环境中执行，不受捕获的同名用户绑定
-    ;; （如 assq、car）遮蔽；整个富化过程再由 catch 兜底回退到原始 tag/args。
+    ;; 诊断逻辑放在 rootlet 环境中执行，不受捕获的同名用户绑定（如 rootlet、
+    ;; assq、car）遮蔽：rootlet 本身可被 let 遮蔽，这里通过不可变绑定 *s7* 配合
+    ;; 不可变语法 with-let 取根环境（with-let *s7* (rootlet)），序列化传输到 worker
+    ;; 后仍是符号表达式而非捕获值。进入内层 catch 前先浅拷贝 args，避免 handler
+    ;; 内再次抛异常时 s7 复用原 args 的 cons 链导致原始异常参数被覆写；
+    ;; 整个富化过程再由 catch 兜底回退到原始 tag/args。
     (define (%go-worker-handler-code ch-sym drop-sym)
       (let ((enrich
-              `(catch #t
-                 (lambda ,()
-                   (list 'error
-                     tag
-                     (((with-let (rootlet)
-                         (lambda ()
-                           (lambda (tag args drop-list)
-                             ;; s7 unbound-variable 的第二个参数（cadr args）为出错符号，
-                             ;; 仅在参数形状符合预期时据此富化，避免误匹配次要参数中的符号。
-                             (let ((hit-sym (and (eq? tag 'unbound-variable)
-                                              (pair? args)
-                                              (pair? (cdr args))
-                                              (symbol? (cadr args))
-                                              (assq (cadr args) drop-list)
-                                              (not (defined? (cadr args)
-                                                     (rootlet)))
-                                              (cadr args))))
-                               (if hit-sym
-                                 (let ((reason (cdr (assq hit-sym drop-list))))
-                                   (list (string-append "unbound variable "
-                                           (symbol->string hit-sym)
-                                           " on worker: value on main session is not serializable ("
-                                           (symbol->string reason)
-                                           ") and was not transported; pass it as an argument, inline it in the task body, or import its library on the worker")
-                                     hit-sym
-                                     reason
-                                     args))
-                                 args))))))
-                      tag
-                      args
-                      ,drop-sym)))
-                 (lambda (t1 a1) (list 'error tag args)))
+              `((with-let (with-let *s7* (rootlet))
+                  (lambda (tag args drop-list)
+                    (let ((saved-args (map (lambda (x) x) args)))
+                      (catch #t
+                        (lambda ()
+                          (list 'error
+                            tag
+                            (let ((hit-sym (and (eq? tag 'unbound-variable)
+                                             (pair? args)
+                                             (pair? (cdr args))
+                                             (symbol? (cadr args))
+                                             (assq (cadr args) drop-list)
+                                             (not (defined? (cadr args)
+                                                    (rootlet)))
+                                             (cadr args))))
+                              (if hit-sym
+                                (let ((reason (cdr (assq hit-sym drop-list))))
+                                  (list (string-append "unbound variable "
+                                          (symbol->string hit-sym)
+                                          " on worker: value on main session is not serializable ("
+                                          (symbol->string reason)
+                                          ") and was not transported; pass it as an argument, inline it in the task body, or import its library on the worker")
+                                    hit-sym
+                                    reason
+                                    args))
+                                args))))
+                        (lambda (t1 a1) (list 'error tag saved-args))))))
+                tag
+                args
+                ,drop-sym)
             ) ;enrich
            ) ;
         `(catch #t

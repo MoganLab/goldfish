@@ -225,12 +225,7 @@
 ;; 结果 channel 收到正确的 unbound-variable envelope 而非 handler 自身异常导致超时。
 (let ((ch (make-chan 1)))
   (let ((assq 42) (custom-helper (lambda (x) x)))
-    (spawn-task (lambda ()
-                  (if #f (assq 'a '()))
-                  (custom-helper 1))
-      '()
-      ch
-    ) ;spawn-task
+    (spawn-task (lambda () (if #f (assq 'a '())) (custom-helper 1)) '() ch)
   ) ;let
   (let* ((r (chan-recv! ch 5000 #f)) (args (task-result-error-args r)))
     (check (task-result-error-tag r) => 'unbound-variable)
@@ -243,7 +238,11 @@
 ;; 不应误报为 dropped 过程未运输，而应保留原始 unbound-variable 参数。
 (let ((ch (make-chan 1)))
   (let ((helper-sec-xyz (lambda () 1)))
-    (spawn-task (lambda () (if #f helper-sec-xyz) (set! unknown-xyz-sec 'helper-sec-xyz)) '() ch))
+    (spawn-task (lambda () (if #f helper-sec-xyz) (set! unknown-xyz-sec 'helper-sec-xyz))
+      '()
+      ch
+    ) ;spawn-task
+  ) ;let
   (let* ((r (chan-recv! ch 5000 #f)) (args (task-result-error-args r)))
     (check (task-result-error-tag r) => 'unbound-variable)
     (check (list-ref args 1) => 'unknown-xyz-sec)
@@ -257,22 +256,72 @@
   (lambda (name)
     (let ((ch (make-chan 1)))
       (let ((env (inlet name (lambda () 1))))
-        (spawn-task/source `(lambda () (,name)) env '() ch))
+        (spawn-task/source
+          `(lambda ,() (,name))
+          env
+          '()
+          ch
+        ) ;spawn-task/source
+      ) ;let
       (let* ((r (chan-recv! ch 5000 #f)) (args (task-result-error-args r)))
         (check (task-result-error-tag r) => 'unbound-variable)
         (check (list-ref args 1) => name)
-        (check (list-ref args 2) => 'procedure))))
-  '(loop xs tag args drop-list))
+        (check (list-ref args 2) => 'procedure)
+      ) ;let*
+    ) ;let
+  ) ;lambda
+  '(loop xs tag args drop-list)
+) ;for-each
 
 ;; s7 内建引用 #_car / #_if 由序列化器转换为符号，预检放行；普通闭包仍拒绝。
 (let ((ch (make-chan 1)))
   (spawn-task (lambda (x) (list (car x) (cadr x))) (list (list #_car #_if)) ch)
-  (check (task-result-recv! ch 5000) => '(car if)))
+  (check (task-result-recv! ch 5000) => '(car if))
+) ;let
 
 (let ((ch (make-chan 1)))
   (spawn-task (lambda (x) (symbol? (car x))) (list '(#_car)) ch)
-  (check (task-result-recv! ch 5000) => #t))
+  (check (task-result-recv! ch 5000) => #t)
+) ;let
 
-(check-catch 'type-error (spawn-task (lambda (x) x) (list (list (lambda (z) z))) (make-chan 1)))
+(check-catch 'type-error
+  (spawn-task (lambda (x) x) (list (list (lambda (z) z))) (make-chan 1))
+) ;check-catch
+
+;; 14. 捕获变量名为 rootlet 时，handler 解析根环境不被遮蔽：
+;; (a) 无关异常（division-by-zero）保留原始异常参数，不被 handler 内部异常参数污染；
+;; (b) unbound-variable 异常（含其他不可序列化自由变量富化场景）正常工作。
+(let ((ch (make-chan 1)))
+  (let ((rootlet 42))
+    (spawn-task (lambda () (if #f rootlet) (/ 1 0)) '() ch)
+  ) ;let
+  (let* ((r (chan-recv! ch 5000 #f)) (args (task-result-error-args r)))
+    (check (task-result-error-tag r) => 'division-by-zero)
+    (check args => '("~A: division by zero, (~A ~S ~S)" / / 1 0))
+  ) ;let*
+) ;let
+
+(let ((ch (make-chan 1)))
+  (let ((rootlet 42))
+    (spawn-task (lambda () (if #f rootlet) st-undefined-with-rootlet) '() ch)
+  ) ;let
+  (let* ((r (chan-recv! ch 5000 #f)) (args (task-result-error-args r)))
+    (check (task-result-error-tag r) => 'unbound-variable)
+    (check (list-ref args 1) => 'st-undefined-with-rootlet)
+    (check (string-contains? (car args) "unbound variable ~S") => #t)
+  ) ;let*
+) ;let
+
+(let ((ch (make-chan 1)))
+  (let ((rootlet 42) (rootlet-helper (lambda (n) (+ n 1))))
+    (spawn-task (lambda () (if #f rootlet) (rootlet-helper 1)) '() ch)
+  ) ;let
+  (let* ((r (chan-recv! ch 5000 #f)) (args (task-result-error-args r)))
+    (check (task-result-error-tag r) => 'unbound-variable)
+    (check (string-contains? (car args) "rootlet-helper") => #t)
+    (check (list-ref args 1) => 'rootlet-helper)
+    (check (list-ref args 2) => 'procedure)
+  ) ;let*
+) ;let
 
 (check-report)
