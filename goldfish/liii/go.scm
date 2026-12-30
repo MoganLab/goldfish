@@ -107,11 +107,77 @@
     ;; 注意：捕获变量只支持可序列化的数据类型（数字、字符串、符号、列表、vector、
     ;; bytevector、channel、let 等），不支持过程/闭包——传入函数会在 spawn 时
     ;; 抛 type-error。在 body 中直接引用全局函数名（如 car、display）即可，无需捕获。
+    (define (%go-transport-reason val)
+      (cond ((procedure? val) 'procedure)
+            ((macro? val) 'macro)
+            ((syntax? val) 'syntax)
+            ((undefined? val) 'unbound)
+            (else #f)
+      ) ;cond
+    ) ;define
+
+    (define (%go-check-arg-val val api index param-name)
+      (let ((reason (%go-transport-reason val)))
+        (when reason
+          (error 'type-error
+            (if param-name
+              (string-append (symbol->string api)
+                ": argument "
+                (number->string index)
+                " (parameter "
+                (symbol->string param-name)
+                ") is not serializable ("
+                (symbol->string reason)
+                "): pass data explicitly or construct it on the worker"
+              ) ;string-append
+              (string-append (symbol->string api)
+                ": argument "
+                (number->string index)
+                " is not serializable ("
+                (symbol->string reason)
+                "): pass data explicitly or construct it on the worker"
+              ) ;string-append
+            ) ;if
+            val
+          ) ;error
+        ) ;when
+      ) ;let
+      (cond
+       ((pair? val)
+        (let loop
+          ((xs val))
+          (cond ((pair? xs) (%go-check-arg-val (car xs) api index param-name) (loop (cdr xs)))
+                ((not (null? xs)) (%go-check-arg-val xs api index param-name))
+          ) ;cond
+        ) ;let
+       ) ;
+       ((vector? val)
+        (for-each (lambda (x) (%go-check-arg-val x api index param-name))
+          (vector->list val)
+        ) ;for-each
+       ) ;
+      ) ;cond
+    ) ;define
+
+    (define (%go-check-args args param-names api)
+      (let loop
+        ((as args) (ps param-names) (i 1))
+        (when (pair? as)
+          (%go-check-arg-val (car as) api i (and (pair? ps) (car ps)))
+          (loop (cdr as) (if (pair? ps) (cdr ps) '()) (+ i 1))
+        ) ;when
+      ) ;let
+    ) ;define
+
     (define (%go-fire-and-forget fn . args)
       (if (not (procedure? fn))
         (error 'type-error "go: target must be a procedure" fn)
       ) ;if
       (let ((src (procedure-source fn)))
+        (%go-check-args args
+          (if (and (pair? src) (pair? (cdr src))) (%go-param-names (cadr src)) '())
+          'go
+        ) ;%go-check-args
         (if (pair? src)
           (let* ((libs (%go-active-libs))
                  (arg-names (%go-arg-names (length args)))
@@ -236,26 +302,35 @@
       ) ;and
     ) ;define
 
-    ;; 提取 src 的词法自由变量绑定：遍历源码中的符号，凡不是参数、
-    ;; 尚未捕获且在 env 中已定义、值为可序列化数据的符号，都捕获运输。
+    ;; 提取 src 的词法自由变量：返回 (captured . dropped)。
+    ;; captured 是 ((sym . val) ...) 可序列化绑定，会运输到 worker；
+    ;; dropped 是 ((sym . reason) ...) 在 env 中可见但不可序列化而丢弃的变量。
+    ;; 注意：env 可见的库函数（procedure）也会记入 dropped，但 worker 前导
+    ;; import 或内建 rootlet 通常能正常解析；仅当 worker 报 unbound-variable 时才据此富化。
     (define (%go-free-vars src env)
       (if (not (pair? src))
-        '()
+        '(())
         (let* ((params (if (pair? (cdr src)) (%go-param-names (cadr src)) '()))
                (bindings '())
+               (dropped '())
               ) ;
           (let walk
             ((x (cddr src)))
             (cond
              ((and (pair? x) (eq? (car x) 'quote)) #f)
              ((symbol? x)
-              (when (and (not (memq x params)) (not (assq x bindings)))
+              (when (and (not (memq x params)) (not (assq x bindings)) (not (assq x dropped)))
                 (catch #t
                   (lambda ()
                     (let ((val (let-ref env x)))
-                      (when (%go-serializable-data? val)
+                      (if (%go-serializable-data? val)
                         (set! bindings (cons (cons x val) bindings))
-                      ) ;when
+                        (let ((reason (%go-transport-reason val)))
+                          (when (and reason (not (eq? reason 'unbound)))
+                            (set! dropped (cons (cons x reason) dropped))
+                          ) ;when
+                        ) ;let
+                      ) ;if
                     ) ;let
                   ) ;lambda
                   (lambda (t a) #f)
@@ -266,33 +341,69 @@
              ((vector? x) (for-each walk (vector->list x)))
             ) ;cond
           ) ;let
-          bindings
+          (cons (reverse bindings) (reverse dropped))
         ) ;let*
       ) ;if
     ) ;define
 
+    ;; 生成 worker 侧错误处理代码：unbound-variable 且符号在 worker 会话未定义时，
+    ;; 若该符号在主会话存在但因不可序列化被丢弃，改写错误消息指明符号、原因与建议。
+    ;; tag 保持 unbound-variable，信封仍为 (error tag args)。
+    (define (%go-worker-handler-code ch-sym drop-sym)
+      (let ((find-sym
+              `(let loop
+                 ((xs args))
+                 (cond ((null? xs) #f)
+                       ((and (symbol? (car xs))
+                          (assq (car xs) ,drop-sym)
+                          (not (defined? (car xs))))
+                        (car xs))
+                       (else (loop (cdr xs)))))
+            ) ;find-sym
+           ) ;
+        `(let ((hit-sym ,find-sym))
+           (let ((err-args (if hit-sym
+                             (let ((reason (cdr (assq hit-sym ,drop-sym))))
+                               (list (string-append "unbound variable "
+                                       (symbol->string hit-sym)
+                                       " on worker: value on main session is not serializable ("
+                                       (symbol->string reason)
+                                       ") and was not transported; pass it as an argument, inline it in the task body, or import its library on the worker")
+                                 hit-sym
+                                 reason
+                                 args))
+                             args)))
+             (catch #t
+               (lambda ,() (chan-send! ,ch-sym (list 'error tag err-args)))
+               (lambda (t2 a2)
+                 (chan-send! ,ch-sym
+                   (list 'error tag (list (object->string args))))))))
+      ) ;let
+    ) ;define
+
     ;; go-apply 与 go-apply/source 的共享投递逻辑：把 (src arg ...) 包装为
     ;; 带异常兜底的 worker 代码，连同捕获的自由变量一起 spawn。
+    ;; worker 侧报 unbound-variable 且符号在 worker 会话未定义时，若该符号在主会话
+    ;; 存在但因不可序列化被丢弃（dropped），改写错误消息指明原因；tag 保持
+    ;; unbound-variable，信封仍为 (error tag args)。
     (define (%go-ship-apply src env args ch)
       (let* ((libs (%go-active-libs))
-             (captured (%go-free-vars src env))
+             (free (%go-free-vars src env))
+             (captured (car free))
+             (dropped (cdr free))
              ;; 参数名用 gensym，避免与用户捕获的自由变量重名
              (arg-names (map (lambda (a) (gensym "go-arg")) args))
              (ch-sym (gensym "spawn-task-ch"))
-             (names (append arg-names (map car captured) (list ch-sym)))
-             (vals (append args (map cdr captured) (list ch)))
+             (drop-sym (gensym "spawn-task-dropped"))
+             (names (append arg-names (map car captured) (list ch-sym drop-sym)))
+             (vals (append args (map cdr captured) (list ch dropped)))
              (code
                `(catch #t
                   (lambda ,()
                     (begin
                       ,@(%go-worker-prelude libs)
                       (chan-send! ,ch-sym (list 'ok (,src ,@arg-names)))))
-                  (lambda (tag args)
-                    (catch #t
-                      (lambda ,() (chan-send! ,ch-sym (list 'error tag args)))
-                      (lambda (t2 a2)
-                        (chan-send! ,ch-sym
-                          (list 'error tag (list (object->string args))))))))
+                  (lambda (tag args) ,(%go-worker-handler-code ch-sym drop-sym)))
              ) ;code
             ) ;
         (%go-spawn names vals code)
@@ -313,6 +424,10 @@
         (unless (pair? src)
           (type-error "spawn-task: cannot extract source code from procedure" f)
         ) ;unless
+        (%go-check-args args
+          (if (pair? (cdr src)) (%go-param-names (cadr src)) '())
+          'spawn-task
+        ) ;%go-check-args
         (%go-ship-apply src (funclet f) args ch)
       ) ;let
     ) ;define
@@ -337,6 +452,10 @@
       (unless (chan? ch)
         (type-error "spawn-task/source: fourth argument must be a channel" ch)
       ) ;unless
+      (%go-check-args args
+        (if (and (pair? src) (pair? (cdr src))) (%go-param-names (cadr src)) '())
+        'spawn-task/source
+      ) ;%go-check-args
       (%go-ship-apply src env args ch)
     ) ;define
 

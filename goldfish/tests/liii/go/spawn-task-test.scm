@@ -22,7 +22,7 @@
 ;; ----
 ;; unspecified
 
-(import (liii check) (liii go))
+(import (liii check) (liii string) (liii go))
 
 (check-set-mode! 'report-failed)
 
@@ -96,5 +96,91 @@
 (define ch10 (make-chan 1))
 (spawn-task (lambda () 7) '() ch10)
 (check (chan-recv! ch10 2000) => '(ok 7))
+
+;; 10. 实参不可序列化：spawn 时预检并抛 type-error，错误消息指明参数序号与原因。
+;; 注意：不能直接写字面量闭包进 args 让静态 arity 检查误报，统一走变量引用。
+
+(define (st-catch-msg thunk)
+  (catch #t
+    (lambda () (thunk) #f)
+    (lambda (tag args) (if (eq? tag 'type-error) (car args) #f))
+  ) ;catch
+) ;define
+
+(define st-proc-arg (lambda (x) x))
+(let ((msg
+        (st-catch-msg
+          (lambda () (spawn-task (lambda (f) (f 1)) (list st-proc-arg) (make-chan 1)))
+        ) ;st-catch-msg
+      ) ;msg
+     ) ;
+  (check (string? msg) => #t)
+  (check (string-contains? msg "spawn-task") => #t)
+  (check (string-contains? msg "argument 1") => #t)
+  (check (string-contains? msg "(parameter f)") => #t)
+  (check (string-contains? msg "procedure") => #t)
+) ;let
+
+;; 过程嵌套在 vector 或 list 内部同样被预检拦截
+(let ((msg
+        (st-catch-msg
+          (lambda ()
+            (spawn-task (lambda (v) v) (list (vector 1 st-proc-arg)) (make-chan 1))
+          ) ;lambda
+        ) ;st-catch-msg
+      ) ;msg
+     ) ;
+  (check (and (string? msg) (string-contains? msg "argument 1") #t) => #t)
+) ;let
+
+;; 正常复合数据实参不受影响
+(let ((ch (make-chan 1)))
+  (spawn-task (lambda (xs v) (+ (car xs) (vector-ref v 1)))
+    (list '(1 2) (vector 10 20))
+    ch
+  ) ;spawn-task
+  (check (chan-recv! ch 2000) => '(ok 21))
+) ;let
+
+;; 11. 不可序列化自由变量被丢弃时，worker 侧 unbound-variable 富化说明原因。
+;; 信封仍是长度 3 的 (error tag args)，tag 仍是 unbound-variable。
+
+(let ((ch (make-chan 1)))
+  (let ((offset 5) (fn-var (lambda (n) (+ n 100))))
+    (spawn-task (lambda () (+ offset (fn-var 1))) '() ch)
+  ) ;let
+  (let* ((r (chan-recv! ch 2000 #f)) (args (task-result-error-args r)))
+    (check (task-result-error-tag r) => 'unbound-variable)
+    (check (string? (car args)) => #t)
+    (check (string-contains? (car args) "fn-var") => #t)
+    (check (string-contains? (car args) "not serializable") => #t)
+    (check (list-ref args 1) => 'fn-var)
+    (check (list-ref args 2) => 'procedure)
+  ) ;let*
+) ;let
+
+;; 顶层自递归函数：worker 侧报 unbound-variable 时同样富化说明 self-rec 未运输
+
+(define (st-self-rec n)
+  (if (= n 0) 0 (+ 1 (st-self-rec (- n 1))))
+) ;define
+
+(let ((ch (make-chan 1)))
+  (spawn-task (lambda () (st-self-rec 3)) '() ch)
+  (let* ((r (chan-recv! ch 2000 #f)) (args (task-result-error-args r)))
+    (check (task-result-error-tag r) => 'unbound-variable)
+    (check (list-ref args 1) => 'st-self-rec)
+    (check (list-ref args 2) => 'procedure)
+  ) ;let*
+) ;let
+
+;; 主会话与 worker 都不存在的符号：保持原始 unbound-variable 消息模板，不被富化
+(let ((ch (make-chan 1)))
+  (spawn-task/source '(lambda () st-undefined-symbol-xyz) (rootlet) '() ch)
+  (let* ((r (chan-recv! ch 2000 #f)) (args (task-result-error-args r)))
+    (check (task-result-error-tag r) => 'unbound-variable)
+    (check (string-contains? (car args) "unbound variable ~S") => #t)
+  ) ;let*
+) ;let
 
 (check-report)
