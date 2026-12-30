@@ -20,7 +20,11 @@
 ;; 仅通过内部接口 %go-active-worker-count（由 (liii go internal scheduler)
 ;; 提供）观测，不从 (liii go) 公开导出。
 
-(import (liii check) (liii go) (liii time) (only (liii go internal scheduler) %go-active-worker-count))
+(import (liii check)
+  (liii go)
+  (liii time)
+  (only (liii go internal scheduler) %go-active-worker-count)
+) ;import
 
 (check-set-mode! 'report-failed)
 

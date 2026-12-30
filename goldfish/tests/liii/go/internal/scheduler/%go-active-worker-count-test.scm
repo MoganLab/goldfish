@@ -19,7 +19,10 @@
 ;; 线程池按需创建：只有派发后台任务后才会真正创建 worker 会话，
 ;; 因此该值通常小于等于 go-worker-count 返回的配置上限。
 
-(import (liii check) (liii go) (only (liii go internal scheduler) %go-active-worker-count))
+(import (liii check)
+  (liii go)
+  (only (liii go internal scheduler) %go-active-worker-count)
+) ;import
 
 (check-set-mode! 'report-failed)
 
@@ -27,6 +30,7 @@
 (check (<= 0 (%go-active-worker-count) (go-worker-count)) => #t)
 
 (define out-ch (make-chan 1))
+
 (define (report-count ch)
   (chan-send! ch 'done)
 ) ;define
