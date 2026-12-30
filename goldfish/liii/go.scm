@@ -390,7 +390,8 @@
                                               (pair? (cdr args))
                                               (symbol? (cadr args))
                                               (assq (cadr args) drop-list)
-                                              (not (defined? (cadr args)))
+                                              (not (defined? (cadr args)
+                                                     (rootlet)))
                                               (cadr args))))
                                (if hit-sym
                                  (let ((reason (cdr (assq hit-sym drop-list))))

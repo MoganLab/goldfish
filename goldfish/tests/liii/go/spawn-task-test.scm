@@ -251,4 +251,17 @@
   ) ;let*
 ) ;let
 
+;; dropped 过程名与 worker 诊断 handler 内部局部绑定同名（如 loop、xs、tag、args、drop-list）
+;; 不应被 (defined? ...) 误判为 worker 已定义，仍应富化说明未运输原因。
+(for-each
+  (lambda (name)
+    (let ((ch (make-chan 1)))
+      (let ((env (inlet name (lambda () 1))))
+        (spawn-task/source `(lambda () (,name)) env '() ch))
+      (let* ((r (chan-recv! ch 5000 #f)) (args (task-result-error-args r)))
+        (check (task-result-error-tag r) => 'unbound-variable)
+        (check (list-ref args 1) => name)
+        (check (list-ref args 2) => 'procedure))))
+  '(loop xs tag args drop-list))
+
 (check-report)
