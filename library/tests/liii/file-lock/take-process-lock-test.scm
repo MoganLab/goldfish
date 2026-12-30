@@ -136,6 +136,15 @@
       (check (run-attempt data-dir) => "locked")
     ) ;let*
 
+    (let* ((lock (take-process-lock "服务" data-dir))
+           (lock-path (path-join data-dir "服务.lock"))
+           (metadata (g_file_lock_read_metadata (path->string lock-path)))
+          ) ;
+      (check-true (path-file? lock-path))
+      (check (car (string-split metadata #\newline)) => (number->string (getpid)))
+      (file-lock-release! lock)
+    ) ;let*
+
     (let* ((holder (start-holder data-dir)))
       (check (run-attempt data-dir) => "busy")
       (check-true (string-contains? (run-timeout-attempt data-dir 20)
@@ -179,6 +188,20 @@
   ) ;lambda
   "goldfish-file-lock-test-"
 ) ;with-temp-dir
+
+;; 32768 UTF-8 bytes fit in the Windows buffer as UTF-16, but not as a single filename.
+(let ((path (string-append (make-string 32765 #\a) "锁")))
+  (check-catch 'os-error (file-lock-acquire path))
+  (check-false (g_file_lock_read_metadata path))
+) ;let
+
+(when (os-windows?)
+  ;; 32768 UTF-16 units leave no room for the terminator, so conversion must fail.
+  (let ((path (make-string 32768 #\a)))
+    (check-catch 'os-error (file-lock-acquire path))
+    (check-catch 'os-error (g_file_lock_read_metadata path))
+  ) ;let
+) ;when
 
 (check-catch 'type-error (file-lock-acquire 42))
 (check-catch 'type-error (file-lock-acquire "x" "bad"))

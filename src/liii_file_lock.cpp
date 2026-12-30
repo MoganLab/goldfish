@@ -154,14 +154,12 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
   const char* path= s7_string (path_arg);
 #ifdef TB_CONFIG_OS_WINDOWS
   wchar_t wide_path[32768];
-  int     path_len= static_cast<int> (s7_string_length (path_arg));
-  if (MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, path, path_len, wide_path,
+  if (MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide_path,
                            static_cast<int> (sizeof (wide_path) / sizeof (wide_path[0]))) == 0) {
     int error_code= static_cast<int> (GetLastError ());
     delete lock;
     return file_lock_os_error (sc, "file-lock-acquire: invalid UTF-8 path", error_code);
   }
-  wide_path[path_len]= L'\0';
   lock->file= CreateFileW (wide_path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                            OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
   if (lock->file == INVALID_HANDLE_VALUE) {
@@ -385,14 +383,12 @@ f_file_lock_read_metadata (s7_scheme* sc, s7_pointer args) {
   return s7_f (sc);
 #elif defined(TB_CONFIG_OS_WINDOWS)
   wchar_t wide_path[32768];
-  int     path_len= static_cast<int> (s7_string_length (path_arg));
-  if (MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, path, path_len, wide_path,
+  if (MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide_path,
                            static_cast<int> (sizeof (wide_path) / sizeof (wide_path[0]))) == 0) {
     return file_lock_os_error (sc, "file-lock: invalid metadata path", static_cast<int> (GetLastError ()));
   }
-  wide_path[path_len]= L'\0';
-  HANDLE file        = CreateFileW (wide_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+  HANDLE file= CreateFileW (wide_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                            FILE_ATTRIBUTE_NORMAL, nullptr);
   if (file == INVALID_HANDLE_VALUE) return s7_f (sc);
   LARGE_INTEGER position;
   position.QuadPart= 1;
