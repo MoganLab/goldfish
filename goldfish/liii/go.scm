@@ -201,16 +201,38 @@
       ) ;cond
     ) ;define
 
-    (define (%go-check-args args param-names api)
-      (let ((visited (%go-make-visited-table)))
+    (define (%go-args-have-keyword? args)
+      (let loop
+        ((as args))
+        (cond ((not (pair? as)) #f)
+              ((keyword? (car as)) #t)
+              (else (loop (cdr as)))
+        ) ;cond
+      ) ;let
+    ) ;define
+
+    (define (%go-check-args args lambda-list api)
+      (let* ((visited (%go-make-visited-table))
+             (info (if (null? lambda-list) (cons '() #f) (%go-binding-info lambda-list)))
+             (fixed-names (car info))
+             (rest-name (cdr info))
+             ;; 当实参中包含 keyword 对象时，lambda* keyword 参数会重排位置绑定，
+             ;; 无法按位置稳定关联形参名，统一省略名称避免错误诊断。
+             (uncertain? (%go-args-have-keyword? args))
+            ) ;
         (let loop
-          ((as args) (ps param-names) (i 1))
+          ((as args) (ps fixed-names) (i 1))
           (when (pair? as)
-            (%go-check-arg-val (car as) api i (and (pair? ps) (car ps)) visited)
-            (loop (cdr as) (if (pair? ps) (cdr ps) '()) (+ i 1))
+            (let ((pname
+                    (if uncertain? #f (cond ((pair? ps) (car ps)) (rest-name rest-name) (else #f)))
+                  ) ;pname
+                 ) ;
+              (%go-check-arg-val (car as) api i pname visited)
+              (loop (cdr as) (if (pair? ps) (cdr ps) '()) (+ i 1))
+            ) ;let
           ) ;when
         ) ;let
-      ) ;let
+      ) ;let*
     ) ;define
 
     (define (%go-fire-and-forget fn . args)
@@ -219,7 +241,7 @@
       ) ;if
       (let ((src (procedure-source fn)))
         (%go-check-args args
-          (if (and (pair? src) (pair? (cdr src))) (%go-param-names (cadr src)) '())
+          (if (and (pair? src) (pair? (cdr src))) (cadr src) '())
           'go
         ) ;%go-check-args
         (if (pair? src)
@@ -335,6 +357,26 @@
              ) ;let
             ) ;
             (else '())
+      ) ;cond
+    ) ;define
+
+    ;; 解析 lambda 源码参数列表的绑定信息，返回 (fixed-names . rest-name)。
+    ;; fixed-names 是按位置绑定的形参名（含 lambda* 的 (name default) 取 name），
+    ;; rest-name 是尾随 rest 形参名（如 (a b . rest) 中的 rest，或 (lambda args ...) 的 args），
+    ;; 没有 rest 形参时为 #f。rest-name 仅在确为 dotted rest 时存在；
+    ;; lambda* 的 keyword 参数属于位置/默认绑定，不计为 rest。
+    (define (%go-binding-info args)
+      (cond ((null? args) (cons '() #f))
+            ((symbol? args) (cons '() args))
+            ((pair? args)
+             (let ((rest (%go-binding-info (cdr args))))
+               (cons
+                 (cons (if (pair? (car args)) (car (car args)) (car args)) (car rest))
+                 (cdr rest)
+               ) ;cons
+             ) ;let
+            ) ;
+            (else (cons '() #f))
       ) ;cond
     ) ;define
 
@@ -487,10 +529,7 @@
         (unless (pair? src)
           (type-error "spawn-task: cannot extract source code from procedure" f)
         ) ;unless
-        (%go-check-args args
-          (if (pair? (cdr src)) (%go-param-names (cadr src)) '())
-          'spawn-task
-        ) ;%go-check-args
+        (%go-check-args args (if (pair? (cdr src)) (cadr src) '()) 'spawn-task)
         (%go-ship-apply src (funclet f) args ch)
       ) ;let
     ) ;define
@@ -516,7 +555,7 @@
         (type-error "spawn-task/source: fourth argument must be a channel" ch)
       ) ;unless
       (%go-check-args args
-        (if (and (pair? src) (pair? (cdr src))) (%go-param-names (cadr src)) '())
+        (if (and (pair? src) (pair? (cdr src))) (cadr src) '())
         'spawn-task/source
       ) ;%go-check-args
       (%go-ship-apply src env args ch)
