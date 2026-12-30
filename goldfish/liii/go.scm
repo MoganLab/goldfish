@@ -117,9 +117,9 @@
     ) ;define
 
     ;; 按身份（eq?）记录已访问的 pair / vector，避免环形结构死循环与共享子结构指数级展开。
-    ;; 哈希函数恒为 0，由 eq? 做桶内比较，从而支持环形对象作为键。
+    ;; 使用原生 eq? 哈希表（按对象地址哈希），既支持环形对象作为键，又避免碰撞链退化。
     (define (%go-make-visited-table)
-      (s7-make-hash-table 64 (cons eq? (lambda (x) 0)))
+      (s7-make-hash-table 64 eq?)
     ) ;define
 
     (define (%go-visited? ht val)
