@@ -183,4 +183,42 @@
   ) ;let*
 ) ;let
 
+;; 12. 环形与共享结构实参：预检按身份追踪已访问对象，不死循环、不指数爆炸。
+
+(let ((ch (make-chan 1)) (c (cons 42 '())))
+  (set-cdr! c c)
+  (spawn-task (lambda (xs) (car xs)) (list c) ch)
+  (check (chan-recv! ch 5000 #f) => '(ok 42))
+) ;let
+
+(let ((ch (make-chan 1)) (v (vector 77 #f)))
+  (vector-set! v 1 v)
+  (spawn-task (lambda (v) (vector-ref v 0)) (list v) ch)
+  (check (chan-recv! ch 5000 #f) => '(ok 77))
+) ;let
+
+(let ((ch (make-chan 1)))
+  (let loop
+    ((i 0) (sub '(1 2)))
+    (if (= i 24)
+      (spawn-task (lambda (xs) (pair? xs)) (list sub) ch)
+      (loop (+ i 1) (list sub sub))
+    ) ;if
+  ) ;let
+  (check (chan-recv! ch 5000 #f) => '(ok #t))
+) ;let
+
+;; 虚部（improper list）尾部的不可序列化值仍会被预检拦截
+(let ((c (cons 1 st-proc-arg)))
+  (check
+    (string?
+      (st-catch-msg
+        (lambda () (spawn-task (lambda (x) x) (list c) (make-chan 1)))
+      ) ;st-catch-msg
+    ) ;string?
+    =>
+    #t
+  ) ;check
+) ;let
+
 (check-report)

@@ -116,7 +116,17 @@
       ) ;cond
     ) ;define
 
-    (define (%go-check-arg-val val api index param-name)
+    ;; 按身份（eq?）记录已访问的 pair / vector，避免环形结构死循环与共享子结构指数级展开。
+    ;; 哈希函数恒为 0，由 eq? 做桶内比较，从而支持环形对象作为键。
+    (define (%go-make-visited-table)
+      (s7-make-hash-table 64 (cons eq? (lambda (x) 0)))
+    ) ;define
+
+    (define (%go-visited? ht val)
+      (hash-table-contains? ht val)
+    ) ;define
+
+    (define (%go-check-arg-val val api index param-name visited)
       (let ((reason (%go-transport-reason val)))
         (when reason
           (error 'type-error
@@ -146,26 +156,39 @@
        ((pair? val)
         (let loop
           ((xs val))
-          (cond ((pair? xs) (%go-check-arg-val (car xs) api index param-name) (loop (cdr xs)))
-                ((not (null? xs)) (%go-check-arg-val xs api index param-name))
+          (cond ((not (pair? xs))
+                 (unless (null? xs)
+                   (%go-check-arg-val xs api index param-name visited)
+                 ) ;unless
+                ) ;
+                ((not (%go-visited? visited xs))
+                 (hash-table-set! visited xs #t)
+                 (%go-check-arg-val (car xs) api index param-name visited)
+                 (loop (cdr xs))
+                ) ;
           ) ;cond
         ) ;let
        ) ;
        ((vector? val)
-        (for-each (lambda (x) (%go-check-arg-val x api index param-name))
-          (vector->list val)
-        ) ;for-each
+        (unless (%go-visited? visited val)
+          (hash-table-set! visited val #t)
+          (for-each (lambda (x) (%go-check-arg-val x api index param-name visited))
+            (vector->list val)
+          ) ;for-each
+        ) ;unless
        ) ;
       ) ;cond
     ) ;define
 
     (define (%go-check-args args param-names api)
-      (let loop
-        ((as args) (ps param-names) (i 1))
-        (when (pair? as)
-          (%go-check-arg-val (car as) api i (and (pair? ps) (car ps)))
-          (loop (cdr as) (if (pair? ps) (cdr ps) '()) (+ i 1))
-        ) ;when
+      (let ((visited (%go-make-visited-table)))
+        (let loop
+          ((as args) (ps param-names) (i 1))
+          (when (pair? as)
+            (%go-check-arg-val (car as) api i (and (pair? ps) (car ps)) visited)
+            (loop (cdr as) (if (pair? ps) (cdr ps) '()) (+ i 1))
+          ) ;when
+        ) ;let
       ) ;let
     ) ;define
 
