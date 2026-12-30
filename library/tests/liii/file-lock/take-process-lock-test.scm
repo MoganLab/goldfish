@@ -7,7 +7,19 @@
 ;;
 ;; 参数
 ;; ----
-;; name : string? lock name; data-dir : string? lock directory.
+;; name : string? lock name. Must be a non-empty filename component: it must
+;;        not contain '/', '\\' or NUL bytes. On Windows it additionally must
+;;        not contain ':' (to avoid drive-relative path hazards); ':' remains
+;;        legal on POSIX.
+;; data-dir : string? lock directory.
+;; timeout-ms : exact non-negative integer (default 0).
+;;
+;; 错误处理
+;; ----
+;; type-error  -- name is not a string, or data-dir is not a string, or
+;;                 timeout-ms is not an exact integer.
+;; value-error -- name is a string but is empty or contains '/', '\\', ':'
+;;                 (Windows only) or a NUL byte; or timeout-ms is negative.
 ;;
 ;; 返回值
 ;; ----
@@ -162,10 +174,10 @@
            (link-path (path->string (path-join data-dir "nul.lock")))
           ) ;
       (path-write-text (path victim) "victim-content")
-      (check-catch 'type-error
+      (check-catch 'value-error
         (take-process-lock (string-append "victim" (string (integer->char 0))) data-dir)
       ) ;check-catch
-      (check-catch 'type-error
+      (check-catch 'value-error
         (take-process-lock (string-append "nul" (string (integer->char 0))) data-dir)
       ) ;check-catch
       (check (path-read-text (path victim)) => "victim-content")
@@ -180,6 +192,8 @@
             ) ;
         (path-write-text (path target) "sentinel-data")
         (run (list "ln" "-s" target link-path) :timeout 5000)
+        (unless (path-exists? (path link-path))
+          (error 'test-setup "unable to create symlink for symlink-rejection test"))
         (check-catch 'os-error (take-process-lock "sym" data-dir))
         (check-catch 'os-error (file-lock-acquire link-path))
         (check (path-read-text (path target)) => "sentinel-data")
@@ -208,11 +222,30 @@
 (check-catch 'value-error (file-lock-acquire "x" -1))
 (check-catch 'type-error (file-lock-release! #f))
 (check-catch 'type-error (take-process-lock 42 "dir"))
-(check-catch 'type-error (take-process-lock "a/b" "dir"))
-(check-catch 'type-error (take-process-lock "D:server" "dir"))
-(check-catch 'type-error (take-process-lock "C:" "dir"))
-(check-catch 'type-error
+(check-catch 'value-error (take-process-lock "a/b" "dir"))
+(check-catch 'value-error (take-process-lock "a\\b" "dir"))
+(check-catch 'value-error
   (take-process-lock (string-append "a" (string (integer->char 0)) "b") "dir"))
+(check-catch 'value-error (take-process-lock "" "dir"))
 (check-catch 'value-error (take-process-lock "server" "dir" -1))
+
+(when (os-windows?)
+  ;; On Windows a ':' in the name would collide with drive-relative paths.
+  (check-catch 'value-error (take-process-lock "D:server" "dir"))
+  (check-catch 'value-error (take-process-lock "C:" "dir"))
+) ;when
+
+(unless (os-windows?)
+  ;; On POSIX ':' is a legal filename character and must still be accepted.
+  (with-temp-dir
+    (lambda (data-dir)
+      (let ((lock (take-process-lock "db:primary" data-dir)))
+        (check-true (not (not lock)))
+        (file-lock-release! lock)
+      ) ;let
+    ) ;lambda
+    "goldfish-file-lock-colon-test-"
+  ) ;with-temp-dir
+) ;unless
 
 (check-report)

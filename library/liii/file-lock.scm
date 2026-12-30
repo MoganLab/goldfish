@@ -80,19 +80,29 @@
     ) ;define
 
     (define (%valid-lock-name? name)
-      (and (string? name)
-        (not (string-null? name))
-        (not (string-contains? name "/"))
-        (not (string-contains? name "\\"))
-        (not (string-contains? name ":"))
-        (not (string-index name %nul-char))
-      ) ;and
+      (if (not (string? name))
+        (values #f "name must be a string")
+        (cond ((string-null? name) (values #f "name must not be empty"))
+              ((string-contains? name "/") (values #f "name must not contain '/'"))
+              ((string-contains? name "\\") (values #f "name must not contain '\\\\'"))
+              ((and (os-windows?) (string-contains? name ":"))
+               (values #f "name must not contain ':' on Windows")
+              ) ;
+              ((string-index name %nul-char) (values #f "name must not contain NUL bytes"))
+              (else (values #t #f))
+        ) ;cond
+      ) ;if
     ) ;define
 
     (define* (take-process-lock name data-dir (timeout-ms 0))
-      (unless (%valid-lock-name? name)
-        (type-error "take-process-lock: name must be a non-empty filename component")
-      ) ;unless
+      (let-values (((ok reason) (%valid-lock-name? name)))
+        (unless ok
+          (if (string? name)
+            (value-error (string-append "take-process-lock: " reason))
+            (type-error "take-process-lock: name must be a string")
+          ) ;if
+        ) ;unless
+      ) ;let-values
       (unless (string? data-dir)
         (type-error "take-process-lock: data-dir must be a string")
       ) ;unless

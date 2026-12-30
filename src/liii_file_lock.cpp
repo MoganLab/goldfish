@@ -181,12 +181,21 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
                                ERROR_ACCESS_DENIED);
   }
 #else
+  struct stat pre_st;
+  if (lstat (path, &pre_st) == 0 && !S_ISREG (pre_st.st_mode)) {
+    delete lock;
+    return file_lock_os_error (sc, "file-lock-acquire: lock file must be a regular file (not a symlink or special file)",
+                               EINVAL);
+  }
   int open_flags= O_RDWR | O_CREAT;
 #ifdef O_CLOEXEC
   open_flags|= O_CLOEXEC;
 #endif
 #ifdef O_NOFOLLOW
   open_flags|= O_NOFOLLOW;
+#endif
+#ifdef O_NONBLOCK
+  open_flags|= O_NONBLOCK;
 #endif
   lock->fd= open (path, open_flags, 0666);
   if (lock->fd < 0) {
@@ -238,9 +247,19 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
       lock->locked= true;
       return s7_make_c_object (sc, file_lock_type_tag (sc), lock);
     }
-    int  error_code = errno;
-    bool interrupted= (error_code == EINTR);
-    if (!interrupted && error_code != EACCES && error_code != EWOULDBLOCK && error_code != EAGAIN) {
+    int error_code= errno;
+    if (error_code == EINTR) {
+      // A signal interrupted the syscall; retry immediately without
+      // consuming any of the wait budget, so a spurious EINTR can never
+      // turn a successful acquisition into a bogus timeout.
+      if (std::chrono::steady_clock::now () >= deadline) {
+        file_lock_handle_close (lock);
+        delete lock;
+        return s7_f (sc);
+      }
+      continue;
+    }
+    if (error_code != EACCES && error_code != EWOULDBLOCK && error_code != EAGAIN) {
       file_lock_handle_close (lock);
       delete lock;
       return file_lock_os_error (sc, "file-lock-acquire: unable to lock file", error_code);
@@ -388,8 +407,18 @@ f_file_lock_read_metadata (s7_scheme* sc, s7_pointer args) {
     return file_lock_os_error (sc, "file-lock: invalid metadata path", static_cast<int> (GetLastError ()));
   }
   HANDLE file= CreateFileW (wide_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                            FILE_ATTRIBUTE_NORMAL, nullptr);
+                            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
   if (file == INVALID_HANDLE_VALUE) return s7_f (sc);
+  BY_HANDLE_FILE_INFORMATION info;
+  if (!GetFileInformationByHandle (file, &info)) {
+    int error_code= static_cast<int> (GetLastError ());
+    CloseHandle (file);
+    return s7_f (sc);
+  }
+  if ((info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) != 0) {
+    CloseHandle (file);
+    return s7_f (sc);
+  }
   LARGE_INTEGER position;
   position.QuadPart= 1;
   if (!SetFilePointerEx (file, position, nullptr, FILE_BEGIN)) {
@@ -410,6 +439,12 @@ f_file_lock_read_metadata (s7_scheme* sc, s7_pointer args) {
 #ifdef O_CLOEXEC
   open_flags|= O_CLOEXEC;
 #endif
+#ifdef O_NOFOLLOW
+  open_flags|= O_NOFOLLOW;
+#endif
+#ifdef O_NONBLOCK
+  open_flags|= O_NONBLOCK;
+#endif
   int fd= open (path, open_flags);
   if (fd < 0) return s7_f (sc);
 #ifndef O_CLOEXEC
@@ -420,6 +455,16 @@ f_file_lock_read_metadata (s7_scheme* sc, s7_pointer args) {
     return file_lock_os_error (sc, "file-lock: unable to prevent metadata inheritance", error_code);
   }
 #endif
+  struct stat st;
+  if (fstat (fd, &st) != 0) {
+    int error_code= errno;
+    close (fd);
+    return file_lock_os_error (sc, "file-lock: unable to inspect metadata file", error_code);
+  }
+  if (!S_ISREG (st.st_mode)) {
+    close (fd);
+    return s7_f (sc);
+  }
   while (length < sizeof (content) - 1) {
     ssize_t count= pread (fd, content + length, sizeof (content) - 1 - length, static_cast<off_t> (length + 1));
     if (count < 0 && errno == EINTR) continue;
