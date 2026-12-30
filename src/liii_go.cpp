@@ -397,8 +397,12 @@ SelectWaiter::wake_and_notify () {
   {
     std::lock_guard<std::mutex> lk (wake_mtx);
     ready.store (true, std::memory_order_relaxed);
-    gate   = fiber_gate;
-    gate_id= fiber_gate_id;
+    // 单次消费：取出后立即解除绑定，后续并发唤醒只置 ready 不再重复 fire
+    if (fiber_gate && fiber_gate_id >= 0) {
+      gate         = std::move (fiber_gate);
+      gate_id      = fiber_gate_id;
+      fiber_gate_id= -1;
+    }
   }
   cv.notify_one ();
   if (gate && gate_id >= 0) {
@@ -1722,6 +1726,10 @@ public:
       {
         std::lock_guard<std::mutex> lk (w.wake_mtx);
         w.ready.store (false, std::memory_order_relaxed);
+        // 重新探测即开始新一轮挂起：解除上一轮 gate 绑定，避免自身探测提交
+        // （finish_commit -> wake_and_notify）向已恢复的协程发送残留唤醒。
+        w.fiber_gate.reset ();
+        w.fiber_gate_id= -1;
       }
       std::shuffle (poll_order.begin (), poll_order.end (), rng ());
       if (probe_all_locked ()) {
@@ -1773,10 +1781,7 @@ public:
   // 清理全部登记、取消未完成的 Pending，填充结果并释放载荷缓冲。
   // 返回后 SelectWaitOp 仍可被析构（release_buffers 幂等）。
   void finish (s7_scheme* sc, SelectOutcome& out) {
-    {
-      std::lock_guard<std::mutex> lk (w.wake_mtx);
-      w.fiber_gate_id= -1; // 完成后不再向 gate 发送事件，避免残留唤醒
-    }
+    w.disarm_wakeup (); // 完成后不再向 gate 发送事件，避免残留唤醒
     deregister_all ();
     if (is_selected ()) fill_winner (sc, out);
     if (!is_selected ()) w.cancel ();
@@ -1984,25 +1989,41 @@ raise_info_from_outcome (const SelectOutcome& out) {
   return info;
 }
 
-// 为准备挂起的等待对象绑定本轮的 (gate, id) 并注册超时定时器。
+// 等待对象绑定本轮 (gate, id) 后注册原 deadline 的超时定时器（每次重新挂起最多一个有效绑定）。
 // 定时器到点只做 w.cancel()（CAS Pending -> Cancelled）：若外部正在提交（Committing）
 // 或已提交（Selected），CAS 失败，超时自动放弃，由提交方获胜；反之超时先赢，
 // 后续外部配对因 state 非 Pending 无法取得 Committing 令牌，保证至多一次交付。
 static void
-arm_select_op_wakeup (std::shared_ptr<SelectWaitOp> op, std::shared_ptr<GoGate> gate, int64_t id) {
-  {
-    std::lock_guard<std::mutex> lk (op->w.wake_mtx);
-    op->w.fiber_gate   = std::move (gate);
-    op->w.fiber_gate_id= id;
-  }
-  op->handle_timeout (op->timeout_ms > 0 && std::chrono::steady_clock::now () >= op->deadline);
-  if (!op->is_terminal () && op->timeout_ms > 0) {
+schedule_select_op_timeout (std::shared_ptr<SelectWaitOp> op) {
+  if (op->timeout_ms > 0 && !op->is_terminal ()) {
     std::weak_ptr<SelectWaitOp> weak_op= op;
     GoTimer::instance ().schedule_callback (op->deadline, [weak_op] () {
       if (auto p= weak_op.lock ()) {
         p->w.cancel ();
       }
     });
+  }
+}
+
+// 首次挂起与唤醒重入共用同一推进循环：
+//   step 探测/登记 → handle_timeout 按原 deadline 裁决 → arm_wakeup 原子绑定 gate。
+// arm_wakeup 返回 false 表示 step 与 arm 之间到达了未消费的通知或外部正在提交，
+// 此时立即重新探测而不挂起，杜绝携带未消费通知进入睡眠造成的丢失唤醒。
+// 返回 nullptr 表示已达终态（结果写入 out），非空则为本轮待挂起的 (op) 句柄。
+static s7_pointer
+advance_select_op_to_park (s7_scheme* sc, std::shared_ptr<SelectWaitOp> op, std::shared_ptr<GoGate> gate, int64_t id,
+                           SelectOutcome& out) {
+  while (true) {
+    op->step ();
+    op->handle_timeout (op->timeout_ms > 0 && std::chrono::steady_clock::now () >= op->deadline);
+    if (op->is_terminal ()) {
+      op->finish (sc, out);
+      return nullptr;
+    }
+    if (op->w.arm_wakeup (gate, id)) {
+      schedule_select_op_timeout (op);
+      return s7_list (sc, 1, make_select_op_object (sc, op));
+    }
   }
 }
 
@@ -2041,19 +2062,7 @@ f_select_op (s7_scheme* sc, s7_pointer args) {
       out.err_arg = init_err.err_arg;
     }
     else {
-      op->step ();
-      if (op->is_selected () || op->is_cancelled ()) {
-        op->finish (sc, out);
-      }
-      else {
-        arm_select_op_wakeup (op, get_go_gate (sc, gate_arg), s7_integer (id_arg));
-        if (op->is_terminal ()) {
-          op->finish (sc, out);
-        }
-        else {
-          handle= s7_list (sc, 1, make_select_op_object (sc, op));
-        }
-      }
+      handle= advance_select_op_to_park (sc, op, get_go_gate (sc, gate_arg), s7_integer (id_arg), out);
     }
   }
 
@@ -2092,16 +2101,7 @@ f_select_poll (s7_scheme* sc, s7_pointer args) {
   s7_pointer    handle= nullptr;
   {
     auto op= get_select_op (sc, op_arg);
-    op->step ();
-    if (!op->is_terminal ()) {
-      arm_select_op_wakeup (op, get_go_gate (sc, gate_arg), s7_integer (id_arg));
-    }
-    if (op->is_terminal ()) {
-      op->finish (sc, out);
-    }
-    else {
-      handle= s7_list (sc, 1, make_select_op_object (sc, op));
-    }
+    handle = advance_select_op_to_park (sc, op, get_go_gate (sc, gate_arg), s7_integer (id_arg), out);
   }
 
   if (out.closed_send) {
