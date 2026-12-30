@@ -184,8 +184,8 @@ f_file_lock_acquire (s7_scheme* sc, s7_pointer args) {
   struct stat pre_st;
   if (lstat (path, &pre_st) == 0 && !S_ISREG (pre_st.st_mode)) {
     delete lock;
-    return file_lock_os_error (sc, "file-lock-acquire: lock file must be a regular file (not a symlink or special file)",
-                               EINVAL);
+    return file_lock_os_error (
+        sc, "file-lock-acquire: lock file must be a regular file (not a symlink or special file)", EINVAL);
   }
   int open_flags= O_RDWR | O_CREAT;
 #ifdef O_CLOEXEC
