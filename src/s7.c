@@ -201,7 +201,7 @@ void s7_show_full_stack(s7_scheme *sc);
 
 
 
-#include "s7_if_part_002.h"
+#include "s7_debug_stack_accessors.h"
 #include "s7_macro_part2_06.h"
 s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
 
