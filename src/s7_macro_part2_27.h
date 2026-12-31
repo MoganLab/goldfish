@@ -79,9 +79,6 @@
  *         promise.scm has tests, provide for local?
  *         #;<> is supposed to return nothing(?), what is #;#;? #;3 reads more than it should
  *
- * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
- *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
- *
  * [do_tree again -- instrumented...]
  *
  * old, maybe someday:

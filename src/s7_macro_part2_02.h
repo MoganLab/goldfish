@@ -36,8 +36,6 @@
  * and we use these predefined macros: __cplusplus, _MSC_VER, __GNUC__, __clang__, __ANDROID__
  *
  * if WITH_SYSTEM_EXTRAS is 1 (default is 1 unless _MSC_VER), various OS and file related functions are included.
- * if you want this file to compile into a stand-alone interpreter, define WITH_MAIN,
- *   to use nrepl also define WITH_NOTCURSES
  *
  * -O3 is often slower than -O2 (at least according to callgrind)
  * -march=native seems to improve tree-vectorization which is important in Snd
