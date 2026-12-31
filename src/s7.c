@@ -2098,15 +2098,6 @@ s7_pointer s7i_star_profile_out_fn(s7_scheme *sc, s7_pointer args) { return g_pr
 
 /* -------------------------------- s7_free -------------------------------- */
 
-/* -------------------------------- repl -------------------------------- */
-#ifndef USE_SND
-  #define USE_SND 0
-#endif
-#ifndef WITH_MAIN
-  #define WITH_MAIN 0
-#endif
-
-#include "s7_if_part_007.h"
 #include "s7_macro_part2_27.h"
 #include "s7_public_api.h"
 #include "s7_inline_public_api.h"
