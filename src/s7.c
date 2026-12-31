@@ -2146,5 +2146,7 @@ s7_pointer s7i_star_profile_out_fn(s7_scheme *sc, s7_pointer args) { return g_pr
 #include "s7_if_part_007.h"
 #line 10388
 #include "s7_macro_part2_27.h"
+#include "s7_public_api.h"
+#include "s7_inline_public_api.h"
 #include "s7_inline_field_bridges.h"
 #line 12549

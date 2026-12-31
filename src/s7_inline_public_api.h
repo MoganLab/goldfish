@@ -1,42 +1,4 @@
-#include "s7_internal.h"
-
-#define TRACK(Sc) do {} while (0)
-void call_c_object_frees(s7_scheme *sc);
-#include "s7_public_api.h"
-#include "s7_gc.h"
-#include "s7_port.h"
-#include "s7_object_sequence.h"
-#include "s7_list_core.h"
-#include "s7_stacktrace.h"
-#include "s7_error.h"
-#if WITH_HISTORY
-s7_pointer history_cons(s7_scheme *sc_, s7_pointer code_, s7_pointer args_);
-#else
-#define history_cons(Sc, Code, Args) Code
-#endif
-
-
-
-
-
-
-
-void clear_all_optimizations(s7_scheme *sc, s7_pointer p);
-#define push_stack_op(Sc, Op)                   push_stack(Sc, Op, Sc->unused, Sc->unused)
-#undef safe_print
-#define safe_print(Code) do { \
-  bool _Old_Open_ = sc->has_openlets, _Old_Stop_ = sc->stop_at_error; \
-  sc->has_openlets = false; sc->stop_at_error = false; \
-  Code; \
-  sc->stop_at_error = _Old_Stop_; sc->has_openlets = _Old_Open_; \
-} while (0)
-#define display_truncated(Obj) string_value(object_to_string_truncated(sc, Obj))
-#define s7_integer_clamped_if_gmp(Sc, P) s7i_integer_clamped_if_gmp(Sc, P)
-void remove_from_heap(s7_scheme *sc, s7_pointer x);
-
-
-
-/* Functions migrated from src/s7.c */
+/* Public API entry wrappers in main TU (same linkage and external visibility; prototypes in s7_public_api.h). */
 s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer let)
 {
   declare_jump_info();
