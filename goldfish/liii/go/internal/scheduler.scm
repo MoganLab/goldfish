@@ -24,7 +24,7 @@
   (export spawn-fiber fiber-yield! fiber-scheduler-run! %go-active-worker-count
     %fiber-chan-send! %fiber-chan-recv! %fiber-chan-send-timeout!
     %fiber-chan-recv-timeout! %fiber-select %set-scheduler-idle-return!
-    %fiber-can-suspend? %run-worker-task %drain-suspended!
+    %fiber-can-suspend? %ready-queue-empty? %run-worker-task %drain-suspended!
   ) ;export
   (begin
     (define (%go-active-worker-count)
@@ -62,6 +62,14 @@
       ;; 被后续任务/%drain-suspended! 在另一任务帧上恢复，违反该前提；
       ;; 仅主会话（park 模式）下调度器帧随挂起一起驻留，允许协程级挂起。
       (and *scheduler-return* *scheduler-idle-park*)
+    ) ;define
+
+    (define (%ready-queue-empty?)
+      ;; 当前就绪队列是否为空。worker 会话下决定带 timeout 的 chan 操作
+      ;; 是挂起协程还是回退阻塞 C 原语：仅当没有其它就绪 fiber 时才回退阻塞，
+      ;; 避免物理阻塞 worker 线程卡住本可并发运行的同会话 fiber
+      ;; （同会话 fiber 间 rendezvous、并发超时等场景）。
+      (list-queue-empty? *ready-queue*)
     ) ;define
 
     (define (enqueue-fiber! thunk)
