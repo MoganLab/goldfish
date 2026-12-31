@@ -57,19 +57,25 @@
 (chan-send! ch5 '(bogus))
 (check-catch 'type-error (task-result-recv! ch5))
 
-;; 6. 重抛时过程名里的 ~ 不应成为格式指令；用完整参数模拟未捕获错误的输出。
+;; 6. 通道被关闭且无结果交付（返回 eof-object）时抛 value-error 明确指出未收到结果
+
+(define ch6 (make-chan 1))
+(chan-close! ch6)
+(check-catch 'value-error (task-result-recv! ch6))
+
+;; 7. 重抛时过程名里的 ~ 不应成为格式指令；用完整参数模拟未捕获错误的输出。
 (let ((ch (make-chan 1)) (foo~ (lambda (x) x)))
   (spawn-task (lambda () (foo~ 1)) '() ch)
   (catch #t
-    (lambda ()
-      (task-result-recv! ch 5000)
-      (check #f => #t)
-    ) ;lambda
+    (lambda () (task-result-recv! ch 5000) (check #f => #t))
     (lambda (tag args)
       (check tag => 'unbound-variable)
       (check (cadr args) => 'foo~)
       (check (caddr args) => 'procedure)
-      (check (string-contains? (apply format #f args) "unbound variable foo~ on worker") => #t)
+      (check (string-contains? (apply format #f args) "unbound variable foo~ on worker")
+        =>
+        #t
+      ) ;check
     ) ;lambda
   ) ;catch
 ) ;let

@@ -64,7 +64,7 @@ bin/gf doc "函数名"
 - `spawn-task/source` - spawn-task 的源码级变体，自由变量在调用方给定的捕获环境中解析
 - `task-result-ok?` / `task-result-error?` - 任务结果信封谓词
 - `task-result-value` / `task-result-error-tag` / `task-result-error-args` - 结果访问器
-- `task-result-recv!` - 接收并拆包结果 channel，任务出错时重抛原异常
+- `task-result-recv!` - 接收并拆包结果 channel，任务出错时重抛原异常；若结果 channel 已关闭且无未消费信封（收到 eof-object），抛出明确的 value-error 指出未收到结果
 - `go-worker-count` - 查询 worker 线程池配置上限（等于硬件核心数）
 
 源码运输限制与报错：
@@ -79,6 +79,10 @@ bin/gf doc "函数名"
   （且该符号在 worker 会话未定义），错误信封的 `args` 首元素改写为说明该符号在主会话不可序列化、
   未被运输及修复建议的消息（附带符号名、原因与原错误参数列表）。
   结果信封形状仍为 `(ok value)` / `(error tag args)`，`tag` 仍为 `unbound-variable`。
+- 变量遮蔽隔离与投递保证：`spawn-task` 自动捕获的自由变量在 worker 内仅作用于用户过程调用本体，
+  向 worker 注入的代码与信封投递、错误富化逻辑均使用独立 gensym 绑定，
+  因此即使捕获名为 `list`、`chan-send!`、`catch`、`assq` 等关键字，亦不会遮蔽投递与富化代码，
+  保证信封必然送回结果 channel。
 
 ### 三、内部库（不属于公开 API）
 

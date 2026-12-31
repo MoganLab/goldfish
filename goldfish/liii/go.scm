@@ -327,6 +327,12 @@
        ((and (pair? r) (eq? (car r) 'error) (pair? (cdr r)))
         (apply error (cadr r) (caddr r))
        ) ;
+       ((eof-object? r)
+        (error 'value-error
+          "task-result-recv!: channel closed without delivering a result"
+          r
+        ) ;error
+       ) ;
        (else (error 'type-error "task-result-recv!: invalid result object" r))
       ) ;cond
     ) ;define
@@ -577,23 +583,40 @@
     ;; worker 侧报 unbound-variable 且符号在 worker 会话未定义时，若该符号在主会话
     ;; 存在但因不可序列化被丢弃（dropped），改写错误消息指明原因；tag 保持
     ;; unbound-variable，信封仍为 (error tag args)。
+    ;;
+    ;; 为防止捕获的用户自由变量（如 list、chan-send!、catch、assq 等）遮蔽
+    ;; worker 侧的信封构造与结果投递代码，%go-spawn 传入的 bindings 统一使用
+    ;; gensym。用户的自由变量在独立的内层 let 中恢复，该内层 let 仅包裹目标
+    ;; 过程调用本身；结果信封封装与 chan-send! 在用户绑定作用域外执行。
     (define (%go-ship-apply src env args ch)
       (let* ((libs (%go-active-libs))
              (free (%go-free-vars src env))
              (captured (car free))
              (dropped (cdr free))
-             ;; 参数名用 gensym，避免与用户捕获的自由变量重名
+             ;; 参数名与捕获变量名在 worker 侧统一用 gensym，避免与任何库符号或
+             ;; 投递代码用到的名字冲突
              (arg-names (map (lambda (a) (gensym "go-arg")) args))
+             (cap-gensyms (map (lambda (c) (gensym "go-cap")) captured))
              (ch-sym (gensym "spawn-task-ch"))
              (drop-sym (gensym "spawn-task-dropped"))
-             (names (append arg-names (map car captured) (list ch-sym drop-sym)))
+             (res-sym (gensym "spawn-task-res"))
+             (names (append arg-names cap-gensyms (list ch-sym drop-sym)))
              (vals (append args (map cdr captured) (list ch dropped)))
+             ;; 内层 let 仅把用户的原符号绑定为对应的 gensym 值，只包裹用户代码调用
+             (user-bindings (map list (map car captured) cap-gensyms))
+             (user-eval
+               (if (null? user-bindings)
+                 `(,src ,@arg-names)
+                 `(let ,user-bindings (,src ,@arg-names))
+               ) ;if
+             ) ;user-eval
              (code
                `(catch #t
                   (lambda ,()
                     (begin
                       ,@(%go-worker-prelude libs)
-                      (chan-send! ,ch-sym (list 'ok (,src ,@arg-names)))))
+                      (let ((,res-sym ,user-eval))
+                        (chan-send! ,ch-sym (list 'ok ,res-sym)))))
                   (lambda (tag args) ,(%go-worker-handler-code ch-sym drop-sym)))
              ) ;code
             ) ;
