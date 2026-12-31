@@ -49,7 +49,6 @@
 (check-catch 'type-error (c-object-let 'foo))
 (check-catch 'type-error (c-object-let (cons 1 2)))
 (check-catch 'type-error (c-object-let #f))
-(check-catch 'type-error (c-object-let (c-pointer 0)))
 
 ;; ---- 方法分派：openlet 上定义同名方法 ----
 

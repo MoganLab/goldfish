@@ -21,4 +21,8 @@ gf doc liii/ffi "函数名"
 - `c-object-type` - 返回 C 对象（c-object）的类型标签
 
 ### 二、C 指针
+- `c-pointer` - 由整数地址构造 C 指针（c-pointer），可附带类型、附加信息与弱引用字段
 - `c-pointer?` - 判断对象是否为 C 指针（c-pointer），可附带类型标记判断
+- `c-pointer-type` - 返回 C 指针的类型标记字段
+- `c-pointer-info` - 返回 C 指针的附加信息字段
+- `c-pointer->list` - 将 C 指针转换为 `(地址 类型标记 附加信息)` 列表
