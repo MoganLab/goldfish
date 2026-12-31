@@ -1,3 +1,3 @@
 (define-library (liii ffi)
-  (export c-object?)
+  (export c-object? c-object-type)
 ) ;define-library
