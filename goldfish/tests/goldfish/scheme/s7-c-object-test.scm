@@ -1,6 +1,6 @@
 ;; c-object-type, c-object-let, c-object-set-let
-;; S7 内置的 C Object 字段访问原语（c-object? 的用例已迁移至 (liii s7) 的
-;; s7-c-object? 单元测试）。
+;; S7 内置的 C Object 字段访问原语（c-object? 的用例已迁移至 (liii ffi) 的
+;; c-object? 单元测试）。
 ;;
 ;; 语法
 ;; ----

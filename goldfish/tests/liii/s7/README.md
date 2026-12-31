@@ -64,6 +64,3 @@ gf doc liii/s7 "函数名"
 
 ### 三、优化与调试
 - `s7-optimize` - S7 底层代码优化与调试辅助函数
-
-### 四、对象与类型
-- `s7-c-object?` - S7 原生 c-object 类型判断谓词（直接导出 `c-object?`）
