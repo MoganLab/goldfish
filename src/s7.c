@@ -412,7 +412,7 @@ bool is_negative(s7_scheme *sc, s7_pointer x);
 
 /* for g_log, we also need round. this version is from stackoverflow, see also r5rs_round below */
 
-#include "s7_if_part_005.h"
+#include "s7_complex_compat.h"
 
 #ifdef __OpenBSD__
   /* openbsd's builtin versions of these functions are not usable */
