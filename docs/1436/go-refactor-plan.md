@@ -182,11 +182,14 @@ bin/gf check --changed-since=main
    - **实参不可序列化预检**：`go` / `spawn-task` / `spawn-task/source` 在 spawn 前对过程、宏、syntax、未定义值（含嵌套在 pair / vector 内的值）抛出 `type-error`，消息指明 API 名、参数序号、形参名（可得时）与原因；`spawn-task/source` 对 `src` 符号形参名不可知时省略形参名。
    - **丢弃自由变量的错误富化**：`%go-free-vars` 返回 `(captured . dropped)`，把主会话存在但不可序列化的自由变量及原因（`procedure` / `macro` / `syntax`）运输到 worker；worker 侧 `catch` handler 仅在 `tag` 为 `unbound-variable`、错误参数中出现该符号且该符号在 worker 会话 `defined?` 为假时，改写消息模板（`tag` 仍为 `unbound-variable`，信封仍为长度 3 的 `(error tag args)`）。库函数因 worker prelude / rootlet 可解析，不会触发误报。
    - 未做：`go`（fire-and-forget）的自由变量捕获 / stderr 富化（维持 `go` 宏「不捕获自由变量」语义，见第 6 节待定决策）。
+5. **捕获自由变量遮蔽 worker 结果投递（已完成，P2-5）**。
+   - **问题**：`spawn-task` / `spawn-task/source` 自动捕获的用户自由变量（如 `list`、`chan-send!`、`catch`、`assq` 等）此前直接按用户符号名注入外层 `let`，会遮蔽 worker 的信封组装与发送代码，导致任务无法交付结果、主会话永久死等（仅 stderr 一行 worker error）。
+   - **修复**：`%go-ship-apply` 注入 worker 的 bindings 统一使用 gensym；用户自由变量收拢在内层独立 `let` 中，且仅包裹用户过程调用本身；结果信封封装与投递在内层 `let` 外部执行；同时 `task-result-recv!` 增强对 `eof-object` 的校验，对提前关闭且未收录结果的 channel 抛明确的 `value-error`。
 
 ## 6. 待定决策
 
 1. **`(liii go)` 的定位**：通用 CSP 标准库（保守削）还是 gfcode 私有运行时（可大刀阔斧）。
-   - 通用 CSP 库 → `chan-*` 协议与 `select` 完整语法不动（与 `go-refactor-design.md` 第 7 节「不改 select 语法」一致），P1 即第 4 节已执行的清理，风险低。
+   - 通用 CSP 库 → `chan-*` 协议与 `select` 完整语法不动（与 `go-refactor-design.md` 第 7 节「不改 select 语法」一致），P1 即第 4 节已执行的清理，风险低。当前按此保守定位执行。
    - gfcode 私有运行时 → 可把 `select` 收敛到 gfcode 实际使用的 recv+body 子集、进一步削 `chan-*` 冷门参数形式；但这属于「重塑」而非「清理」，建议单独立项，不要塞进 P1。削 `chan-recv!` / `chan-send!` 参数形式或 `chan-try-recv!` default 协议会直接破坏 gfcode（84 / 293 / 356 处调用）。
 2. **是否重做真正的任务取消**：`context` 目前只是「到点/被取消就 close 的 channel」，没有任何取消语义。若将来需要，应作为新特性设计（context 传播进 `spawn-task`、worker 侧可观察、任务可被中止），而不是保留旧 context。
 3. **`go` 是否支持捕获自由变量 / 回传结果**：决定 P2 的统一方向。
