@@ -1,4 +1,4 @@
-/* Inline TU chunk 5 moved verbatim from src/s7.c.
+/* Inline translation-unit fragment: s7_inline_set_closure_exec.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
 #line 5828
 {

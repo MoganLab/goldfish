@@ -1,4 +1,4 @@
-/* Inline TU chunk 3 moved verbatim from src/s7.c.
+/* Inline translation-unit fragment: s7_inline_equal_hooks.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
 #line 3471
 #line 3540 "s7.c"
