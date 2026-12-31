@@ -50,6 +50,9 @@ void s7_lookup_memo_free(s7_scheme *sc);
 void s7_lookup_memo_gc_clear(s7_scheme *sc);
 void s7_lookup_memo_invalidate_let(s7_scheme *sc, s7_pointer let);
 
+/* declared here so s7i_lookup_inline does not rely on include order on non-GCC compilers */
+s7_pointer unbound_variable(s7_scheme *sc, s7_pointer sym);
+
 static inline s7_pointer
 s7i_lookup_memo_scan (const s7_pointer symbol, s7_pointer let, s7_lookup_memo_entry *e) {
   for (s7_pointer cur = let; cur; cur = let_outlet(cur)) {
