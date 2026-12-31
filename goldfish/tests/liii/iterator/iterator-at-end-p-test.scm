@@ -51,5 +51,13 @@
 
 (check-catch 'type-error (iterator-at-end? 123))
 (check-catch 'type-error (iterator-at-end? '()))
+(check-catch 'type-error (iterator-at-end? "abc"))
+(check-catch 'type-error (iterator-at-end? (inlet)))
+
+(check
+  (iterator-at-end? (openlet (inlet 'iterator-at-end? (lambda args #t))))
+  =>
+  #t
+) ;check
 
 (check-report)
