@@ -1,3 +1,18 @@
+/* s7.c - Goldfish Scheme core evaluator entry and same-TU inline composition unit.
+ *
+ * Architecture (issue [1435] s7.c split):
+ *   1. Independent translation units: 116 src/s7_*.c modules (registered in xmake.lua)
+ *      hold migrated cohesive function families, each with a pure-prototype header
+ *      src/s7_<module>.h included below.
+ *   2. Same-TU inline fragments: functions tightly coupled to the evaluator inner loop
+ *      (op_* executors, eval, recursive call helpers, field bridges) remain in THIS
+ *      translation unit to preserve LTO inlining and static linkage, stored verbatim in
+ *      src/s7_inline_*.h and included inline at their original positions.
+ *   3. Preprocessor fragments: local macro blocks and balanced conditional blocks live in
+ *      src/s7_macro_part2_*.h and src/s7_if_part_*.h, included inline at original positions.
+ *   4. Bridge functions (s7i_*): expose static internals of this translation unit to the
+ *      sibling modules; keep single definitions and original names (function-pointer ==).
+ */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -11,7 +26,7 @@
 #    include "mus-config.h"
 #endif
 #include "s7_macro_part2_02.h"
-#include "s7_tu_part_01.h"
+#include "s7_inline_core_types.h"
 #line 1115
 s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len); /* calls new_symbol */
 #include "s7_internal_macros.h"
@@ -284,7 +299,7 @@ static bool symbol_is_in_small_symbol_set_1(s7_scheme *sc, s7_pointer sym, const
 }
 
 #endif
-#include "s7_tu_part_02.h"
+#include "s7_inline_sym_let_helpers.h"
 #line 2065
 {
 #if WITH_GCC
@@ -628,11 +643,9 @@ s7_pointer g_length(s7_scheme *sc, s7_pointer args);
 
 #define g_copy s7_copy
 
-static void check_for_substring_temp(s7_scheme *sc, s7_pointer expr);
 #include "s7_macro_part2_12.h"
 #line 2717
 #include "s7_internal_macros.h"
-static s7_pointer pair_iterate_1(s7_scheme *sc, s7_pointer iter);
 
 
 
@@ -1121,7 +1134,7 @@ bool op_implicit_c_object_ref_a(s7_scheme *sc);
 #line 3469
 bool is_sequence_b(s7_pointer seq) {return(is_simple_sequence(seq));}
 #include "s7_macro_part2_18.h"
-#include "s7_tu_part_03.h"
+#include "s7_inline_equal_hooks.h"
 #line 3527
 
 #include "s7_internal_macros.h"
@@ -1360,11 +1373,11 @@ static inline s7_pointer op_lambda_unchecked(s7_scheme *sc, s7_pointer code)
   return(make_closure_gc_checked(sc, cadr(code), cddr(code), T_CLOSURE | ((arity < 0) ? T_COPY_ARGS : 0), arity));
 }
 #include "s7_macro_part2_22.h"
-#include "s7_tu_part_04.h"
+#include "s7_inline_let_exec.h"
 #line 5828
-#include "s7_tu_part_05.h"
+#include "s7_inline_set_closure_exec.h"
 #line 7756
-#include "s7_tu_part_06.h"
+#include "s7_inline_closure_star_helpers.h"
 #line 8101
 {
   sc->rec_stack = make_simple_vector(sc, INITIAL_RECUR_STACK_SIZE);
@@ -1373,9 +1386,9 @@ static inline s7_pointer op_lambda_unchecked(s7_scheme *sc, s7_pointer code)
   sc->rec_loc = 0;
 }
 #include "s7_macro_part2_26.h"
-#include "s7_tu_part_07.h"
+#include "s7_inline_rec_exec.h"
 #line 9280
-#include "s7_tu_part_08.h"
+#include "s7_inline_eval_loop.h"
 #line 11167
 {
   /* most of init_rootlet (the built-in  functions for example), could be shared by all s7 instances.
@@ -2133,5 +2146,5 @@ s7_pointer s7i_star_profile_out_fn(s7_scheme *sc, s7_pointer args) { return g_pr
 #include "s7_if_part_007.h"
 #line 10388
 #include "s7_macro_part2_27.h"
-#include "s7_tu_part_09.h"
+#include "s7_inline_field_bridges.h"
 #line 12549

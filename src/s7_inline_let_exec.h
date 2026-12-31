@@ -1,4 +1,4 @@
-/* Inline TU chunk 4 moved verbatim from src/s7.c.
+/* Inline translation-unit fragment: s7_inline_let_exec.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
 #line 4819
 #line 4856 "s7.c"

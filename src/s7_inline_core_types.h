@@ -1,4 +1,4 @@
-/* Inline TU chunk 1 moved verbatim from src/s7.c.
+/* Inline translation-unit fragment: s7_inline_core_types.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
 #line 77
 #line 124 "s7.c"

@@ -1,4 +1,4 @@
-/* Inline TU chunk 8 moved verbatim from src/s7.c.
+/* Inline translation-unit fragment: s7_inline_eval_loop.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
 #line 9280
 {

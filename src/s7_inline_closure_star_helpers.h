@@ -1,4 +1,4 @@
-/* Inline TU chunk 6 moved verbatim from src/s7.c.
+/* Inline translation-unit fragment: s7_inline_closure_star_helpers.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
 #line 7756
 {
