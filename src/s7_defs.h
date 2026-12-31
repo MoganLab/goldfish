@@ -1198,6 +1198,7 @@ struct s7_scheme {
   const char *big_symbol_set_func, *small_symbol_set_func;
 #endif
   s7_int baffle_ctr, map_call_ctr;
+  void *lookup_memo_table;
   s7_pointer default_random_state;
 
   s7_pointer sort_body, sort_begin, sort_v1, sort_v2;

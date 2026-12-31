@@ -181,6 +181,7 @@ s7_scheme *s7_init(void)
   pthread_mutex_unlock(&init_lock);
 #endif
   sc = (s7_scheme *)Calloc(1, sizeof(s7_scheme)); /* not malloc! */
+  s7_lookup_memo_init(sc);
 #if S7_DEBUGGING || ((DISABLE_FILE_OUTPUT || POINTER_32) && (!WITH_GCC))
 #if S7_DEBUGGING || ((DISABLE_FILE_OUTPUT || POINTER_32) && (!WITH_GCC))
   if (!s7i_get_cur_sc()) s7i_set_original_cur_sc(sc);
@@ -858,6 +859,7 @@ void s7_free(s7_scheme *sc)
   if (sc == s7i_get_cur_sc()) s7i_restore_cur_sc();
 #endif
 #endif
+  s7_lookup_memo_free(sc);
   free(sc);
 }
 
