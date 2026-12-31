@@ -17,7 +17,13 @@
 ;;
 ;; 说明
 ;; ----
-;; 参数非迭代器时抛出 type-error。
+;; 1. 参数非迭代器时抛出 type-error。
+;; 2. 与 `eof-object?` 的区别：`iterator-at-end?` 接收迭代器，在读取之前判断
+;;    迭代器是否已耗尽；`eof-object?` 接收 `iterate` 返回的值，判断该值是否为
+;;    EOF 对象。注意部分序列（如非空列表）取走最后一个元素后尚未确认结束，
+;;    此时 `iterator-at-end?` 仍为 #f，需再读取一次得到 EOF 后才变为 #t。
+;;
+;; 参见: gf doc liii/iterator "iterate"
 
 (import (liii check) (liii iterator))
 
@@ -43,7 +49,7 @@
   (check (iterator-at-end? it) => #t)
 ) ;let
 
-(check (catch 'type-error (lambda () (iterator-at-end? 123)) (lambda args #t)) => #t)
-(check (catch 'type-error (lambda () (iterator-at-end? '())) (lambda args #t)) => #t)
+(check-catch 'type-error (iterator-at-end? 123))
+(check-catch 'type-error (iterator-at-end? '()))
 
 (check-report)
