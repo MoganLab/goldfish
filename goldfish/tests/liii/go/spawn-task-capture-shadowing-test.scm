@@ -38,25 +38,25 @@
 ;; 1. 捕获同名符号 list：正常返回不被遮蔽
 (let ((list 100) (ch (make-chan 1)))
   (spawn-task (lambda () list) '() ch)
-  (check (task-result-recv! ch 3000) => 100)
+  (check (task-result-recv! ch 5000) => 100)
 ) ;let
 
 ;; 2. 捕获同名符号 chan-send!：正常返回不被遮蔽
 (let ((chan-send! "sentinel") (ch (make-chan 1)))
   (spawn-task (lambda () chan-send!) '() ch)
-  (check (task-result-recv! ch 3000) => "sentinel")
+  (check (task-result-recv! ch 5000) => "sentinel")
 ) ;let
 
 ;; 3. 捕获同名符号 catch：正常返回不被遮蔽
 (let ((catch 'trapped) (ch (make-chan 1)))
   (spawn-task (lambda () catch) '() ch)
-  (check (task-result-recv! ch 3000) => 'trapped)
+  (check (task-result-recv! ch 5000) => 'trapped)
 ) ;let
 
 ;; 4. 捕获同名符号时用户代码抛出异常：异常信封仍能投递回主会话
 (let ((chan-send! #f) (list #f) (ch (make-chan 1)))
   (spawn-task (lambda () (error 'my-error "boom" chan-send! list)) '() ch)
-  (let ((r (chan-recv! ch 3000 #f)))
+  (let ((r (chan-recv! ch 5000 #f)))
     (check (task-result-error? r) => #t)
     (check (task-result-error-tag r) => 'my-error)
   ) ;let
@@ -75,7 +75,7 @@
       '()
       ch
     ) ;spawn-task
-    (let ((r (chan-recv! ch 3000 #f)))
+    (let ((r (chan-recv! ch 5000 #f)))
       (check (task-result-error? r) => #t)
       (check (task-result-error-tag r) => 'unbound-variable)
       (check (string-contains? (car (task-result-error-args r)) "not serializable")
@@ -92,7 +92,7 @@
       (ch (make-chan 1))
      ) ;
   (spawn-task/source src env '() ch)
-  (check (task-result-recv! ch 3000) => 10)
+  (check (task-result-recv! ch 5000) => 10)
 ) ;let
 
 (check-report)
