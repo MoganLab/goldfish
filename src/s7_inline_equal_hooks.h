@@ -607,7 +607,7 @@ gc_list_t *call_c_object_frees(s7_scheme *sc)
  *   I think the least affected tests are able to use opt_info optimization which makes everything local?
  */
 
-#include "s7_if_part_006.h"
+#include "s7_debug_slot_lookup.h"
 
 #define s_lookup(Sc, Sym, Expr) lookup(Sc, Sym)
 #define g_lookup(Sc, Sym, Expr) lookup_global(Sc, Sym)
