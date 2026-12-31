@@ -30,6 +30,7 @@
       %fiber-chan-recv!
       %fiber-chan-send-timeout!
       %fiber-chan-recv-timeout!
+      %fiber-can-suspend?
       %fiber-select
     ) ;only
   ) ;import
@@ -44,16 +45,32 @@
     (define chan-send!
       (case-lambda
        ((ch val) (%fiber-chan-send! ch val))
-       ((ch val timeout-ms) (%fiber-chan-send-timeout! ch val timeout-ms))
+       ((ch val timeout-ms)
+        ;; 仅在调度器帧随挂起驻留的主会话走协程级挂起；worker 会话
+        ;; （idle-return）下回退阻塞 C 原语，否则挂起的 continuation 会跨
+        ;; 任务帧重放，提前触发 dynamic-wind 收尾（#2036 引入的回归）。
+        (if (%fiber-can-suspend?)
+          (%fiber-chan-send-timeout! ch val timeout-ms)
+          (g_chan-send! ch val timeout-ms)
+        ) ;if
+       ) ;
       ) ;case-lambda
     ) ;define
 
     (define chan-recv!
       (case-lambda
        ((ch) (%fiber-chan-recv! ch))
-       ((ch timeout-ms) (%fiber-chan-recv-timeout! ch timeout-ms 'timeout))
+       ((ch timeout-ms)
+        (if (%fiber-can-suspend?)
+          (%fiber-chan-recv-timeout! ch timeout-ms 'timeout)
+          (g_chan-recv! ch timeout-ms 'timeout)
+        ) ;if
+       ) ;
        ((ch timeout-ms default-val)
-        (%fiber-chan-recv-timeout! ch timeout-ms default-val)
+        (if (%fiber-can-suspend?)
+          (%fiber-chan-recv-timeout! ch timeout-ms default-val)
+          (g_chan-recv! ch timeout-ms default-val)
+        ) ;if
        ) ;
       ) ;case-lambda
     ) ;define

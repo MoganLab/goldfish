@@ -109,24 +109,42 @@
   (check (drain-test-gate) => 0)
 ) ;let
 
-;; 3. 复用 %fiber-select 的带 timeout chan-recv! / chan-send! 不遗留 gate 事件
-(let ((ch (make-chan 1)) (got #f))
+;; 3. worker 会话（idle-return）下带 timeout 的 chan-recv! / chan-send! 回退阻塞 C 原语，
+;;    不挂起协程、不让 fiber-scheduler-run! 提前返回、不遗留 gate 事件。
+;;    回退理由：idle-return 会话调度器空闲即返回 C++ 层，fiber 挂起后其所属
+;;    调度器帧已结束，跨任务帧恢复 continuation 会重放挂起点之前的代码
+;;    （v18.11.91 由 #2036 引入，gfcode bash 工具因此报 exit code 137）。
+(let ((ch (make-chan 1)) (got #f) (returned-early #f))
   (drain-test-gate)
-  (run-one-fiber (lambda () (set! got (chan-recv! ch 5000 'timeout))))
-  (check (drain-test-gate) => 0)
   (chan-try-send! ch 'timed-hello)
-  (fiber-scheduler-run!)
+  ;; 缓冲通道已有值：g_chan-recv! 立即返回，fiber 不挂起，scheduler 不提前返回
+  (run-one-fiber (lambda () (set! got (chan-recv! ch 5000 'timeout)) (set! returned-early #f))
+  ) ;run-one-fiber
   (check got => 'timed-hello)
   (check (drain-test-gate) => 0)
 ) ;let
 (let ((ch (make-chan 1)) (got #f))
   (drain-test-gate)
-  (chan-send! ch 'seed)
-  (run-one-fiber (lambda () (set! got (chan-send! ch 'timed-send 5000))))
+  (chan-try-send! ch 'seed)
+  ;; 先腾空缓冲位，使 g_chan-send! 能立即成功而不阻塞
   (check (chan-try-recv! ch) => 'seed)
-  (fiber-scheduler-run!)
+  (run-one-fiber (lambda () (set! got (chan-send! ch 'timed-send 5000))))
   (check got => #t)
   (check (chan-try-recv! ch) => 'timed-send)
+  (check (drain-test-gate) => 0)
+) ;let
+;; 超时边界：空通道短超时，g_chan-recv! 阻塞到点返回 default，fiber 不挂起
+(let ((ch (make-chan 0)) (got #f))
+  (drain-test-gate)
+  (run-one-fiber (lambda () (set! got (chan-recv! ch 40 'to))))
+  (check got => 'to)
+  (check (drain-test-gate) => 0)
+) ;let
+;; 超时边界：无缓冲通道无接收者短超时，g_chan-send! 阻塞到点返回 #f
+(let ((ch (make-chan 0)) (got #f))
+  (drain-test-gate)
+  (run-one-fiber (lambda () (set! got (chan-send! ch 'x 40))))
+  (check got => #f)
   (check (drain-test-gate) => 0)
 ) ;let
 
