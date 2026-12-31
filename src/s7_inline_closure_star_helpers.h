@@ -219,7 +219,6 @@ static s7_pointer g_report_missed_calls(s7_scheme *sc, s7_pointer args)
 #else
 #define tick_tc(Sc, Op)
 #endif
-#include "s7_macro_part2_25.h"
 #line 8083 "s7.c"
 #ifndef INITIAL_RECUR_STACK_SIZE
   #define INITIAL_RECUR_STACK_SIZE 1024  /* stack max size 39 in s7test.scm, 1001 trec, 513 c, 100 b */

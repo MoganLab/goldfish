@@ -914,7 +914,6 @@ s7_pointer wrap_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
   sc->slot_wrappers = cdr(sc->slot_wrappers);
   return(wrapped_slot);
 }
-#include "s7_macro_part2_03.h"
 #line 1067 "s7.c"
 s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let);
 
