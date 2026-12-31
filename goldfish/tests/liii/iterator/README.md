@@ -19,3 +19,4 @@ gf doc liii/iterator "函数名"
 - `iterate` - 返回迭代器的下一个元素，耗尽后返回 `eof-object`
 - `make-iterator` - 为序列创建迭代器
 - `iterator-at-end?` - 判断迭代器是否已到达末尾
+- `iterator-sequence` - 返回迭代器正在遍历的原始序列对象
