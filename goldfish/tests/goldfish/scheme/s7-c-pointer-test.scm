@@ -1,10 +1,9 @@
-;; c-pointer, c-pointer?, c-pointer-type, c-pointer-info, c-pointer-weak1/2, c-pointer->list
-;; S7 内置的 C 指针对象原语。
+;; c-pointer, c-pointer-type, c-pointer-info, c-pointer-weak1/2, c-pointer->list
+;; S7 内置的 C 指针对象原语（c-pointer? 的用例已迁移至 (liii ffi) 的 c-pointer? 单元测试）。
 ;;
 ;; 语法
 ;; ----
 ;; (c-pointer int [type [info [weak1 [weak2]]]])
-;; (c-pointer? obj [type])
 ;; (c-pointer-type obj)
 ;; (c-pointer-info obj)
 ;; (c-pointer-weak1 obj)
@@ -24,39 +23,19 @@
 ;;
 ;; 返回值
 ;; ----
-;; c-pointer?            => boolean?
 ;; c-pointer-type/info   => 指针对应字段（默认 #f）
 ;; c-pointer-weak1/2     => 弱引用字段（默认 #f）
-;; c-pointer->list        => (list address type info)
+;; c-pointer->list       => (list address type info)
 ;;
 ;; 说明
 ;; ----
 ;; 这些原语用于在 Scheme 中持有不透明的 C 指针并访问其 type/info/weak 字段。
 ;; 当参数不是 c-pointer 且所属对象定义了同名方法时，会走方法分派；否则报
-;; type-error。本测试在拆分 s7.c 的 C Pointer 访问模块前建立回归基线，
-;; 覆盖构造、类型判断、字段访问、弱引用、列表转换、异常与方法分派。
+;; type-error。本测试保留字段访问、弱引用、列表转换、异常与方法分派的回归基线。
 
 (import (liii check))
 
 (check-set-mode! 'report-failed)
-
-;; ---- 基础构造与类型判断 ----
-
-(check (c-pointer? (c-pointer 0)) => #t)
-(check (c-pointer? (c-pointer 123)) => #t)
-(check (c-pointer? 123) => #f)
-(check (c-pointer? "abc") => #f)
-(check (c-pointer? 'foo) => #f)
-(check (c-pointer? (cons 1 2)) => #f)
-(check (c-pointer? (inlet)) => #f)
-(check (c-pointer? #f) => #f)
-
-;; ---- 带类型的类型判断 ----
-
-(check (c-pointer? (c-pointer 123 'foo) 'foo) => #t)
-(check (c-pointer? (c-pointer 123 'foo) 'bar) => #f)
-(check (c-pointer? (c-pointer 123) 'foo) => #f)
-(check (c-pointer? (c-pointer 123 'foo) #f) => #f)
 
 ;; ---- c-pointer-type ----
 
@@ -117,11 +96,6 @@
 (define o-weak2 (openlet (inlet 'c-pointer-weak2 (lambda args 'w2))))
 (check (c-pointer-weak2 o-weak2) => 'w2)
 
-;; 无方法且非 c-pointer 的 openlet：c-pointer? 返回 #f（不报错）
-
-(define o-plain (openlet (inlet 'x 1)))
-(check (c-pointer? o-plain) => #f)
-
 ;; ---- 优化路径：(let? (c-pointer-weak1 ...)) 等同于类型判断 ----
 ;; 该路径在 s7 优化器中对 c-pointer-weak1 特殊处理，必须保持等价。
 
@@ -131,11 +105,5 @@
   =>
   #t
 ) ;check
-
-;; ---- c-pointer? 带 type 参数与 c-pointer-type 的一致性 ----
-
-(define p-typed (c-pointer 123 'foo 'bar))
-(check (c-pointer? p-typed (c-pointer-type p-typed)) => #t)
-(check (c-pointer? p-typed 'other) => #f)
 
 (check-report)
