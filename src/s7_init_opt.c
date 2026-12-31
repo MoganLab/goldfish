@@ -14,7 +14,7 @@ s7_pointer op_recur_if_a_a_if_a_l2a_opa_l2aq(s7_scheme *sc, s7_pointer code);
 #include "s7_gc.h"
 #include "s7_continuation.h"
 #include "s7_vector_core.h"
-#include "library_liii_random.h"
+#include "s7_liii_random.h"
 #include "s7_arith_add.h"
 #include "s7_arith_submul.h"
 #include "s7_apply.h"

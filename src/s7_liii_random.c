@@ -1,4 +1,4 @@
-/* library_liii_random.c - random and random-state implementations for s7 Scheme interpreter
+/* s7_liii_random.c - random and random-state implementations for s7 Scheme interpreter
  *
  * derived from s7, a Scheme interpreter
  * SPDX-License-Identifier: 0BSD
@@ -8,7 +8,7 @@
 
 #include "s7_internal.h"
 
-#include "library_liii_random.h"
+#include "s7_liii_random.h"
 #include "s7_internal_helpers.h"
 #include "s7_scheme_base.h"
 #include "s7_scheme_let.h"

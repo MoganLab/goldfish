@@ -9,7 +9,7 @@
 #endif
 
 #include "s7_optimizer.h"
-#include "library_liii_random.h"
+#include "s7_liii_random.h"
 #include "s7_internal.h"
 #include "s7_liii_bitwise.h"
 #include "s7_liii_hash_table.h"

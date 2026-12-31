@@ -125,7 +125,7 @@
 /* ---------------------------------------- integer-decode-float ---------------------------------------- */
 
 
-/* random-state and random moved to library_liii_random.c */
+/* random-state and random moved to s7_liii_random.c */
 
 
 

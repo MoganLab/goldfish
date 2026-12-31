@@ -24,7 +24,7 @@
 #include "s7_scheme_let.h"
 #include "s7_scheme_complex.h"
 #include "s7_port.h"
-#include "library_liii_random.h"
+#include "s7_liii_random.h"
 
 #ifndef S7_DEBUGGING
   #define S7_DEBUGGING 0

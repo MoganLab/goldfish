@@ -14,7 +14,7 @@ s7_pointer g_restore_setter(s7_scheme *sc, s7_pointer args);
 #include "s7_symbol.h"
 #include "s7_arith.h"
 #include "s7_arith_submul.h"
-#include "library_liii_random.h"
+#include "s7_liii_random.h"
 #include "s7_arith_add.h"
 #include "s7_tvec_ops.h"
 
