@@ -79,10 +79,10 @@ bin/gf doc "函数名"
   （且该符号在 worker 会话未定义），错误信封的 `args` 首元素改写为说明该符号在主会话不可序列化、
   未被运输及修复建议的消息（附带符号名、原因与原错误参数列表）。
   结果信封形状仍为 `(ok value)` / `(error tag args)`，`tag` 仍为 `unbound-variable`。
-- 变量遮蔽隔离与投递保证：`spawn-task` 自动捕获的自由变量在 worker 内仅作用于用户过程调用本体，
-  向 worker 注入的代码与信封投递、错误富化逻辑均使用独立 gensym 绑定，
-  因此即使捕获名为 `list`、`chan-send!`、`catch`、`assq` 等关键字，亦不会遮蔽投递与富化代码，
-  保证信封必然送回结果 channel。
+- `spawn-task` / `spawn-task/source` 捕获的自由变量在 worker 中仅作用于用户过程调用。
+  即使捕获了 `list`、`chan-send!`、`catch`、`assq` 等同名变量，也不会遮蔽信封封装、投递和错误富化代码。
+  若结果 channel 已关闭或 worker 发送失败，调用方仍可能收不到结果。需要限制等待时间时，
+  请使用 `(task-result-recv! ch timeout-ms)`。
 
 ### 三、内部库（不属于公开 API）
 
