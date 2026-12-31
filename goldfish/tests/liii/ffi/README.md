@@ -18,3 +18,4 @@ gf doc liii/ffi "函数名"
 
 ### 一、C 对象
 - `c-object?` - 判断对象是否为 C 对象（c-object）
+- `c-object-type` - 返回 C 对象（c-object）的类型标签
