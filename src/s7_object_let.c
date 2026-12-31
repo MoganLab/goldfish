@@ -25,7 +25,7 @@
 #include "s7_scheme_complex.h"
 #include "s7_port.h"
 #include "s7_continuation.h"
-#include "library_liii_random.h"
+#include "s7_liii_random.h"
 
 #include "s7_object_let.h"
 

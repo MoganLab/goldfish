@@ -309,7 +309,7 @@ static bool symbol_is_in_small_symbol_set_1(s7_scheme *sc, s7_pointer sym, const
 s7_pointer b_simple_setter(s7_scheme *sc, int32_t typer, s7_pointer args);
 
 #include "s7_continuation.h"
-#include "library_liii_random.h"
+#include "s7_liii_random.h"
 
 
 /* -------------------------------- numbers -------------------------------- */

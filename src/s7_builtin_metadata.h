@@ -707,4 +707,23 @@ in the file, or by the function."
 #define H_autoloader "(*autoload* sym) returns the autoload info for the symbol sym, or #f."
 #define Q_autoloader s7_make_signature(sc, 2, sc->T, sc->is_symbol_symbol)
 
+#define H_random_state                                                                                                 \
+  "(random-state seed (carry plausible-default)) returns a new random number state initialized with 'seed'. \
+Pass this as the second argument to 'random' to get a repeatable random number sequence:\n\
+    (let ((seed (random-state 1234))) (random 1.0 seed))"
+#define Q_random_state s7_make_circular_signature(sc, 1, 2, sc->is_random_state_symbol, sc->is_integer_symbol)
+
+#define H_is_random_state "(random-state? obj) returns #t if obj is a random-state object (from random-state)."
+#define Q_is_random_state sc->pl_bt
+
+#define H_random_state_to_list                                                                                         \
+  "(random-state->list r) returns the random state object as a list.\
+You can later apply random-state to this list to continue a random number sequence from any point."
+#define Q_random_state_to_list s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_random_state_symbol)
+
+#define H_random                                                                                                       \
+  "(random num state) returns a random number of the same type as num between zero and num, equalling num only if "    \
+  "num is zero"
+#define Q_random s7_make_signature(sc, 3, sc->is_number_symbol, sc->is_number_symbol, sc->is_random_state_symbol)
+
 #endif /* S7_BUILTIN_METADATA_H */

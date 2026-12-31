@@ -16,7 +16,7 @@ s7_pointer wrap_real_or_complex(s7_scheme *sc, s7_double rl, s7_double im);
 s7_pointer method_or_bust_with_type_and_loc_pp(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer x1, s7_pointer x2, s7_pointer typ, int32_t num);
 bool is_h_optimized(s7_pointer p);
 
-#include "library_liii_random.h"
+#include "s7_liii_random.h"
 bool is_h_optimized(s7_pointer p);
 extern s7_pointer a_number_string;
 s7_pointer wrap_complex(s7_scheme *sc, s7_double rl, s7_double im);

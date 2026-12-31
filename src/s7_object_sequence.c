@@ -26,7 +26,7 @@ extern s7_pointer a_sequence_string, an_unsigned_byte_string;
 #include "s7_liii_vector.h"
 #include "s7_liii_string.h"
 #include "s7_liii_hash_table.h"
-#include "library_liii_random.h"
+#include "s7_liii_random.h"
 
 /* declarations for s7.c-defined helpers (types fully defined above) */
 s7_pointer make_vector_1(s7_scheme *sc, s7_int len, bool filled, uint8_t typ);
