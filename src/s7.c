@@ -31,7 +31,6 @@
 s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len); /* calls new_symbol */
 #include "s7_internal_macros.h"
 s7_pointer apply_method_closure(s7_scheme *sc, s7_pointer func, s7_pointer args);
-#include "s7_macro_part2_04.h"
 #line 1153
 s7_pointer eof_object = NULL;          /* #<eof> is an entry in the chars array, so it's not a part of sc */
 
@@ -643,7 +642,6 @@ s7_pointer g_length(s7_scheme *sc, s7_pointer args);
 
 #define g_copy s7_copy
 
-#include "s7_macro_part2_12.h"
 #line 2717
 #include "s7_internal_macros.h"
 
@@ -654,7 +652,6 @@ s7_pointer g_length(s7_scheme *sc, s7_pointer args);
 
 s7_pointer starlet_make_iterator(s7_scheme *sc, s7_pointer iter);
 s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
-#include "s7_macro_part2_13.h"
 #line 2823
  s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init)
 {
@@ -679,7 +676,6 @@ s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
 /* -------------------------------- list-ref -------------------------------- */
 
 s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indices);
-#include "s7_macro_part2_14.h"
 #line 2922
 s7_pointer lookup_1(s7_scheme *sc, const s7_pointer symbol);
 s7_pointer s7_length(s7_scheme *sc, s7_pointer obj);
@@ -858,7 +854,6 @@ s7_complex s7_complex_vector_set(s7_pointer vec, s7_int index, s7_complex value)
 /* -------------------------------- vector-length -------------------------------- */
 /* g_vector_length, vector_length_i_7p, vector_length_p_p are now defined in s7_liii_vector.c */
 #endif
-#include "s7_macro_part2_15.h"
 #line 3141
 s7_pointer s7i_set_vector_typer_1(s7_scheme *sc, s7_pointer args)
 {
@@ -1032,7 +1027,6 @@ s7_pointer complex_vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t ar
 {
   return((args == 3) ? sc->cv_set_3 : func);
 }
-#include "s7_macro_part2_16.h"
 #line 3339
 #if !DISABLE_DEPRECATED
 #endif
@@ -1130,7 +1124,6 @@ s7_pointer fallback_set(s7_scheme *sc, s7_pointer args);
 s7_pointer fallback_length(s7_scheme *sc, s7_pointer obj);
 void apply_c_object(s7_scheme *sc);
 bool op_implicit_c_object_ref_a(s7_scheme *sc);
-#include "s7_macro_part2_17.h"
 #line 3469
 bool is_sequence_b(s7_pointer seq) {return(is_simple_sequence(seq));}
 #include "s7_macro_part2_18.h"
@@ -1186,7 +1179,6 @@ typedef bool (*s7_bfunc)(s7_scheme *sc, s7_pointer expr); /* used in eval */
 #include "s7_macro_part2_19.h"
 #line 4551
 void apply_c_rst_no_req_function(s7_scheme *sc);
-#include "s7_macro_part2_20.h"
 #line 4610
 #if !DISABLE_AUTOLOAD
 
@@ -1303,7 +1295,6 @@ bool is_safe_fxable(s7_scheme *sc, s7_pointer p)
     fprintf(stderr, "%s[%d]: omit %s: %s\n", __func__, __LINE__, op_names[optimize_op(p)], display(p));
   return(false);
 }
-#include "s7_macro_part2_21.h"
 #line 4751
 int32_t check_lambda(s7_scheme *sc, s7_pointer form, bool optl);
 
@@ -1385,7 +1376,6 @@ static inline s7_pointer op_lambda_unchecked(s7_scheme *sc, s7_pointer code)
   sc->rec_len = INITIAL_RECUR_STACK_SIZE;
   sc->rec_loc = 0;
 }
-#include "s7_macro_part2_26.h"
 #include "s7_inline_rec_exec.h"
 #line 9280
 #include "s7_inline_eval_loop.h"

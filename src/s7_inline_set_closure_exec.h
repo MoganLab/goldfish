@@ -1007,7 +1007,6 @@ bool copy_if_end_ok(s7_scheme *sc, s7_pointer dest, s7_pointer source, s7_int i,
 	}}
   return(false);
 }
-#include "s7_macro_part2_24.h"
 #line 7161 "s7.c"
 static bool op_f_np_1(s7_scheme *sc)
 {
