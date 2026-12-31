@@ -204,6 +204,5 @@ node tools/s7-split/check_tu.js <repoRoot> <targetRelPath> [headerRelPath] [extr
 | `src/s7_syntax_rules.c`     | glue\_syntax\_rules                                                                                                                 |
 | `src/s7_tc.c`               | opinit\_if\_a\_a\_opla\_laq、opinit\_if\_a\_a\_opl2a\_l2aq、opinit\_if\_a\_a\_opl3a\_l3aq、opinit\_if\_a\_a\_if\_a\_a\_opla\_laq 等 |
 | `src/s7_tvec_ops.c`         | s7i\_univect\_ref\_float、float\_vector\_ref\_p\_pp、s7i\_float\_vector\_ref\_p\_pp、float\_vector\_set\_p\_pip 等                  |
-| `src/s7_vec_api.c`          | s7\_is\_vector、s7\_vector\_length、s7\_int\_vector\_ref、s7\_int\_vector\_set 等                                                   |
-| `src/s7_vec_api2.c`         | s7\_is\_float\_vector、s7\_is\_complex\_vector、s7\_is\_int\_vector、s7\_is\_byte\_vector 等                                        |
+| `src/s7_vec_api.c`          | s7\_is\_vector、s7\_is\_float\_vector、s7\_is\_complex\_vector、s7\_vector\_length、s7\_make\_int\_vector、s7\_int\_vector\_ref、s7\_int\_vector\_set 等 |
 | `src/s7_vector_core.c`      | t\_vector\_setter、typed\_vector\_typer\_symbol、port\_write\_vector\_typer、typed\_vector\_type\_error\_nr 等                      |
