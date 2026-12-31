@@ -1,7 +1,5 @@
 /* Inline translation-unit fragment: s7_inline_let_exec.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
-#line 4819
-#line 4856 "s7.c"
 static bool op_let_unchecked(s7_scheme *sc)     /* not named, but has vars, called from eval if looping via op_let->op_let_1 + unopt'd args */
 {
   const s7_pointer code = cadr(sc->code);
@@ -320,7 +318,6 @@ static void op_let_3a_old(s7_scheme *sc) /* 3 vars, 1 expr in body */
 
 s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer func_name, s7_pointer outer_let);
 #include "s7_macro_part2_23.h"
-#line 5241 "s7.c"
 void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool reversed) /* cdr(form) == sc->code */
 {
   const s7_pointer code = cdr(form);

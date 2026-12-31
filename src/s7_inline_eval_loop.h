@@ -1,6 +1,5 @@
 /* Inline translation-unit fragment: s7_inline_eval_loop.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
-#line 9280
 {
   if (SHOW_EVAL_OPS)
     safe_print(fprintf(stderr, "  eval[%d]: %s%s%s %s %s\n",

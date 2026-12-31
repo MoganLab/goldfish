@@ -1,6 +1,5 @@
 /* Inline translation-unit fragment: s7_inline_closure_star_helpers.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
-#line 7756
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -219,7 +218,6 @@ static s7_pointer g_report_missed_calls(s7_scheme *sc, s7_pointer args)
 #else
 #define tick_tc(Sc, Op)
 #endif
-#line 8083 "s7.c"
 #ifndef INITIAL_RECUR_STACK_SIZE
   #define INITIAL_RECUR_STACK_SIZE 1024  /* stack max size 39 in s7test.scm, 1001 trec, 513 c, 100 b */
 #endif

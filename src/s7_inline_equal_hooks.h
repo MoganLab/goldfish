@@ -1,7 +1,5 @@
 /* Inline translation-unit fragment: s7_inline_equal_hooks.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
-#line 3471
-#line 3540 "s7.c"
 s7_pointer g_restore_setter(s7_scheme *sc, s7_pointer args) {closure_set_setter(caar(args), cadar(args)); return(cadar(args));}
 /* see dynamic_unwind below -- it passes us list_2(sc, stack_args, sc->value) so we ignore cadr(args) */
 
@@ -610,7 +608,6 @@ gc_list_t *call_c_object_frees(s7_scheme *sc)
  */
 
 #include "s7_if_part_006.h"
-#line 3414 "s7.c"
 
 #define s_lookup(Sc, Sym, Expr) lookup(Sc, Sym)
 #define g_lookup(Sc, Sym, Expr) lookup_global(Sc, Sym)

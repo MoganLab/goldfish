@@ -1,7 +1,5 @@
 /* Inline translation-unit fragment: s7_inline_field_bridges.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
-#line 10389
-#line 12114 "s7.c"
 void s7i_add_format_column(s7_scheme *sc, s7_int val) { sc->format_column += val; }
 s7_int s7i_format_column(s7_scheme *sc) { return sc->format_column; }
 void s7i_set_format_column(s7_scheme *sc, s7_int val) { sc->format_column = val; }

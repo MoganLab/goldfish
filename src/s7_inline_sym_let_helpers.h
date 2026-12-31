@@ -1,6 +1,5 @@
 /* Inline translation-unit fragment: s7_inline_sym_let_helpers.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
-#line 1561
 /* -------- small symbol set -------- */
 
 #if S7_DEBUGGING
@@ -350,7 +349,6 @@ static s7_pointer update_let_with_four_slots(s7_scheme *sc, s7_pointer let, s7_p
 
 s7_pointer call_setter(s7_scheme *sc, s7_pointer slot, s7_pointer old_value);
 #include "s7_macro_part2_07.h"
-#line 1934 "s7.c"
 s7_pointer proper_list_reverse_in_place(s7_scheme *sc, s7_pointer list);
 
 /* -------------------------------- let-ref -------------------------------- */

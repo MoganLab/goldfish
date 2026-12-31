@@ -1,7 +1,5 @@
 /* Inline translation-unit fragment: s7_inline_rec_exec.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
-#line 8108
-#line 8140 "s7.c"
 s7_pointer op_recur_if_a_a_opla_laq(s7_scheme *sc, s7_pointer code)
 {
   const opt_pid_t choice = opinit_if_a_a_opla_laq(sc, code);

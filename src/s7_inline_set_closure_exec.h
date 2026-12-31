@@ -1,6 +1,5 @@
 /* Inline translation-unit fragment: s7_inline_set_closure_exec.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
-#line 5828
 {
   s7_pointer slot = s7_t_slot(sc, sc->code);
   if (is_slot(slot))
@@ -1007,7 +1006,6 @@ bool copy_if_end_ok(s7_scheme *sc, s7_pointer dest, s7_pointer source, s7_int i,
 	}}
   return(false);
 }
-#line 7161 "s7.c"
 static bool op_f_np_1(s7_scheme *sc)
 {
   s7_pointer slot = gc_protected1(sc);

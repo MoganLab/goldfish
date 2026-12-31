@@ -17,7 +17,6 @@
 #define _GNU_SOURCE
 #endif
 #include "s7_macro_part2_01.h"
-#line 69
 #if defined __has_include
 #  if __has_include ("mus-config.h")
 #    include "mus-config.h"
@@ -27,11 +26,9 @@
 #endif
 #include "s7_macro_part2_02.h"
 #include "s7_inline_core_types.h"
-#line 1115
 s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len); /* calls new_symbol */
 #include "s7_internal_macros.h"
 s7_pointer apply_method_closure(s7_scheme *sc, s7_pointer func, s7_pointer args);
-#line 1153
 s7_pointer eof_object = NULL;          /* #<eof> is an entry in the chars array, so it's not a part of sc */
 
 
@@ -176,7 +173,6 @@ void s7_show_stack(s7_scheme *sc);
 
 #else
 #include "s7_macro_part2_05.h"
-#line 1370
 #endif
 /* since we don't GC mark the stack past the stack_top, push_stack_no_args and friends can cause pop_stack to set
  *   sc->code and sc->args to currently free objects.
@@ -206,9 +202,7 @@ void s7_show_full_stack(s7_scheme *sc);
 
 
 #include "s7_if_part_002.h"
-#line 1205
 #include "s7_macro_part2_06.h"
-#line 1472
 s7_pointer make_simple_vector(s7_scheme *sc, s7_int len);
 
 /* -------------------------------- gensym -------------------------------- */
@@ -299,7 +293,6 @@ static bool symbol_is_in_small_symbol_set_1(s7_scheme *sc, s7_pointer sym, const
 
 #endif
 #include "s7_inline_sym_let_helpers.h"
-#line 2065
 {
 #if WITH_GCC
   #define COPY_TREE(P) ({s7_pointer _p; _p = P; \
@@ -313,7 +306,6 @@ static bool symbol_is_in_small_symbol_set_1(s7_scheme *sc, s7_pointer sym, const
 			(is_pair(cdr(tree))) ? COPY_TREE(cdr(tree)) : cdr(tree)));
 }
 #include "s7_macro_part2_08.h"
-#line 2153
 s7_pointer b_simple_setter(s7_scheme *sc, int32_t typer, s7_pointer args);
 
 #include "s7_continuation.h"
@@ -421,7 +413,6 @@ bool is_negative(s7_scheme *sc, s7_pointer x);
 /* for g_log, we also need round. this version is from stackoverflow, see also r5rs_round below */
 
 #include "s7_if_part_005.h"
-#line 1992
 
 #ifdef __OpenBSD__
   /* openbsd's builtin versions of these functions are not usable */
@@ -462,7 +453,6 @@ s7_pointer make_mutable_integer(s7_scheme *sc, s7_int n)
 
 s7_pointer c_complex_to_s7(s7_scheme *sc, s7_complex z) {return(make_complex(sc, creal(z), cimag(z)));}
 #include "s7_macro_part2_09.h"
-#line 2419
 enum {XC_OP_ADD, XC_OP_SUB, XC_OP_MUL, XC_OP_DIV};
 
 /* normalize num/den; false if den is 0 or a negation would overflow */
@@ -590,7 +580,6 @@ static s7_pointer add_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s
   }
 }
 #include "s7_macro_part2_10.h"
-#line 2582
 s7_int quotient_i_ii_unchecked(s7_int i1, s7_int i2) {return(i1 / i2);} /* i2 > 0 */
 
 s7_pointer s7i_quotient_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(quotient_p_pp(sc, x, y));}
@@ -612,7 +601,6 @@ s7_pointer s7i_modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y) {return(mo
 #include "s7_internal_macros.h"
 uint8_t uppers[256], lowers[256];
 #include "s7_macro_part2_11.h"
-#line 2643
 #if !WITH_PURE_S7
 /* -------------------------------- string-length -------------------------------- */
 
@@ -642,7 +630,6 @@ s7_pointer g_length(s7_scheme *sc, s7_pointer args);
 
 #define g_copy s7_copy
 
-#line 2717
 #include "s7_internal_macros.h"
 
 
@@ -652,7 +639,6 @@ s7_pointer g_length(s7_scheme *sc, s7_pointer args);
 
 s7_pointer starlet_make_iterator(s7_scheme *sc, s7_pointer iter);
 s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
-#line 2823
  s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init)
 {
   switch (len)
@@ -676,7 +662,6 @@ s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
 /* -------------------------------- list-ref -------------------------------- */
 
 s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indices);
-#line 2922
 s7_pointer lookup_1(s7_scheme *sc, const s7_pointer symbol);
 s7_pointer s7_length(s7_scheme *sc, s7_pointer obj);
 s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init);
@@ -854,7 +839,6 @@ s7_complex s7_complex_vector_set(s7_pointer vec, s7_int index, s7_complex value)
 /* -------------------------------- vector-length -------------------------------- */
 /* g_vector_length, vector_length_i_7p, vector_length_p_p are now defined in s7_liii_vector.c */
 #endif
-#line 3141
 s7_pointer s7i_set_vector_typer_1(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer vec = car(args), typer = cadr(args);
@@ -1027,7 +1011,6 @@ s7_pointer complex_vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t ar
 {
   return((args == 3) ? sc->cv_set_3 : func);
 }
-#line 3339
 #if !DISABLE_DEPRECATED
 #endif
 
@@ -1124,11 +1107,9 @@ s7_pointer fallback_set(s7_scheme *sc, s7_pointer args);
 s7_pointer fallback_length(s7_scheme *sc, s7_pointer obj);
 void apply_c_object(s7_scheme *sc);
 bool op_implicit_c_object_ref_a(s7_scheme *sc);
-#line 3469
 bool is_sequence_b(s7_pointer seq) {return(is_simple_sequence(seq));}
 #include "s7_macro_part2_18.h"
 #include "s7_inline_equal_hooks.h"
-#line 3527
 
 #include "s7_internal_macros.h"
 void fx_curlet_tree(s7_scheme *sc, s7_pointer code)
@@ -1177,9 +1158,7 @@ void fx_curlet_tree_in(s7_scheme *sc, s7_pointer code)
 
 typedef bool (*s7_bfunc)(s7_scheme *sc, s7_pointer expr); /* used in eval */
 #include "s7_macro_part2_19.h"
-#line 4551
 void apply_c_rst_no_req_function(s7_scheme *sc);
-#line 4610
 #if !DISABLE_AUTOLOAD
 
 #endif
@@ -1295,7 +1274,6 @@ bool is_safe_fxable(s7_scheme *sc, s7_pointer p)
     fprintf(stderr, "%s[%d]: omit %s: %s\n", __func__, __LINE__, op_names[optimize_op(p)], display(p));
   return(false);
 }
-#line 4751
 int32_t check_lambda(s7_scheme *sc, s7_pointer form, bool optl);
 
 
@@ -1365,11 +1343,8 @@ static inline s7_pointer op_lambda_unchecked(s7_scheme *sc, s7_pointer code)
 }
 #include "s7_macro_part2_22.h"
 #include "s7_inline_let_exec.h"
-#line 5828
 #include "s7_inline_set_closure_exec.h"
-#line 7756
 #include "s7_inline_closure_star_helpers.h"
-#line 8101
 {
   sc->rec_stack = make_simple_vector(sc, INITIAL_RECUR_STACK_SIZE);
   sc->rec_els = vector_elements(sc->rec_stack);
@@ -1377,9 +1352,7 @@ static inline s7_pointer op_lambda_unchecked(s7_scheme *sc, s7_pointer code)
   sc->rec_loc = 0;
 }
 #include "s7_inline_rec_exec.h"
-#line 9280
 #include "s7_inline_eval_loop.h"
-#line 11167
 {
   /* most of init_rootlet (the built-in  functions for example), could be shared by all s7 instances.
    *   currently, each s7_init call allocates room for them, then s7_free frees it -- kinda wasteful.
@@ -2134,9 +2107,7 @@ s7_pointer s7i_star_profile_out_fn(s7_scheme *sc, s7_pointer args) { return g_pr
 #endif
 
 #include "s7_if_part_007.h"
-#line 10388
 #include "s7_macro_part2_27.h"
 #include "s7_public_api.h"
 #include "s7_inline_public_api.h"
 #include "s7_inline_field_bridges.h"
-#line 12549
