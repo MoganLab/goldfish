@@ -27,7 +27,11 @@
 ;; 无
 ;; 通过 check 验证结果并调用 check-report。
 
-(import (scheme base) (liii go) (liii check))
+(import (scheme base)
+  (liii go)
+  (liii check)
+  (only (liii string) string-contains?)
+) ;import
 
 (check-set-mode! 'report-failed)
 
@@ -61,10 +65,23 @@
 ;; 5. 捕获同名符号时触发 unbound-variable 富化：富化代码不被遮蔽
 (let ((rootlet #f) (assq #f) (defined? #f) (format #f) (ch (make-chan 1)))
   (let ((untransportable-proc (lambda () (display rootlet))))
-    (spawn-task (lambda () (untransportable-proc)) '() ch)
+    (spawn-task (lambda ()
+                  ;; 先确认用户过程看到的是捕获的 #f，而非 worker 的同名原语。
+                  (when (or rootlet assq defined? format)
+                    (error 'capture-error "expected shadowed bindings")
+                  ) ;when
+                  (untransportable-proc)
+                ) ;lambda
+      '()
+      ch
+    ) ;spawn-task
     (let ((r (chan-recv! ch 3000 #f)))
       (check (task-result-error? r) => #t)
       (check (task-result-error-tag r) => 'unbound-variable)
+      (check (string-contains? (car (task-result-error-args r)) "not serializable")
+        =>
+        #t
+      ) ;check
     ) ;let
   ) ;let
 ) ;let
