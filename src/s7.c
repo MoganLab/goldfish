@@ -95,6 +95,7 @@ extern s7_function *fx_function;
 
 #include "s7_starlet.h"
 #include "s7_defs.h"
+#include "s7_vec_api.h"
 #include "s7_macro_exec_v2.h"
 #include "s7_equiv_aux.h"
 #include "s7_define1.h"
@@ -2366,7 +2367,7 @@ const char *ordinal[11] = {"zeroth", "first", "second", "third", "fourth", "fift
 const s7_int ordinal_length[11] = {6, 5, 6, 5, 6, 5, 5, 7, 6, 5, 5};
 
 /* -------------------------------- vectors -------------------------------- */
-bool s7_is_vector(s7_pointer p)         {return(is_any_vector(p));}
+
 bool s7_is_float_vector(s7_pointer p)   {return(is_float_vector(p));}
 bool s7_is_complex_vector(s7_pointer p) {return(is_complex_vector(p));}
 bool s7_is_int_vector(s7_pointer p)     {return(is_int_vector(p));}
@@ -2374,7 +2375,6 @@ bool s7_is_byte_vector(s7_pointer p)    {return(is_byte_vector(p));}
 
 bool is_byte_vector_b_p(s7_pointer b) {return(is_byte_vector(b));}
 
-s7_int s7_vector_length(s7_pointer vec) {return(vector_length(vec));}
 
 s7_pointer t_vector_getter(s7_scheme *sc, s7_pointer vec, s7_int loc)       {return(vector_element(vec, loc));}
 s7_pointer int_vector_getter(s7_scheme *sc, s7_pointer vec, s7_int loc)     {return(make_integer(sc, int_vector(vec, loc)));}
@@ -2412,16 +2412,10 @@ s7_pointer *s7_vector_elements(s7_pointer vec) {return(vector_elements(vec));}
 
 /* these are for s7.h */
 s7_int *s7_int_vector_elements(s7_pointer vec) {return(int_vector_ints(vec));}
-s7_int s7_int_vector_ref(s7_pointer vec, s7_int index) {return(int_vector(vec, index));}
-s7_int s7_int_vector_set(s7_pointer vec, s7_int index, s7_int value) {int_vector(vec, index) = value; return(value);}
 
 uint8_t *s7_byte_vector_elements(s7_pointer vec) {return(byte_vector_bytes(vec));}
-uint8_t s7_byte_vector_ref(s7_pointer vec, s7_int index) {return(byte_vector(vec, index));}
-uint8_t s7_byte_vector_set(s7_pointer vec, s7_int index, uint8_t value) {byte_vector(vec, index) = value; return(value);}
 
 s7_double *s7_float_vector_elements(s7_pointer vec) {return(float_vector_floats(vec));}
-s7_double s7_float_vector_ref(s7_pointer vec, s7_int index) {return(float_vector(vec, index));}
-s7_double s7_float_vector_set(s7_pointer vec, s7_int index, s7_double value) {float_vector(vec, index) = value; return(value);}
 
 s7_complex *s7_complex_vector_elements(s7_pointer vec) {return(complex_vector_complexes(vec));}
 s7_complex s7_complex_vector_ref(s7_pointer vec, s7_int index) {return(complex_vector(vec, index));}
