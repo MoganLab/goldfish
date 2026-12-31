@@ -30,6 +30,8 @@
       %fiber-chan-recv!
       %fiber-chan-send-timeout!
       %fiber-chan-recv-timeout!
+      %fiber-can-suspend?
+      %ready-queue-empty?
       %fiber-select
     ) ;only
   ) ;import
@@ -41,19 +43,45 @@
   (begin
     (define %go-spawn g_go-spawn)
 
+    ;; worker 会话下是否应回退阻塞 C 原语：仅当不可协程级挂起
+    ;; （worker idle-return 会话）且当前没有其它就绪 fiber 时才回退阻塞。
+    ;; 存在同会话就绪 fiber 时仍走协程级挂起，让调度器切换运行它们，
+    ;; 否则物理阻塞 worker 线程会卡住本可并发运行的同会话 fiber
+    ;; （同会话 fiber 间 rendezvous 等场景）。
+    (define (%chan-timeout-block?)
+      (and (not (%fiber-can-suspend?)) (%ready-queue-empty?))
+    ) ;define
+
     (define chan-send!
       (case-lambda
        ((ch val) (%fiber-chan-send! ch val))
-       ((ch val timeout-ms) (%fiber-chan-send-timeout! ch val timeout-ms))
+       ((ch val timeout-ms)
+        ;; 仅在调度器帧随挂起驻留的主会话，或存在同会话就绪 fiber 可并发
+        ;; 调度时走协程级挂起；worker 会话且无其它就绪 fiber 时回退阻塞 C
+        ;; 原语，否则挂起的 continuation 跨任务帧重放会提前触发 dynamic-wind
+        ;; 收尾（#2036 引入的回归）。
+        (if (%chan-timeout-block?)
+          (g_chan-send! ch val timeout-ms)
+          (%fiber-chan-send-timeout! ch val timeout-ms)
+        ) ;if
+       ) ;
       ) ;case-lambda
     ) ;define
 
     (define chan-recv!
       (case-lambda
        ((ch) (%fiber-chan-recv! ch))
-       ((ch timeout-ms) (%fiber-chan-recv-timeout! ch timeout-ms 'timeout))
+       ((ch timeout-ms)
+        (if (%chan-timeout-block?)
+          (g_chan-recv! ch timeout-ms 'timeout)
+          (%fiber-chan-recv-timeout! ch timeout-ms 'timeout)
+        ) ;if
+       ) ;
        ((ch timeout-ms default-val)
-        (%fiber-chan-recv-timeout! ch timeout-ms default-val)
+        (if (%chan-timeout-block?)
+          (g_chan-recv! ch timeout-ms default-val)
+          (%fiber-chan-recv-timeout! ch timeout-ms default-val)
+        ) ;if
        ) ;
       ) ;case-lambda
     ) ;define

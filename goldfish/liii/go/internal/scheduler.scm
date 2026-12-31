@@ -24,7 +24,7 @@
   (export spawn-fiber fiber-yield! fiber-scheduler-run! %go-active-worker-count
     %fiber-chan-send! %fiber-chan-recv! %fiber-chan-send-timeout!
     %fiber-chan-recv-timeout! %fiber-select %set-scheduler-idle-return!
-    %run-worker-task %drain-suspended!
+    %fiber-can-suspend? %ready-queue-empty? %run-worker-task %drain-suspended!
   ) ;export
   (begin
     (define (%go-active-worker-count)
@@ -53,6 +53,23 @@
     (define (%set-scheduler-idle-return!)
       ;; worker 会话初始化时调用：调度器空闲时返回 C++ 层，永不 park
       (set! *scheduler-idle-park* #f)
+    ) ;define
+
+    (define (%fiber-can-suspend?)
+      ;; 协程级挂起的安全前提：fiber 挂起期间其所属的调度器帧必须保持存活，
+      ;; 唤醒恢复的 continuation 才不会跨越已结束的任务帧重放。
+      ;; worker 会话（idle-return）下调度器空闲即返回 C++ 层，挂起的 fiber
+      ;; 被后续任务/%drain-suspended! 在另一任务帧上恢复，违反该前提；
+      ;; 仅主会话（park 模式）下调度器帧随挂起一起驻留，允许协程级挂起。
+      (and *scheduler-return* *scheduler-idle-park*)
+    ) ;define
+
+    (define (%ready-queue-empty?)
+      ;; 当前就绪队列是否为空。worker 会话下决定带 timeout 的 chan 操作
+      ;; 是挂起协程还是回退阻塞 C 原语：仅当没有其它就绪 fiber 时才回退阻塞，
+      ;; 避免物理阻塞 worker 线程卡住本可并发运行的同会话 fiber
+      ;; （同会话 fiber 间 rendezvous、并发超时等场景）。
+      (list-queue-empty? *ready-queue*)
     ) ;define
 
     (define (enqueue-fiber! thunk)
@@ -225,6 +242,10 @@
     (define (%fiber-chan-send-timeout! ch val timeout-ms)
       ;; 带 timeout 发送：复用单分支 select 的协程挂起与超时裁决，
       ;; 命中发送分支返回 #t，超时返回 #f，关闭由 select 抛 value-error。
+      ;; 仅在可安全挂起的会话（%fiber-can-suspend? 为真）调用本入口；
+      ;; worker 会话（idle-return）下调用方应回退到阻塞 C 原语，
+      ;; 否则挂起的 continuation 跨任务帧重放会提前触发 dynamic-wind 收尾
+      ;; （v18.11.91 由 #2036 引入，gfcode bash 工具报 exit code 137）。
       (let ((res (%fiber-select '() (list (cons ch val)) timeout-ms)))
         (if res #t #f)
       ) ;let
@@ -232,7 +253,7 @@
 
     (define (%fiber-chan-recv-timeout! ch timeout-ms default-val)
       ;; 带 timeout 接收：命中接收分支返回载荷（关闭时返回 eof-object），
-      ;; 超时未命中时返回 default-val。
+      ;; 超时未命中时返回 default-val。同样仅在可安全挂起的会话调用。
       (let ((res (%fiber-select (list ch) '() timeout-ms)))
         (if res (vector-ref res 2) default-val)
       ) ;let

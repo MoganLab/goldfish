@@ -18,5 +18,7 @@
 - `%fiber-chan-send-timeout!` / `%fiber-chan-recv-timeout!` - 带 timeout 的真 channel 协程版收发
 - `%fiber-select` - 真 channel 的协程版 select 执行入口
 - `%set-scheduler-idle-return!` - 关闭调度器空闲 park 策略
+- `%fiber-can-suspend?` - 当前会话是否可安全协程级挂起（主会话 park 模式）
+- `%ready-queue-empty?` - 当前就绪队列是否为空（worker 会话下决定带 timeout 的 chan 操作是挂起还是回退阻塞）
 - `%run-worker-task` - worker 会话的任务执行入口
 - `%drain-suspended!` - 消费 worker 会话中挂起的调度事件
