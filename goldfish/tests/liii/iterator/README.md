@@ -17,3 +17,4 @@ gf doc liii/iterator "函数名"
 
 - `iterator?` - 判断对象是否为迭代器
 - `iterate` - 返回迭代器的下一个元素，耗尽后返回 `eof-object`
+- `make-iterator` - 为序列创建迭代器

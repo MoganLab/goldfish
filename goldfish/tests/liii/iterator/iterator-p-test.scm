@@ -32,5 +32,8 @@
 (check (iterator? #t) => #f)
 (check (iterator? #f) => #f)
 (check (iterator? 'iterator) => #f)
+(check (iterator? (inlet)) => #f)
+(check (iterator? (openlet (inlet 'x 1))) => #f)
+(check (iterator? (openlet (inlet 'iterator? (lambda args #t)))) => #t)
 
 (check-report)
