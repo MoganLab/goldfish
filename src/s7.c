@@ -95,6 +95,7 @@ extern s7_function *fx_function;
 
 #include "s7_starlet.h"
 #include "s7_defs.h"
+#include "s7_cl_meta.h"
 #include "s7_vec_api2.h"
 #include "s7_vec_api.h"
 #include "s7_macro_exec_v2.h"
@@ -828,13 +829,7 @@ s7_pointer symbol_to_local_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let
 /* ---------------- evaluator ops ---------------- */
 /* C=constant, S=symbol, A=fx-callable, Q=quote, N=any number of next >= 1, FX=list of A's, P=parlous?, O=one form, M=multiform */
 
-bool is_h_optimized(s7_pointer p)
-{
-  return((is_optimized(p)) &&
-	 (op_has_hop(p)) &&
-	 (optimize_op(p) < first_unhoppable_op) &&  /* was OP_S? */
-	 (optimize_op(p) > OP_GC_PROTECT));
-}
+
 
 /* if this changes, remember to change lint.scm */
 
@@ -1753,32 +1748,10 @@ typedef enum {unsafe_body=0, recur_body, safe_body, very_safe_body} body_t;
 opt_t optimize(s7_scheme *sc, s7_pointer code, int32_t hop, s7_pointer let_or_list);
 
 
-s7_pointer make_closure_unchecked(s7_scheme *sc, s7_pointer args, s7_pointer code, s7_uint type, int32_t arity)
-{
-  s7_pointer new_func;
-  new_cell_unchecked(sc, new_func, (type | closure_bits(code)));
-  closure_set_pars(new_func, args);
-  closure_set_let(new_func, sc->curlet);
-  closure_set_setter(new_func, sc->F);
-  closure_set_arity(new_func, arity);
-  closure_set_body(new_func, code);
-  if (is_pair(cdr(code))) set_closure_has_multiform(new_func); else set_closure_has_one_form(new_func);
-  sc->capture_let_counter++;
-  return(new_func);
-}
 
 
-int32_t closure_length(s7_scheme *sc, s7_pointer clo)
-{
-  /* we can't use let_length(sc, closure_let(clo)) because the closure_let(closure)
-   *   changes.  So the open bit is not always on.  Besides, the fallbacks need to be for closures, not lets.
-   */
-  s7_pointer length_func = find_method(sc, closure_let(clo), sc->length_symbol);
-  if (length_func != sc->undefined)
-    return((int32_t)s7_integer(s7_apply_function(sc, length_func, set_plist_1(sc, clo))));
-  /* there are cases where this should raise a wrong-type-arg error, but for now... */
-  return(-1);
-}
+
+
 
 
 s7_pointer copy_tree_with_type(s7_scheme *sc, s7_pointer tree)
