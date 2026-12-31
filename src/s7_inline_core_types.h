@@ -86,7 +86,6 @@ extern s7_function *fx_function;
 #include "s7_starlet.h"
 #include "s7_defs.h"
 #include "s7_cl_meta.h"
-#include "s7_vec_api2.h"
 #include "s7_vec_api.h"
 #include "s7_macro_exec_v2.h"
 #include "s7_equiv_aux.h"
