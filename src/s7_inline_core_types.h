@@ -1,7 +1,5 @@
 /* Inline translation-unit fragment: s7_inline_core_types.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
-#line 77
-#line 124 "s7.c"
 #if (defined(__GNUC__) || defined(__clang__) || defined(__TINYC__)) /* s7 uses PRId64 so (for example) g++ 4.4 is too old. clang defines __GNUC__ */
   #define WITH_GCC 1
 #else
@@ -914,7 +912,6 @@ s7_pointer wrap_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
   sc->slot_wrappers = cdr(sc->slot_wrappers);
   return(wrapped_slot);
 }
-#line 1067 "s7.c"
 s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let);
 
 
