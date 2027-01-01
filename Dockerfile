@@ -98,4 +98,4 @@ RUN mkdir -p /root/.gf/agent/models/minimax-cn \
  && printf '{"defaultProvider":"minimax-cn","defaultModel":"MiniMax-M3.1-Flash"}\n' > /root/.gf/agent/settings.json
 
 WORKDIR /root
-CMD ["gf", "repl"]
+CMD ["gf", "pi"]
