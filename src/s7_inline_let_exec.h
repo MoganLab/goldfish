@@ -148,22 +148,6 @@ static Inline void inline_op_let_a_new(s7_scheme *sc) /* three calls in eval, al
   set_curlet(sc, inline_make_let_with_slot(sc, sc->curlet, car(opt2_pair(sc->code)), fx_call(sc, cdr(opt2_pair(sc->code)))));
 }
 
-static inline void inline_op_let_funclet_tail_a(s7_scheme *sc)
-{
-  /* sc->code: (let ((sym init)) body-expr) in tail position of a safe closure with parameter funclet curlet */
-  sc->code = cdr(sc->code);
-  const s7_pointer binding = opt2_pair(sc->code);
-  const s7_pointer sym = car(binding);
-  const s7_pointer val = fx_call(sc, cdr(binding));
-  for (s7_pointer s = let_slots(sc->curlet); is_not_slot_end(s); s = next_slot(s))
-    if (slot_symbol(s) == sym)
-      {
-	slot_set_value(s, val);
-	symbol_set_local_slot_unincremented(sym, let_id(sc->curlet), s);
-	break;
-      }
-}
-
 static Inline void inline_op_let_a_old(s7_scheme *sc)  /* tset(2) fb(0) cb(4) left(2) */
 {
   s7_pointer let;

@@ -1303,19 +1303,6 @@ static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
     }
 }
 
-bool let_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer var_list);
-bool is_proper_list_2(s7_scheme *sc, s7_pointer p);
-static bool tail_let_no_env_obs(s7_scheme *sc, s7_pointer t)
-{
-  for (s7_pointer p = t; is_pair(p); p = cdr(p))
-    if (tail_let_no_env_obs(sc, car(p)))
-      return(true);
-  if (is_symbol(t))
-    return((t == sc->curlet_symbol) || (t == sc->funclet_symbol) || (t == sc->with_let_symbol) ||
-	   (t == sc->call_cc_symbol) || (t == sc->call_with_exit_symbol) || (t == sc->apply_symbol));
-  return(false);
-}
-
 void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer func, s7_pointer pars, s7_pointer body)
 {                                                                 /* func is either sc->unused or a symbol */
   const s7_int len = s7_list_length(sc, body);
@@ -1417,33 +1404,6 @@ void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer func, s7_p
 		    (check_recur(sc, func, npars, cleared_pars, car(body))))
 		  set_safe_closure_body(body);
 	      }}
-      if ((result >= safe_body) && (is_pair(body)) && (is_null(cdr(body))))
-	{
-	  const s7_pointer form = car(body);
-	  if (is_pair(form) && (car(form) == sc->let_symbol))
-	    {
-	      const s7_pointer vars = cadr(form);
-	      if (is_proper_list_1(sc, vars) && is_pair(car(vars)) && is_proper_list_2(sc, car(vars)) &&
-		  is_pair(cddr(form)) && is_null(cdddr(form)) && (!tail_let_no_env_obs(sc, form)))
-		{
-		  const s7_pointer binding = car(vars);
-		  const s7_pointer sym = car(binding);
-		  bool is_par = false;
-		  for (s7_pointer pp = pars; is_pair(pp); pp = cdr(pp))
-		    if (is_pair(pp) && (car(pp) == sym)) { is_par = true; break; }
-		  if (is_par)
-		    {
-		      s7_function f_init = fx_choose(sc, cdr(binding), sc->curlet, let_symbol_is_safe);
-		      if (f_init)
-			{
-			  set_fx_direct(cdr(binding), f_init);
-			  pair_set_syntax_op(form, OP_LET_FUNCLET_TAIL_A);
-			  set_opt2_pair(cdr(form), binding);
-			}
-		    }
-		}
-	    }
-	}
       clear_big_symbol_set(sc);
       if (is_symbol(func)) sc->temp1 = sc->unused;
       sc->got_tc = false;
