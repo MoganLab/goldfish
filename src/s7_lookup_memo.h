@@ -35,7 +35,10 @@ extern "C" {
 
 #define S7_LOOKUP_MEMO_SIZE 4096
 #define S7_LOOKUP_MEMO_MASK (S7_LOOKUP_MEMO_SIZE - 1)
-#define S7_LOOKUP_MEMO_MAX_INNER 2
+/* Free variables referenced from nested lambdas/`do` loops (e.g. simplex's `a`)
+ * typically live ~10 lets above the query let. With MAX_INNER=2 every such
+ * lookup missed cacheability and re-scanned the chain on each access. */
+#define S7_LOOKUP_MEMO_MAX_INNER 10
 
 typedef struct s7_lookup_memo_entry {
   s7_pointer symbol;      /* key symbol (NULL when empty) */
@@ -103,7 +106,7 @@ static inline s7_pointer
 s7i_lookup_from_memo (s7_scheme *sc, const s7_pointer symbol, s7_pointer let) {
   s7_lookup_memo_table *t = (s7_lookup_memo_table *)sc->lookup_memo_table;
   if (t) {
-    const uintptr_t slot_idx = (((uintptr_t)symbol ^ (uintptr_t)let) >> 4) & S7_LOOKUP_MEMO_MASK;
+    const uintptr_t slot_idx = (((uintptr_t)symbol >> 5) ^ ((uintptr_t)let >> 4)) & S7_LOOKUP_MEMO_MASK;
     s7_lookup_memo_entry *e = &t->entries[slot_idx];
     if ((e->epoch == t->epoch) && (e->symbol == symbol) && (e->start_let == let)) {
       const int ic = e->inner_count;
@@ -141,18 +144,18 @@ s7i_lookup_inline (s7_scheme *sc, const s7_pointer symbol, s7_pointer let) {
         return(local_value(symbol));
     }
   {
-    /* Free variables of enclosing closures/loops usually sit a few lets above the
+    /* Free variables of enclosing closures/loops usually sit 1-2 lets above the
      * current one: a short inline slot walk finds them without touching the memo
      * hash table. Deeper environments resume from cur (already-visited lets skipped). */
     s7_pointer cur = let;
-    for (int d = 0; d < 4 && cur; d++)
+    for (int d = 0; d < 2 && cur; d++)
       {
         for (s7_pointer slot = let_slots(cur); is_not_slot_end(slot); slot = next_slot(slot))
           if (slot_symbol(slot) == symbol)
             return(slot_value(slot));
         cur = let_outlet(cur);
       }
-    if (cur) /* if cur is NULL the 4-step walk already exhausted the outlet chain */
+    if (cur) /* if cur is NULL the 2-step walk already exhausted the outlet chain */
       {
         const s7_pointer val = s7i_lookup_from_memo(sc, symbol, cur);
         if (val) return(val);
