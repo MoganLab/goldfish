@@ -2944,25 +2944,16 @@ opt_cell_do (s7_scheme* sc, s7_pointer expr, int32_t len) {
   /* the vars have to be added to the let before evaluating the inits
    *    else symbol_id can be > let_id (see "(test (do ((i (do ((i (do ((i 0 (+ i 1)))...")
    */
-  begin_small_symbol_set (sc);
+  /* duplicate identifiers and constant symbols have already been checked by check_do_for_obvious_errors */
   for (s7_pointer p= vars; is_pair (p); p= cdr (p)) {
     const s7_pointer var= car (p);
     if ((is_pair (var)) && (is_symbol (car (var))) && (is_pair (cdr (var)))) {
       const s7_pointer sym= car (var);
-      if (is_constant_symbol (sc, sym)) {
-        end_small_symbol_set (sc);
-        return_false (sc, expr);
-      }
-      if (symbol_is_in_small_symbol_set (sc, sym)) syntax_error_nr (sc, "duplicate identifier in do: ~A", 30, var);
-      add_symbol_to_small_symbol_set (sc, sym);
+      if (is_constant_symbol (sc, sym)) return_false (sc, expr);
       add_slot (sc, let, sym, sc->undefined);
     }
-    else {
-      end_small_symbol_set (sc);
-      return_false (sc, expr);
-    }
+    else return_false (sc, expr);
   }
-  end_small_symbol_set (sc);
   if (is_not_slot_end (let_slots (let))) let_set_slots (let, reverse_slots (let_slots (let)));
 
   /* inits */

@@ -92,5 +92,57 @@
   =>
   'done
 ) ;check
+;; 回归测试：含 do 的函数在循环闭包中被反复调用后，再优化另一个 let 内的嵌套 do，不得误报 duplicate identifier
+
+(define (outer-do-helper i j)
+  (let ()
+    (do ((k 0 #f))
+      (0 #f)
+    ) ;do
+  ) ;let
+) ;define
+
+(define (nested-do-in-let iclass ii jj kk)
+  (let ()
+    (do ((i 0 (+ i 1)))
+      ((> i ii))
+      (do ((j 0 (+ j 1)))
+        ((> j jj))
+        (do ((k 0 (+ k 1)))
+          ((> k ii))
+          0
+        ) ;do
+      ) ;do
+    ) ;do
+    0
+  ) ;let
+) ;define
+
+(define (run-nested-do size)
+  (nested-do-in-let 3 1 1 1)
+  (let ((m 0))
+    (cond ((outer-do-helper 0 m) #f)
+          (#f)
+    ) ;cond
+    #f
+  ) ;let
+) ;define
+
+(define (run-nested-do-benchmark)
+  (run-nested-do-loop "p" 1000 (lambda () (run-nested-do 511)) (lambda (r) 2005))
+) ;define
+
+(define (run-nested-do-loop name count thunk ok?)
+  (let loop
+    ((i 0) (result #f))
+    (cond ((< i count) (loop (+ i 1) (thunk)))
+          (else result)
+    ) ;cond
+  ) ;let
+) ;define
+
+(run-nested-do-benchmark)
+
+(check (nested-do-in-let 3 1 1 1) => 0)
 
 (check-report)
