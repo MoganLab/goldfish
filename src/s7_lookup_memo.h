@@ -129,8 +129,22 @@ s7i_lookup_inline (s7_scheme *sc, const s7_pointer symbol, s7_pointer let) {
         return(local_value(symbol));
     }
   {
-    s7_pointer val = s7i_lookup_from_memo(sc, symbol, let);
-    if (val) return(val);
+    /* Free variables of enclosing closures/loops usually sit a few lets above the
+     * current one: a short inline slot walk finds them without touching the memo
+     * hash table. Deeper environments resume from cur (already-visited lets skipped). */
+    s7_pointer cur = let;
+    for (int d = 0; d < 4 && cur; d++)
+      {
+        for (s7_pointer slot = let_slots(cur); is_not_slot_end(slot); slot = next_slot(slot))
+          if (slot_symbol(slot) == symbol)
+            return(slot_value(slot));
+        cur = let_outlet(cur);
+      }
+    let = cur;
+    {
+      s7_pointer val = s7i_lookup_from_memo(sc, symbol, let);
+      if (val) return(val);
+    }
   }
   if (is_slot(global_slot(symbol)))
     return(global_value(symbol));

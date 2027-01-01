@@ -799,8 +799,8 @@ s7_pointer fx_memq_sc(s7_scheme *sc, s7_pointer arg)   {return(memq_p_pp(sc, loo
 s7_pointer fx_memq_sc_3(s7_scheme *sc, s7_pointer arg) {return(memq_3_p_pp(sc, lookup(sc, cadr(arg)), opt1_con(cdr(arg))));}
 s7_pointer fx_memq_tc(s7_scheme *sc, s7_pointer arg)   {return(memq_p_pp(sc, t_lookup(sc, cadr(arg), arg), opt1_con(cdr(arg))));}
 s7_pointer fx_leq_sc(s7_scheme *sc, s7_pointer arg)    {return(s7i_fx_leq_p_pp(sc, lookup(sc, cadr(arg)), opt1_con(cdr(arg))));}
-s7_pointer fx_lt_sc(s7_scheme *sc, s7_pointer arg)     {return(s7i_fx_lt_p_pp(sc, lookup(sc, cadr(arg)), opt1_con(cdr(arg))));}
-s7_pointer fx_gt_sc(s7_scheme *sc, s7_pointer arg)     {return(s7i_fx_gt_p_pp(sc, lookup(sc, cadr(arg)), opt1_con(cdr(arg))));}
+s7_pointer fx_lt_sc(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = lookup(sc, cadr(arg)), y = opt1_con(cdr(arg)); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) < integer(y)) ? sc->T : sc->F) : s7i_fx_lt_p_pp(sc, x, y));}
+s7_pointer fx_gt_sc(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = lookup(sc, cadr(arg)), y = opt1_con(cdr(arg)); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) > integer(y)) ? sc->T : sc->F) : s7i_fx_gt_p_pp(sc, x, y));}
 s7_pointer fx_geq_sc(s7_scheme *sc, s7_pointer arg)    {return(s7i_fx_geq_p_pp(sc, lookup(sc, cadr(arg)), opt1_con(cdr(arg))));}
 s7_pointer fx_list_sc(s7_scheme *sc, s7_pointer arg)   {return(list_2(sc, lookup(sc, cadr(arg)), opt1_con(cdr(arg))));}
 
@@ -986,12 +986,12 @@ s7_pointer fx_geq_to(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_geq_p_pp(sc, 
 s7_pointer fx_geq_vo(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_geq_p_pp(sc, v_lookup(sc, cadr(arg), arg), o_lookup(sc, opt1_sym(cdr(arg)), arg)));}
 s7_pointer fx_geq_ot(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_geq_p_pp(sc, o_lookup(sc, cadr(arg), arg), t_lookup(sc, opt1_sym(cdr(arg)), arg)));}
 
-s7_pointer fx_gt_ss(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_gt_p_pp(sc, lookup(sc, cadr(arg)), lookup(sc, opt1_sym(cdr(arg)))));}
-s7_pointer fx_gt_ts(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_gt_p_pp(sc, t_lookup(sc, cadr(arg), arg), lookup(sc, opt1_sym(cdr(arg)))));}
-s7_pointer fx_gt_to(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_gt_p_pp(sc, t_lookup(sc, cadr(arg), arg), o_lookup(sc, opt1_sym(cdr(arg)), arg)));}
-s7_pointer fx_gt_tu(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_gt_p_pp(sc, t_lookup(sc, cadr(arg), arg), u_lookup(sc, opt1_sym(cdr(arg)), arg)));}
-s7_pointer fx_gt_ut(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_gt_p_pp(sc, u_lookup(sc, cadr(arg), arg), t_lookup(sc, opt1_sym(cdr(arg)), arg)));}
-s7_pointer fx_gt_tg(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_gt_p_pp(sc, t_lookup(sc, cadr(arg), arg), global_value(opt1_sym(cdr(arg)))));}
+s7_pointer fx_gt_ss(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = lookup(sc, cadr(arg)), y = lookup(sc, opt1_sym(cdr(arg))); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) > integer(y)) ? sc->T : sc->F) : s7i_fx_gt_p_pp(sc, x, y));}
+s7_pointer fx_gt_ts(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = t_lookup(sc, cadr(arg), arg), y = lookup(sc, opt1_sym(cdr(arg))); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) > integer(y)) ? sc->T : sc->F) : s7i_fx_gt_p_pp(sc, x, y));}
+s7_pointer fx_gt_to(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = t_lookup(sc, cadr(arg), arg), y = o_lookup(sc, opt1_sym(cdr(arg)), arg); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) > integer(y)) ? sc->T : sc->F) : s7i_fx_gt_p_pp(sc, x, y));}
+s7_pointer fx_gt_tu(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = t_lookup(sc, cadr(arg), arg), y = u_lookup(sc, opt1_sym(cdr(arg)), arg); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) > integer(y)) ? sc->T : sc->F) : s7i_fx_gt_p_pp(sc, x, y));}
+s7_pointer fx_gt_ut(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = u_lookup(sc, cadr(arg), arg), y = t_lookup(sc, opt1_sym(cdr(arg)), arg); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) > integer(y)) ? sc->T : sc->F) : s7i_fx_gt_p_pp(sc, x, y));}
+s7_pointer fx_gt_tg(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = t_lookup(sc, cadr(arg), arg), y = global_value(opt1_sym(cdr(arg))); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) > integer(y)) ? sc->T : sc->F) : s7i_fx_gt_p_pp(sc, x, y));}
 
 s7_pointer fx_gt_tT(s7_scheme *sc, s7_pointer arg)
 {
@@ -1030,9 +1030,9 @@ fx_leq_si_any(fx_leq_ti, t_lookup)
 fx_leq_si_any(fx_leq_ui, u_lookup)
 fx_leq_si_any(fx_leq_vi, v_lookup)
 
-s7_pointer fx_lt_ss(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_lt_p_pp(sc, lookup(sc, cadr(arg)), lookup(sc, opt1_sym(cdr(arg)))));}
-s7_pointer fx_lt_sg(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_lt_p_pp(sc, lookup(sc, cadr(arg)), s7i_fx_lookup_global(sc, opt1_sym(cdr(arg)))));}
-s7_pointer fx_lt_tg(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_lt_p_pp(sc, t_lookup(sc, cadr(arg), arg), s7i_fx_lookup_global(sc, opt1_sym(cdr(arg)))));}
+s7_pointer fx_lt_ss(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = lookup(sc, cadr(arg)), y = lookup(sc, opt1_sym(cdr(arg))); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) < integer(y)) ? sc->T : sc->F) : s7i_fx_lt_p_pp(sc, x, y));}
+s7_pointer fx_lt_sg(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = lookup(sc, cadr(arg)), y = s7i_fx_lookup_global(sc, opt1_sym(cdr(arg))); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) < integer(y)) ? sc->T : sc->F) : s7i_fx_lt_p_pp(sc, x, y));}
+s7_pointer fx_lt_tg(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = t_lookup(sc, cadr(arg), arg), y = s7i_fx_lookup_global(sc, opt1_sym(cdr(arg))); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) < integer(y)) ? sc->T : sc->F) : s7i_fx_lt_p_pp(sc, x, y));}
 
 s7_pointer fx_lt_gsg(s7_scheme *sc, s7_pointer arg) /* gsg is much faster than sss */
 {
@@ -1046,11 +1046,11 @@ s7_pointer fx_lt_gsg(s7_scheme *sc, s7_pointer arg) /* gsg is much faster than s
   return(make_boolean(sc, (s7i_fxb_lt_b_7pp(sc, x1, x2)) && (s7i_fxb_lt_b_7pp(sc, x2, x3))));
 }
 
-s7_pointer fx_lt_ts(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_lt_p_pp(sc, t_lookup(sc, cadr(arg), arg), lookup(sc, opt1_sym(cdr(arg)))));}
-s7_pointer fx_lt_tT(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_lt_p_pp(sc, t_lookup(sc, cadr(arg), arg), T_lookup(sc, opt1_sym(cdr(arg)), cadr(arg))));}
-s7_pointer fx_lt_tu(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_lt_p_pp(sc, t_lookup(sc, cadr(arg), arg), u_lookup(sc, opt1_sym(cdr(arg)), arg)));}
-s7_pointer fx_lt_tU(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_lt_p_pp(sc, t_lookup(sc, cadr(arg), arg), U_lookup(sc, opt1_sym(cdr(arg)), arg)));}
-s7_pointer fx_lt_ut(s7_scheme *sc, s7_pointer arg) {return(s7i_fx_lt_p_pp(sc, u_lookup(sc, cadr(arg), arg), t_lookup(sc, opt1_sym(cdr(arg)), arg)));}
+s7_pointer fx_lt_ts(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = t_lookup(sc, cadr(arg), arg), y = lookup(sc, opt1_sym(cdr(arg))); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) < integer(y)) ? sc->T : sc->F) : s7i_fx_lt_p_pp(sc, x, y));}
+s7_pointer fx_lt_tT(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = t_lookup(sc, cadr(arg), arg), y = T_lookup(sc, opt1_sym(cdr(arg)), cadr(arg)); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) < integer(y)) ? sc->T : sc->F) : s7i_fx_lt_p_pp(sc, x, y));}
+s7_pointer fx_lt_tu(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = t_lookup(sc, cadr(arg), arg), y = u_lookup(sc, opt1_sym(cdr(arg)), arg); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) < integer(y)) ? sc->T : sc->F) : s7i_fx_lt_p_pp(sc, x, y));}
+s7_pointer fx_lt_tU(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = t_lookup(sc, cadr(arg), arg), y = U_lookup(sc, opt1_sym(cdr(arg)), arg); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) < integer(y)) ? sc->T : sc->F) : s7i_fx_lt_p_pp(sc, x, y));}
+s7_pointer fx_lt_ut(s7_scheme *sc, s7_pointer arg) {const s7_pointer x = u_lookup(sc, cadr(arg), arg), y = t_lookup(sc, opt1_sym(cdr(arg)), arg); return((is_t_integer(x) && is_t_integer(y)) ? ((integer(x) < integer(y)) ? sc->T : sc->F) : s7i_fx_lt_p_pp(sc, x, y));}
 
 s7_pointer fx_lt_tf(s7_scheme *sc, s7_pointer arg)
 {
