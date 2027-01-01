@@ -33,7 +33,7 @@
 ) ;define
 
 (set! (*s7* 'gc-resize-heap-fraction)
-  (%gc-threshold-from-env "GOLDFISH_GC_RESIZE_HEAP_FRACTION" 0.15)
+  (%gc-threshold-from-env "GOLDFISH_GC_RESIZE_HEAP_FRACTION" 0.7)
 ) ;set!
 (set! (*s7* 'gc-resize-heap-by-4-fraction)
   (%gc-threshold-from-env "GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION" 0.01)

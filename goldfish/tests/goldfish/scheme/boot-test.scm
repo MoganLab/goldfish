@@ -21,12 +21,12 @@
   (check-true (member library-dir *load-path*))
 ) ;let*
 
-;; [1147] boot.scm 统一调低 s7 堆增长阈值：
+;; [1147] boot.scm 调整 s7 堆增长阈值：
 ;; s7 默认 gc-resize-heap-fraction 为 0.8（堆占用超过 20% 即翻倍，且堆只增
-;; 不减），大量库 import 的瞬时峰值会把堆推到数倍于活跃集的大小，RSS 虚高
-;; 且不归还 OS。boot.scm 将其调低为 0.15（占用超过 85% 才扩容），并禁止
-;; 4 倍扩容（扩容一律翻倍，避免峰值越界时堆从 12MB 直接跳到 49MB）。
-(check (*s7* 'gc-resize-heap-fraction) => 0.15)
+;; 不减），容易把瞬时峰值固化为大堆；但过低（如 0.15）会让分配密集型程序
+;; 反复重标记长期存活对象。boot.scm 折中取 0.7（空闲低于 70% 才扩容），
+;; 并把 gc-resize-heap-by-4-fraction 调低为 0.01 禁止 4 倍扩容（扩容一律翻倍）。
+(check (*s7* 'gc-resize-heap-fraction) => 0.7)
 (check (*s7* 'gc-resize-heap-by-4-fraction) => 0.01)
 
 (when (not (os-windows?))
@@ -490,19 +490,19 @@
                         :stderr 'capture)))
     (if (either-right? res) (to-right res) #f)))
 
-(check (child-gc-thresholds) => "(0.15 0.01)\n")
+(check (child-gc-thresholds) => "(0.7 0.01)\n")
 (check (child-gc-thresholds '("GOLDFISH_GC_RESIZE_HEAP_FRACTION" . "0.8") '("GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION" . "0.67")) => "(0.8 0.67)\n")
 (check (child-gc-thresholds '("GOLDFISH_GC_RESIZE_HEAP_FRACTION" . "0.5")) => "(0.5 0.01)\n")
-(check (child-gc-thresholds '("GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION" . "0.25")) => "(0.15 0.25)\n")
+(check (child-gc-thresholds '("GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION" . "0.25")) => "(0.7 0.25)\n")
 
 (for-each
   (lambda (bad)
-    (check (child-gc-thresholds (cons "GOLDFISH_GC_RESIZE_HEAP_FRACTION" bad)) => "(0.15 0.01)\n"))
+    (check (child-gc-thresholds (cons "GOLDFISH_GC_RESIZE_HEAP_FRACTION" bad)) => "(0.7 0.01)\n"))
   '("" "0" "0.0" "-0.5" "1.1" "2" "abc" "+inf.0" "-inf.0" "+nan.0" "0.9abc")) ;for-each
 
 (for-each
   (lambda (bad)
-    (check (child-gc-thresholds (cons "GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION" bad)) => "(0.15 0.01)\n"))
+    (check (child-gc-thresholds (cons "GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION" bad)) => "(0.7 0.01)\n"))
   '("" "0" "-1" "2" "xyz" "+nan.0" "+inf.0")) ;for-each
 
 (check-report "\n\nCheck report of boot-test.scm => ")
