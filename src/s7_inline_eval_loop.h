@@ -598,11 +598,12 @@
 	    a2 = fx_call(sc, cdr(p));
 	    set_gc_protected2(sc, a2);
 	    {
+	      const s7_pointer a1 = fx_call(sc, p);
 	      const s7_pointer let = closure_let(func);
 	      s7_pointer slot = let_slots(let);
 	      const s7_int id = ++sc->let_number;
 	      let_set_id(let, id);
-	      slot_set_value(slot, fx_call(sc, p));
+	      slot_set_value(slot, a1);
 	      symbol_set_local_slot_unincremented(slot_symbol(slot), id, slot);
 	      slot = next_slot(slot);
 	      slot_set_value(slot, a2);

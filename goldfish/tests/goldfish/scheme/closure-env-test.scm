@@ -192,4 +192,39 @@
 
 (check (shadowed-free-var 8) => '(8 9))
 
+;; 7. HOP_SAFE_CLOSURE_AA_A（两参数安全闭包 + 两非符号参数 + 单表达式闭包体）
+;; 重入同一闭包对象时，let_id 必须在参数求值完成后再分配，避免内外层 id 倒挂。
+
+(define (aa-a-reenter a b)
+  (+ a b)
+) ;define
+
+;; 内层调用在闭包体内直接嵌套（(f (f 1 2) (f 3 4))），外层参数求值会重入同一闭包对象。
+
+(define (aa-a-nested-call a b)
+  (aa-a-reenter (aa-a-reenter a b) (aa-a-reenter (+ a 1) (+ b 1)))
+) ;define
+
+(let ((a 1000) (b 2000))
+  (let loop
+    ((k 0))
+    (when (< k 200)
+      (aa-a-nested-call a b)
+      (loop (+ k 1))
+    ) ;when
+  ) ;let
+) ;let
+
+(check (aa-a-nested-call 1 2) => 8)
+(check (aa-a-reenter (aa-a-reenter 1 2) (aa-a-reenter 3 4)) => 10)
+
+;; 符号实参路径（HOP_SAFE_CLOSURE_SS_A 等）：实参为局部变量符号而非非符号表达式。
+
+(define (aa-a-sym-call a b)
+  (+ a b)
+) ;define
+
+(check (let ((x 1) (y 2)) (aa-a-sym-call x y)) => 3)
+(check (let ((x 1) (y 2)) (aa-a-sym-call x (aa-a-sym-call y x))) => 4)
+
 (check-report)

@@ -140,11 +140,11 @@ s7i_lookup_inline (s7_scheme *sc, const s7_pointer symbol, s7_pointer let) {
             return(slot_value(slot));
         cur = let_outlet(cur);
       }
-    let = cur;
-    {
-      s7_pointer val = s7i_lookup_from_memo(sc, symbol, let);
-      if (val) return(val);
-    }
+    if (cur) /* if cur is NULL the 4-step walk already exhausted the outlet chain */
+      {
+        const s7_pointer val = s7i_lookup_from_memo(sc, symbol, cur);
+        if (val) return(val);
+      }
   }
   if (is_slot(global_slot(symbol)))
     return(global_value(symbol));

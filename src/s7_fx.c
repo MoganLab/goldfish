@@ -857,12 +857,22 @@ fx_c_ss_any(fx_c_tU, t_lookup, U_lookup)
 s7_pointer fx_memq_ss(s7_scheme *sc, s7_pointer arg) {return(memq_p_pp(sc, lookup(sc, cadr(arg)), lookup(sc, opt1_sym(cdr(arg)))));}
 s7_pointer fx_memq_tu(s7_scheme *sc, s7_pointer arg) {return(memq_p_pp(sc, t_lookup(sc, cadr(arg), arg), u_lookup(sc, opt1_sym(cdr(arg)), arg)));}
 s7_pointer fx_assq_ss(s7_scheme *sc, s7_pointer arg) {return(assq_p_pp(sc, lookup(sc, cadr(arg)), lookup(sc, opt1_sym(cdr(arg)))));}
-s7_pointer fx_vref_ss(s7_scheme *sc, s7_pointer arg) {const s7_pointer xv = lookup(sc, cadr(arg)), yv = lookup(sc, opt1_sym(cdr(arg))); if (is_t_vector(xv) && is_t_integer(yv)) {s7_int ix = integer(yv); if (ix >= 0 && ix < vector_length(xv)) return(vector_element(xv, ix));} return(s7i_vector_ref_p_pp(sc, xv, yv));}
-s7_pointer fx_vref_st(s7_scheme *sc, s7_pointer arg) {const s7_pointer xv = lookup(sc, cadr(arg)), yv = t_lookup(sc, opt1_sym(cdr(arg)), arg); if (is_t_vector(xv) && is_t_integer(yv)) {s7_int ix = integer(yv); if (ix >= 0 && ix < vector_length(xv)) return(vector_element(xv, ix));} return(s7i_vector_ref_p_pp(sc, xv, yv));}
-s7_pointer fx_vref_ts(s7_scheme *sc, s7_pointer arg) {const s7_pointer xv = t_lookup(sc, cadr(arg), arg), yv = s_lookup(sc, opt1_sym(cdr(arg)), arg); if (is_t_vector(xv) && is_t_integer(yv)) {s7_int ix = integer(yv); if (ix >= 0 && ix < vector_length(xv)) return(vector_element(xv, ix));} return(s7i_vector_ref_p_pp(sc, xv, yv));}
-s7_pointer fx_vref_tu(s7_scheme *sc, s7_pointer arg) {const s7_pointer xv = t_lookup(sc, cadr(arg), arg), yv = u_lookup(sc, opt1_sym(cdr(arg)), arg); if (is_t_vector(xv) && is_t_integer(yv)) {s7_int ix = integer(yv); if (ix >= 0 && ix < vector_length(xv)) return(vector_element(xv, ix));} return(s7i_vector_ref_p_pp(sc, xv, yv));}
-s7_pointer fx_vref_ot(s7_scheme *sc, s7_pointer arg) {const s7_pointer xv = o_lookup(sc, cadr(arg), arg), yv = t_lookup(sc, opt1_sym(cdr(arg)), arg); if (is_t_vector(xv) && is_t_integer(yv)) {s7_int ix = integer(yv); if (ix >= 0 && ix < vector_length(xv)) return(vector_element(xv, ix));} return(s7i_vector_ref_p_pp(sc, xv, yv));}
-s7_pointer fx_vref_gt(s7_scheme *sc, s7_pointer arg) {const s7_pointer xv = s7i_fx_lookup_global(sc, cadr(arg)), yv = t_lookup(sc, opt1_sym(cdr(arg)), arg); if (is_t_vector(xv) && is_t_integer(yv)) {s7_int ix = integer(yv); if (ix >= 0 && ix < vector_length(xv)) return(vector_element(xv, ix));} return(s7i_vector_ref_p_pp(sc, xv, yv));}
+static inline s7_pointer fx_vref_2(s7_scheme *sc, s7_pointer xv, s7_pointer yv)
+{
+  if (is_t_vector(xv) && is_t_integer(yv) && vector_rank(xv) == 1)
+    {
+      s7_int ix = integer(yv);
+      if (ix >= 0 && ix < vector_length(xv)) return(vector_element(xv, ix));
+    }
+  return(s7i_vector_ref_p_pp(sc, xv, yv));
+}
+
+s7_pointer fx_vref_ss(s7_scheme *sc, s7_pointer arg) {return(fx_vref_2(sc, lookup(sc, cadr(arg)), lookup(sc, opt1_sym(cdr(arg)))));}
+s7_pointer fx_vref_st(s7_scheme *sc, s7_pointer arg) {return(fx_vref_2(sc, lookup(sc, cadr(arg)), t_lookup(sc, opt1_sym(cdr(arg)), arg)));}
+s7_pointer fx_vref_ts(s7_scheme *sc, s7_pointer arg) {return(fx_vref_2(sc, t_lookup(sc, cadr(arg), arg), s_lookup(sc, opt1_sym(cdr(arg)), arg)));}
+s7_pointer fx_vref_tu(s7_scheme *sc, s7_pointer arg) {return(fx_vref_2(sc, t_lookup(sc, cadr(arg), arg), u_lookup(sc, opt1_sym(cdr(arg)), arg)));}
+s7_pointer fx_vref_ot(s7_scheme *sc, s7_pointer arg) {return(fx_vref_2(sc, o_lookup(sc, cadr(arg), arg), t_lookup(sc, opt1_sym(cdr(arg)), arg)));}
+s7_pointer fx_vref_gt(s7_scheme *sc, s7_pointer arg) {return(fx_vref_2(sc, s7i_fx_lookup_global(sc, cadr(arg)), t_lookup(sc, opt1_sym(cdr(arg)), arg)));}
 s7_pointer fx_sref_ss(s7_scheme *sc, s7_pointer arg) {return(string_ref_p_pp(sc, lookup(sc, cadr(arg)), lookup(sc, opt1_sym(cdr(arg)))));}
 s7_pointer fx_sref_su(s7_scheme *sc, s7_pointer arg) {return(string_ref_p_pp(sc, lookup(sc, cadr(arg)), u_lookup(sc, opt1_sym(cdr(arg)), arg)));}
 s7_pointer fx_cons_ss(s7_scheme *sc, s7_pointer arg) {return(cons(sc, lookup(sc, cadr(arg)), lookup(sc, opt1_sym(cdr(arg)))));}
