@@ -6,12 +6,13 @@
  * Memoizes the slow path of symbol lookup (reached when symbol_id differs from
  * the ids of the active lexical environments, e.g. free variables of closures
  * looked up through outer library environments). Entries are keyed by symbol
- * and starting let, and validated by the identity of the cached lets, their
- * let_slots head pointers, and the slot symbol. Prepending a binding (`varlet`,
- * `let`, `define`) changes a slot-list head and invalidates matching entries.
- * let_id/symbol_ctr are deliberately not checked: safe-closure parameter
- * updates change let_id without changing the slot list, and unrelated same-name
- * lambda parameters bump symbol_ctr.
+ * and starting let, and validated by the identity of the cached lets and their
+ * let_slots head pointers. Prepending a binding (`varlet`, `let`, `define`)
+ * changes a slot-list head and invalidates matching entries. let_id/symbol_ctr
+ * and slot_symbol are deliberately not re-checked: safe-closure parameter
+ * updates change let_id without changing the slot list, unrelated same-name
+ * parameters bump symbol_ctr, and slot symbols are never mutated in place on
+ * live lets (a let holds distinct symbols; cutlet clears the table).
  *
  * The table is cleared at the start of every GC (before any cell can be swept
  * and reused) and on slot-list mutations that do not change the head pointer
@@ -25,24 +26,22 @@
 extern "C" {
 #endif
 
-#define S7_LOOKUP_MEMO_SIZE 8192
+#define S7_LOOKUP_MEMO_SIZE 4096
 #define S7_LOOKUP_MEMO_MASK (S7_LOOKUP_MEMO_SIZE - 1)
-#define S7_LOOKUP_MEMO_MAX_INNER 4
+#define S7_LOOKUP_MEMO_MAX_INNER 2
 
 typedef struct s7_lookup_memo_entry {
   s7_pointer symbol;      /* key symbol (NULL when empty) */
   s7_pointer start_let;   /* query let at lookup entry */
-  s7_pointer binding_let; /* let where symbol was found */
   s7_pointer slot;        /* binding slot */
   s7_pointer head;        /* binding_let's let_slots when cached */
+  s7_pointer inner_lets[S7_LOOKUP_MEMO_MAX_INNER + 1];   /* [0..ic-1] inner lets, [ic] = binding_let */
+  s7_pointer inner_heads[S7_LOOKUP_MEMO_MAX_INNER];      /* let_slots of inner_lets[i] */
   int inner_count;        /* number of lets strictly between start_let and binding_let, or -1 */
-  s7_pointer inner_lets[S7_LOOKUP_MEMO_MAX_INNER];
-  s7_pointer inner_heads[S7_LOOKUP_MEMO_MAX_INNER];
 } s7_lookup_memo_entry;
 
 typedef struct s7_lookup_memo_table {
   s7_lookup_memo_entry entries[S7_LOOKUP_MEMO_SIZE];
-  bool enabled;
 } s7_lookup_memo_table;
 
 void s7_lookup_memo_init(s7_scheme *sc);
@@ -69,9 +68,9 @@ s7i_lookup_memo_scan (const s7_pointer symbol, s7_pointer let, s7_lookup_memo_en
           }
           e->inner_count = ic;
           e->start_let = let;
-          e->binding_let = cur;
-          e->head = let_slots(cur);
           e->slot = s;
+          e->head = let_slots(cur);
+          e->inner_lets[ic < 0 ? 0 : ic] = cur; /* binding_let */
           e->symbol = symbol; /* set key last */
         }
         return(val);
@@ -85,20 +84,16 @@ s7i_lookup_memo_scan (const s7_pointer symbol, s7_pointer let, s7_lookup_memo_en
 static inline s7_pointer
 s7i_lookup_from_memo (s7_scheme *sc, const s7_pointer symbol, s7_pointer let) {
   s7_lookup_memo_table *t = (s7_lookup_memo_table *)sc->lookup_memo_table;
-  if ((t) && (t->enabled)) {
-    const uintptr_t slot_idx = (((uintptr_t)symbol >> 4) ^ ((uintptr_t)let >> 5)) & S7_LOOKUP_MEMO_MASK;
+  if (t) {
+    const uintptr_t slot_idx = (((uintptr_t)symbol ^ (uintptr_t)let) >> 4) & S7_LOOKUP_MEMO_MASK;
     s7_lookup_memo_entry *e = &t->entries[slot_idx];
     if ((e->symbol == symbol) && (e->start_let == let)) {
-      s7_pointer cached_let = e->binding_let;
-      int ic = e->inner_count;
+      const int ic = e->inner_count;
       if (ic == 0) {
-        if ((let == cached_let) &&
-            (let_slots(cached_let) == e->head) &&
-            (slot_symbol(e->slot) == symbol))
+        if (let_slots(let) == e->head)
           return(slot_value(e->slot));
       }
-      else if ((ic > 0) && (let_slots(cached_let) == e->head)) {
-        /* On cache hit only the (at most MAX_INNER) inner lets are re-checked. */
+      else if (ic > 0) {
         s7_pointer cur = let;
         int i = 0;
         while (i < ic) {
@@ -106,7 +101,7 @@ s7i_lookup_from_memo (s7_scheme *sc, const s7_pointer symbol, s7_pointer let) {
           cur = let_outlet(cur);
           i++;
         }
-        if ((cur == cached_let) && (slot_symbol(e->slot) == symbol))
+        if ((cur == e->inner_lets[ic]) && (let_slots(cur) == e->head))
           return(slot_value(e->slot));
       }
     }

@@ -206,4 +206,20 @@
   ) ;let
 ) ;let
 
+(define memo-outlet-pair
+  (let ((x 'outer-val))
+    ((lambda (a) (let ((cap-a (curlet))) (list (lambda () (let ((b 2)) x)) cap-a)))
+     1
+    ) ;
+  ) ;let
+) ;define
+
+(define memo-outlet-f (car memo-outlet-pair))
+
+(define memo-outlet-cap (cadr memo-outlet-pair))
+(check (memo-outlet-f) => 'outer-val)
+(check (memo-outlet-f) => 'outer-val)
+(set! (outlet memo-outlet-cap) (inlet 'x 'rewired))
+(check (memo-outlet-f) => 'rewired)
+
 (check-report)
