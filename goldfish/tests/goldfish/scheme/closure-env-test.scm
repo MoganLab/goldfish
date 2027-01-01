@@ -218,10 +218,13 @@
 (check (aa-a-nested-call 1 2) => 8)
 (check (aa-a-reenter (aa-a-reenter 1 2) (aa-a-reenter 3 4)) => 10)
 
+;; 符号实参路径（HOP_SAFE_CLOSURE_SS_A 等）：实参为局部变量符号而非非符号表达式。
+
 (define (aa-a-sym-call a b)
   (+ a b)
 ) ;define
 
-(check (aa-a-sym-call (aa-a-sym-call 1 2) (aa-a-sym-call 3 4)) => 10)
+(check (let ((x 1) (y 2)) (aa-a-sym-call x y)) => 3)
+(check (let ((x 1) (y 2)) (aa-a-sym-call x (aa-a-sym-call y x))) => 4)
 
 (check-report)
