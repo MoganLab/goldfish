@@ -106,42 +106,12 @@
 
   ;; 索引 5 超过第一维长度 3，但小于平坦长度 6：必须抛出越界错误而非返回平坦元素
   (set! fx-vref-i 5)
-  (check (catch #t
-           (lambda () (fx-vref-ss-call 1 fx-vref-z2))
-           (lambda args 'out-of-range)
-         ) ;catch
-    =>
-    'out-of-range
-  ) ;check
-  (check (catch #t (lambda () (fx-vref-st-call 5 rank-vec)) (lambda args 'out-of-range))
-    =>
-    'out-of-range
-  ) ;check
-  (check (catch #t
-           (lambda () (fx-vref-ts-call rank-vec fx-vref-z2))
-           (lambda args 'out-of-range)
-         ) ;catch
-    =>
-    'out-of-range
-  ) ;check
-  (check (catch #t (lambda () (fx-vref-tu-call rank-vec 5)) (lambda args 'out-of-range))
-    =>
-    'out-of-range
-  ) ;check
-  (check (catch #t
-           (lambda () (fx-vref-ot-call 5 fx-vref-z2))
-           (lambda args 'out-of-range)
-         ) ;catch
-    =>
-    'out-of-range
-  ) ;check
-  (check (catch #t
-           (lambda () (fx-vref-gt-call 5 fx-vref-z2))
-           (lambda args 'out-of-range)
-         ) ;catch
-    =>
-    'out-of-range
-  ) ;check
+  (check-catch 'out-of-range (fx-vref-ss-call 1 fx-vref-z2))
+  (check-catch 'out-of-range (fx-vref-st-call 5 rank-vec))
+  (check-catch 'out-of-range (fx-vref-ts-call rank-vec fx-vref-z2))
+  (check-catch 'out-of-range (fx-vref-tu-call rank-vec 5))
+  (check-catch 'out-of-range (fx-vref-ot-call 5 fx-vref-z2))
+  (check-catch 'out-of-range (fx-vref-gt-call 5 fx-vref-z2))
   (set! fx-vref-i 0)
 ) ;define
 
