@@ -1599,6 +1599,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_RECUR_IF_A_A_IF_A_L2A_opA_L2Aq, OP_RECUR_COND_A_A_A_A_opA_L2Aq,
       OP_RECUR_COND_A_A_A_L2A_LopA_L2Aq, OP_RECUR_AND_A_OR_A_L2A_L2A,
 
+      OP_LET_FUNCLET_TAIL_A,
       NUM_OPS};
 
 /* ---------------- starlet and optimizer helpers ---------------- */
