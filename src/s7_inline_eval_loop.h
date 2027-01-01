@@ -440,7 +440,20 @@
 	case HOP_SAFE_CLOSURE_S: op_safe_closure_s(sc); goto EVAL;
 
 	case OP_SAFE_CLOSURE_S_O: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_P, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
-	case HOP_SAFE_CLOSURE_S_O: op_safe_closure_s_o(sc); goto EVAL;
+	case HOP_SAFE_CLOSURE_S_O:
+	  {
+	    const s7_pointer func = opt1_lambda(sc->code);
+	    const s7_pointer let = closure_let(func);
+	    s7_pointer slot = let_slots(let);
+	    const s7_pointer val = lookup(sc, opt2_sym(sc->code));
+	    const s7_int id = ++sc->let_number;
+	    let_set_id(let, id);
+	    slot_set_value(slot, val);
+	    symbol_set_local_slot_unincremented(slot_symbol(slot), id, slot);
+	    set_curlet(sc, let);
+	    sc->code = car(closure_body(func));
+	    goto EVAL;
+	  }
 
 	case OP_SAFE_CLOSURE_S_A: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_A, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_S_A: sc->value = op_safe_closure_s_a(sc, sc->code); continue;
@@ -576,7 +589,31 @@
 	case HOP_SAFE_CLOSURE_AA_O: op_safe_closure_aa_o(sc); goto EVAL;
 
 	case OP_SAFE_CLOSURE_AA_A: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_A, 2)) {op_unknown_aa(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_AA_A: sc->value = fx_safe_closure_aa_a(sc, sc->code); continue;
+	case HOP_SAFE_CLOSURE_AA_A:
+	  {
+	    const s7_pointer code = sc->code, func = opt1_lambda(code), p = cdr(code);
+	    s7_pointer a2, body;
+	    gc_protect_via_stack(sc, sc->curlet);
+	    a2 = fx_call(sc, cdr(p));
+	    set_gc_protected2(sc, a2);
+	    {
+	      const s7_pointer let = closure_let(func);
+	      s7_pointer slot = let_slots(let);
+	      const s7_int id = ++sc->let_number;
+	      let_set_id(let, id);
+	      slot_set_value(slot, fx_call(sc, p));
+	      symbol_set_local_slot_unincremented(slot_symbol(slot), id, slot);
+	      slot = next_slot(slot);
+	      slot_set_value(slot, a2);
+	      symbol_set_local_slot_unincremented(slot_symbol(slot), id, slot);
+	      set_curlet(sc, let);
+	    }
+	    body = fx_call(sc, closure_body(func));
+	    set_curlet(sc, gc_protected1(sc));
+	    unstack_gc_protect(sc);
+	    sc->value = body;
+	    continue;
+	  }
 
 	case OP_SAFE_CLOSURE_SSA: if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;} /* op_unknown_na always return true */
 	case HOP_SAFE_CLOSURE_SSA: op_safe_closure_ssa(sc); goto EVAL;
