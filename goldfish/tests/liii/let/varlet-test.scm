@@ -222,4 +222,68 @@
 (set! (outlet memo-outlet-cap) (inlet 'x 'rewired))
 (check (memo-outlet-f) => 'rewired)
 
+;; cutlet 删除非首 slot：let_slots 头指针不变，被删 slot 未走 GC，memo 不得继续返回其旧值
+;; inlet 的 outlet 是 rootlet，外层同名绑定先放到 rootlet
+
+(varlet (rootlet) 'memo-cutlet-target 'from-root)
+
+(define memo-cutlet-b (inlet 'memo-cutlet-a 1 'memo-cutlet-target 'found-in-b))
+
+(define memo-cutlet-f
+  (with-let memo-cutlet-b (lambda () (let ((u 1)) memo-cutlet-target)))
+) ;define
+
+;; 在别处新建绑定抢走 symbol_id，使 memo-cutlet-f 走慢路径
+
+(define memo-cutlet-thief-1 (inlet 'memo-cutlet-target 'thief-1))
+(check (memo-cutlet-f) => 'found-in-b)
+(check (memo-cutlet-f) => 'found-in-b)
+(cutlet memo-cutlet-b 'memo-cutlet-target)
+(check (memo-cutlet-f) => 'from-root)
+(check (memo-cutlet-f) => 'from-root)
+;; 再次用新环境恢复 symbol_id 到比 memo-cutlet-b 更新的环境，使快路径不命中
+
+(define memo-cutlet-thief-2 (inlet 'memo-cutlet-target 'thief-2))
+(check (memo-cutlet-f) => 'from-root)
+
+;; cutlet 删除遮蔽 slot 后应回退到外层同名绑定，而非继续返回缓存中的被删 slot
+;; 注意 inlet 的 outlet 是 rootlet，因此外层同名绑定放到 rootlet 上
+(varlet (rootlet) 'memo-cutlet-outer 555)
+
+(define memo-cutlet-b2 (inlet 'memo-cutlet-x 9 'memo-cutlet-outer 123))
+
+(define memo-cutlet-f2
+  (with-let memo-cutlet-b2 (lambda () (let ((u 1)) memo-cutlet-outer)))
+) ;define
+
+(define memo-cutlet-thief-3 (inlet 'memo-cutlet-outer 'thief-3))
+(check (memo-cutlet-f2) => 123)
+(check (memo-cutlet-f2) => 123)
+(cutlet memo-cutlet-b2 'memo-cutlet-outer)
+(check (memo-cutlet-f2) => 555)
+
+;; 超过 MAX_INNER 的深层内层 let：memo 不缓存，内层同名绑定切换仍即时生效
+
+(define memo-deep-thief (inlet 'memo-deep-sym 'thief-deep))
+
+(define memo-deep-f
+  (let ((memo-deep-sym 'outer-deep))
+    (lambda (shadow)
+      (let ((a1 1))
+        (let ((a2 2))
+          (let ((a3 3))
+            (let ((a4 4))
+              (if shadow (let ((memo-deep-sym 'inner-deep)) memo-deep-sym) memo-deep-sym)
+            ) ;let
+          ) ;let
+        ) ;let
+      ) ;let
+    ) ;lambda
+  ) ;let
+) ;define
+(check (memo-deep-f #f) => 'outer-deep)
+(check (memo-deep-f #f) => 'outer-deep)
+(check (memo-deep-f #t) => 'inner-deep)
+(check (memo-deep-f #f) => 'outer-deep)
+
 (check-report)

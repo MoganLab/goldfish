@@ -11,8 +11,10 @@
  * changes a slot-list head and invalidates matching entries. let_id/symbol_ctr
  * and slot_symbol are deliberately not re-checked: safe-closure parameter
  * updates change let_id without changing the slot list, unrelated same-name
- * parameters bump symbol_ctr, and slot symbols are never mutated in place on
- * live lets (a let holds distinct symbols; cutlet clears the table).
+ * parameters bump symbol_ctr, and slot symbols are not mutated in place on
+ * ordinary heap-allocated lets. Only heap-allocated lets and slots (in_heap)
+ * are memoized: pooled wrapper lets/slots (wrap_let/wrap_slot, T_UNHEAP) recycle
+ * the same let/slot addresses with a different slot symbol every few calls.
  *
  * The table is cleared at the start of every GC (before any cell can be swept
  * and reused) and on slot-list mutations that do not change the head pointer
@@ -60,18 +62,22 @@ s7i_lookup_memo_scan (const s7_pointer symbol, s7_pointer let, s7_lookup_memo_en
         s7_pointer val = slot_value(s);
         if (e) {
           int ic = 0;
+          bool cacheable = in_heap(s); /* binding slot is not a pooled wrapper slot */
           for (s7_pointer c = let; c && (c != cur); c = let_outlet(c)) {
-            if (ic >= S7_LOOKUP_MEMO_MAX_INNER) {ic = -1; break;}
+            if ((ic >= S7_LOOKUP_MEMO_MAX_INNER) || (!in_heap(c))) {cacheable = false; break;}
             e->inner_lets[ic] = c;
             e->inner_heads[ic] = let_slots(c);
             ic++;
           }
-          e->inner_count = ic;
-          e->start_let = let;
-          e->slot = s;
-          e->head = let_slots(cur);
-          e->inner_lets[ic < 0 ? 0 : ic] = cur; /* binding_let */
-          e->symbol = symbol; /* set key last */
+          if (cacheable && (in_heap(cur))) {
+            e->inner_count = ic;
+            e->start_let = let;
+            e->slot = s;
+            e->head = let_slots(cur);
+            e->inner_lets[ic] = cur; /* binding_let */
+            e->symbol = symbol; /* set key last */
+          }
+          else e->symbol = NULL; /* do not leave an older entry for this key behind */
         }
         return(val);
       }
