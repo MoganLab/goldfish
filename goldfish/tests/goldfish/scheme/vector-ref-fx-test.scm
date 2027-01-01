@@ -101,9 +101,27 @@
 
 (check-vref-fast-paths fx-vref-global-vec)
 
-;; 一维向量仍保持原有标量元素快路径
+;; 一维向量仍保持原有标量元素快路径（覆盖全部六个变体）
 
 (define fx-vref-1d (vector 10 20 30 40))
 (check (fx-vref-tu-call fx-vref-1d 2) => 30)
+(check (fx-vref-st-call 2 fx-vref-1d) => 30)
+
+(set! fx-vref-m fx-vref-1d)
+(check (fx-vref-ss-call 1 fx-vref-z2) => 10)
+(set! fx-vref-m fx-vref-global-vec)
+
+(set! fx-vref-i 1)
+(check (fx-vref-ts-call fx-vref-1d fx-vref-z2) => 20)
+(set! fx-vref-i 0)
+
+(define fx-vref-ot-1d-f
+ ((lambda (v) (lambda (i z2) (vector-ref v i))) fx-vref-1d)
+) ;define
+(check (fx-vref-ot-1d-f 3 fx-vref-z2) => 40)
+
+(set! fx-vref-global-vec fx-vref-1d)
+(check (fx-vref-gt-call 1 fx-vref-z2) => 20)
+(set! fx-vref-global-vec fx-vref-m)
 
 (check-report)
