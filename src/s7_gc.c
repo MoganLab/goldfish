@@ -1052,6 +1052,8 @@ s7_int gc(s7_scheme *sc)
 	  gc_mark(opt1_any(gc_obj));                               /* not set_mark -- need to protect let/body/args as well */
       }}
 
+  sc->gc_mark_start = my_clock();
+
   /* free up all unmarked objects */
   old_free_heap_top = sc->free_heap_top;
   {
@@ -1105,6 +1107,8 @@ s7_int gc(s7_scheme *sc)
   sc->gc_end = my_clock();
   sc->gc_total_time += (sc->gc_end - sc->gc_start);
   sc->gc_true_total_time += (sc->gc_end - sc->gc_start);
+  sc->gc_sweep_time += (sc->gc_end - sc->gc_mark_start);
+  sc->gc_mark_time += (sc->gc_mark_start - sc->gc_start);
 
   if (show_gc_stats(sc))
     {

@@ -65,7 +65,8 @@ static const char *starlet_names[sl_num_fields] =
    "memory-usage", "minor-version", "most-negative-fixnum", "most-positive-fixnum", "muffle-warnings?",
    "number-separator", "openlets", "output-file-port-length", "print-length", "profile", "profile-info",
    "profile-prefix", "rootlet-size", "safety", "scheme-version", "stack", "stacktrace-defaults", "stack-size", "stack-top",
-   "symbol-quote?", "symbol-printer", "undefined-constant-warnings", "undefined-identifier-warnings", "version"};
+   "symbol-quote?", "symbol-printer", "undefined-constant-warnings", "undefined-identifier-warnings", "version",
+   "gc-mark-time", "gc-sweep-time"};
 static bool *starlet_immutable_field = NULL;
 bool is_starlet_field_immutable(s7_int field) { return (field >= 0 && field < sl_num_fields) ? starlet_immutable_field[field] : false; }
 
@@ -629,6 +630,8 @@ s7_pointer starlet(s7_scheme *sc, s7_int choice)
     case sl_free_heap_size:                return(make_integer(sc, sc->free_heap_top - sc->free_heap));
     case sl_gc_freed:                      return(make_integer(sc, sc->gc_freed));
     case sl_gc_info:                       return(list_3(sc, make_integer(sc, sc->gc_calls), make_integer(sc, sc->gc_total_time), make_integer(sc, ticks_per_second())));
+    case sl_gc_mark_time:                  return(make_integer(sc, sc->gc_mark_time));
+    case sl_gc_sweep_time:                 return(make_integer(sc, sc->gc_sweep_time));
     case sl_gc_protected_objects:          return(sl_gc_protected_objects_to_list(sc));
     case sl_gc_resize_heap_by_4_fraction:  return(make_real(sc, sc->gc_resize_heap_by_4_fraction));
     case sl_gc_resize_heap_fraction:       return(make_real(sc, sc->gc_resize_heap_fraction));
@@ -1206,6 +1209,8 @@ s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case sl_gc_resize_heap_by_4_fraction:  sc->gc_resize_heap_by_4_fraction = sl_real_0_to_1(sc, sym, val); return(val);
     case sl_gc_stats:                      return(sl_set_gc_stats(sc, sym, val));
     case sl_gc_info:                       return(sl_set_gc_info(sc, sym, val));
+    case sl_gc_mark_time:                  sl_unsettable_error_nr(sc, sym);
+    case sl_gc_sweep_time:                 sl_unsettable_error_nr(sc, sym);
     case sl_hash_table_float_epsilon:      sc->hash_table_float_epsilon = sl_real_geq_0(sc, sym, val); return(val);
     case sl_hash_table_missing_key_value:  hash_entry_set_value(sc->unentry, val); return(val);
     case sl_heap_size:                     return(sl_set_heap_size(sc, sym, val));
@@ -1267,14 +1272,14 @@ s7_pointer s7_starlet_set(s7_scheme *sc, s7_pointer sym, s7_pointer new_value)
 }
 
 s7_pointer s7_let_field_set(s7_scheme *sc, s7_pointer sym, s7_pointer new_value) {return(s7_starlet_set(sc, sym, new_value));}
-#define NUM_UNSETTABLE_FIELDS 19
+#define NUM_UNSETTABLE_FIELDS 21
 
 void init_starlet_immutable_field(void)
 {
   const int32_t unsettable_fields[NUM_UNSETTABLE_FIELDS] = {
     sl_catches, sl_cpu_time, sl_c_types, sl_filenames, sl_file_names, sl_free_heap_size, sl_gc_freed, sl_gc_protected_objects,
     sl_gc_total_freed, sl_major_version, sl_memory_usage, sl_minor_version, sl_most_negative_fixnum, sl_most_positive_fixnum,
-    sl_rootlet_size, sl_stack, sl_stack_size, sl_stack_top, sl_version};
+    sl_rootlet_size, sl_stack, sl_stack_size, sl_stack_top, sl_version, sl_gc_mark_time, sl_gc_sweep_time};
 
   starlet_immutable_field = (bool *)Calloc(sl_num_fields, sizeof(bool));
   for (int32_t i = 0; i < NUM_UNSETTABLE_FIELDS; i++) starlet_immutable_field[unsettable_fields[i]] = true;
