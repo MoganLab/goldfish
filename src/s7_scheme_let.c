@@ -360,6 +360,8 @@ s7_pointer g_cutlet(s7_scheme *sc, s7_pointer args)
 			slot_set_next(last_slot, next_slot(slot));
 			break;
 		      }}}}}
+  /* cutlet splices slot links in place without necessarily changing let_slots head pointers */
+  s7_lookup_memo_invalidate_let(sc, let);
   return(let);
 }
 
