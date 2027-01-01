@@ -593,6 +593,7 @@
 	  {
 	    const s7_pointer code = sc->code, func = opt1_lambda(code), p = cdr(code);
 	    s7_pointer a2, body;
+	    check_stack_size(sc); /* lint+s7test.scm can overflow here */
 	    gc_protect_via_stack(sc, sc->curlet);
 	    a2 = fx_call(sc, cdr(p));
 	    set_gc_protected2(sc, a2);
