@@ -12,8 +12,6 @@
 
 (define fx-vref-i 0)
 
-(define fx-vref-z1 0)
-
 (define fx-vref-z2 0)
 
 ;; fx_vref_ss：向量与索引均通过 lookup 解析
@@ -75,20 +73,6 @@
 (define (fx-vref-gt-call i z2)
   (fx-vref-gt-f i z2)
 ) ;define
-
-;; 预热触发 fx 优化
-(let loop
-  ((k 0))
-  (when (< k 50)
-    (fx-vref-ss-call fx-vref-z1 fx-vref-z2)
-    (fx-vref-st-call 0 fx-vref-global-vec)
-    (fx-vref-ts-call fx-vref-global-vec fx-vref-z2)
-    (fx-vref-tu-call fx-vref-global-vec 0)
-    (fx-vref-ot-call 0 fx-vref-z2)
-    (fx-vref-gt-call 0 fx-vref-z2)
-    (loop (+ k 1))
-  ) ;when
-) ;let
 
 (define (check-vref-fast-paths rank-vec)
   (check (vector? (fx-vref-ss-call 1 fx-vref-z2)) => #t)
