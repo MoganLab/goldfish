@@ -474,4 +474,35 @@
 ) ;check-catch
 (check-catch 'type-error (set! *load-path* (list 123)))
 
+;; GC 阈值环境变量覆盖：boot.scm 只在启动时读一次环境变量，
+;; 因此通过子进程传入 :env 验证覆盖、默认值与非法值回退。
+(import (liii either) (liii subprocess) (liii sys))
+
+(define (child-gc-thresholds . extra-env)
+  (let* ((keys (map car extra-env))
+         (base (filter (lambda (kv) (not (member (car kv) keys))) (g_getenvs)))
+         (env (append extra-env base))
+         (res (run-either (list (executable)
+                            "-e"
+                            "(display (list (*s7* (quote gc-resize-heap-fraction)) (*s7* (quote gc-resize-heap-by-4-fraction))))")
+                        :env env
+                        :stdout 'capture
+                        :stderr 'capture)))
+    (if (either-right? res) (to-right res) #f)))
+
+(check (child-gc-thresholds) => "(0.15 0.01)\n")
+(check (child-gc-thresholds '("GOLDFISH_GC_RESIZE_HEAP_FRACTION" . "0.8") '("GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION" . "0.67")) => "(0.8 0.67)\n")
+(check (child-gc-thresholds '("GOLDFISH_GC_RESIZE_HEAP_FRACTION" . "0.5")) => "(0.5 0.01)\n")
+(check (child-gc-thresholds '("GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION" . "0.25")) => "(0.15 0.25)\n")
+
+(for-each
+  (lambda (bad)
+    (check (child-gc-thresholds (cons "GOLDFISH_GC_RESIZE_HEAP_FRACTION" bad)) => "(0.15 0.01)\n"))
+  '("" "0" "0.0" "-0.5" "1.1" "2" "abc" "+inf.0" "-inf.0" "+nan.0" "0.9abc")) ;for-each
+
+(for-each
+  (lambda (bad)
+    (check (child-gc-thresholds (cons "GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION" bad)) => "(0.15 0.01)\n"))
+  '("" "0" "-1" "2" "xyz" "+nan.0" "+inf.0")) ;for-each
+
 (check-report "\n\nCheck report of boot-test.scm => ")

@@ -34,6 +34,42 @@
 
 go worker 会话同样加载本文件，主/worker 会话统一生效。
 
+##### 环境变量覆盖开关
+
+两个阈值可在启动时通过环境变量覆盖，默认值不变：
+
+| 环境变量                                | 对应 `*s7*` 字段               | 默认值 |
+| --------------------------------------- | ------------------------------ | ------ |
+| `GOLDFISH_GC_RESIZE_HEAP_FRACTION`      | `gc-resize-heap-fraction`      | `0.15` |
+| `GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION` | `gc-resize-heap-by-4-fraction` | `0.01` |
+
+合法取值为 `(0, 1]` 的实数（与 s7 自身的校验一致）；未设置、空字符串、非数字、`NaN`、无穷大或越界值都回退默认值。例如：
+
+```bash
+GOLDFISH_GC_RESIZE_HEAP_FRACTION=0.8 GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION=0.67 bin/gf path/to/script.scm
+```
+
+##### 实测数据：r7rs-benchmarks 的 graphs
+
+低阈值是为库加载期 RSS 设计的；对长生命周期对象多、需要保留大结果集的分配密集型程序（graphs 保留全部 213829 个结果图），堆被压在 1M cell 会导致反复 GC。在 `~/git/r7rs-benchmarks`（`Goldfish-prelude.scm` + `graphs.scm` + `common.scm` + `common-postlude.scm`，输入 `3 / 7 / 213829`）上用本仓库 `bin/gf` 实测：
+
+| 配置（fraction / by-4） | 3 次迭代耗时 | n=7 单次 GC 次数 | n=7 单次 GC 耗时 / wall | 峰值 RSS（VmHWM） |
+| ----------------------- | ------------ | ---------------- | ----------------------- | ----------------- |
+| 默认 0.15 / 0.01        | 194.0 s      | 9328             | 60.7 s / 78.6 s（77%）  | 100 MB            |
+| 0.8 / 0.67（s7 默认）   | 88.9 s       | 2094             | 18.7 s / 35.0 s         | ~292 MB          |
+| 0.9 / 0.9               | 83.6 s       | 834              | 11.9 s / 29.0 s         | 295 MB            |
+
+开启覆盖只影响运行期峰值 RSS；库加载与启动期的 RSS 保持 #1288 的低内存水平。
+
+#### GC 标记/清扫分项计时
+
+`*s7*` 提供两个只读计数器，单位与 `(*s7* 'gc-info)` 的第二个元素 `total-time` 一致（Linux 上为纳秒，注意 s7 的 `gc-info` 第三项 `ticks-per-second` 返回时钟分辨率倒数 `1000000`，不能直接用它换算秒），用于区分单轮 GC 中标记与清扫/回收的耗时。两者满足 `gc-mark-time + gc-sweep-time == total-time`（增量相等）：
+
+- `(*s7* 'gc-mark-time)`：根节点到 `gc()` 内所有标记阶段结束的累计耗时。
+- `(*s7* 'gc-sweep-time)`：全堆扫描回收、`sweep(sc)` 及收尾标记清理的累计耗时（含极少量回收后清理开销）。
+
+两者只累加不自动清零；`(*s7* 'gc-info)` 保持三元返回 `(calls total-time ticks-per-second)` 不变。用内置 graphs 基准实测（n=7）：默认 0.15/0.01 下 GC 总耗时 58.5 s 中标记 43.4 s（74%）、清扫 15.2 s（26%）；0.9/0.9 下 GC 总耗时 11.1 s 中标记 5.7 s、清扫 5.5 s。这说明 graphs 的 GC 瓶颈主要是反复重标记长期存活对象，而非清扫。
+
 #### UTF-8 码点编解码原语
 
 `(scheme ...)` 系列库只承载 R7RS-small 定义的内容，而 UTF-8 码点编解码属于语言底层的字节设施，因此放在自举入口这一层，供 `(scheme char)` 等 R7RS 库使用，避免 R7RS 库反向依赖标准库 `(liii unicode)`。

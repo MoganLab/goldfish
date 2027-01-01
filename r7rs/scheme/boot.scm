@@ -20,8 +20,24 @@
   ) ;cons
 ) ;set!
 
-(set! (*s7* 'gc-resize-heap-fraction) 0.15)
-(set! (*s7* 'gc-resize-heap-by-4-fraction) 0.01)
+(define (%gc-threshold-from-env name default)
+  (let* ((raw (and (defined? 'g_get-environment-variable) (g_get-environment-variable name))
+         ) ;raw
+         (value (and (string? raw) (string->number raw)))
+        ) ;
+    (if (and (real? value) (> value 0.0) (<= value 1.0))
+      (exact->inexact value)
+      default
+    ) ;if
+  ) ;let*
+) ;define
+
+(set! (*s7* 'gc-resize-heap-fraction)
+  (%gc-threshold-from-env "GOLDFISH_GC_RESIZE_HEAP_FRACTION" 0.15)
+) ;set!
+(set! (*s7* 'gc-resize-heap-by-4-fraction)
+  (%gc-threshold-from-env "GOLDFISH_GC_RESIZE_HEAP_BY_4_FRACTION" 0.01)
+) ;set!
 
 (define (file-exists? path)
   (if (string? path)

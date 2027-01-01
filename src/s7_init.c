@@ -383,6 +383,9 @@ s7_scheme *s7_init(void)
   sc->gc_true_calls = 0;
   sc->gc_total_time = 0;
   sc->gc_true_total_time = 0;
+  sc->gc_mark_time = 0;
+  sc->gc_sweep_time = 0;
+  sc->gc_mark_start = 0;
   /* unvectorize free-heap?  t_free obj nxt -> next in list, free_heap_top|length; get free: obj=free_heap_top; top=nxt; len--
    *   push: cur->nxt=top, top=cur len++; trigger when len<trigger; can still do batch alloc/free setting len at end;
    *   how to gc sweep tmps -- seems to require a back pointer (2-way list) but there's no room; no need to realloc when heap grows, but do
