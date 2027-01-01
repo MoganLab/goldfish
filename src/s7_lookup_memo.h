@@ -16,9 +16,14 @@
  * are memoized: pooled wrapper lets/slots (wrap_let/wrap_slot, T_UNHEAP) recycle
  * the same let/slot addresses with a different slot symbol every few calls.
  *
- * The table is cleared at the start of every GC (before any cell can be swept
- * and reused) and on slot-list mutations that do not change the head pointer
- * (`cutlet`). Can be disabled with GF_LOOKUP_CACHE=0 (or off/false).
+ * The table is invalidated at the start of every GC (before any cell can be
+ * swept and reused) and on slot-list mutations that do not change the head
+ * pointer (`cutlet`). Invalidation is O(1): the table carries an epoch counter
+ * that is bumped instead of memsetting the whole table, and every entry records
+ * the epoch it was written in, so stale entries (including ones whose symbol or
+ * let pointers have since been recycled by the sweep) can never be consulted.
+ * The full memset only happens when the counter wraps. Can be disabled with
+ * GF_LOOKUP_CACHE=0 (or off/false).
  */
 
 #ifndef S7_LOOKUP_MEMO_H
@@ -40,9 +45,11 @@ typedef struct s7_lookup_memo_entry {
   s7_pointer inner_lets[S7_LOOKUP_MEMO_MAX_INNER + 1];   /* [0..ic-1] inner lets, [ic] = binding_let */
   s7_pointer inner_heads[S7_LOOKUP_MEMO_MAX_INNER];      /* let_slots of inner_lets[i] */
   int inner_count;        /* number of lets strictly between start_let and binding_let, or -1 */
+  uint32_t epoch;         /* table epoch this entry was written in; 0 = never valid */
 } s7_lookup_memo_entry;
 
 typedef struct s7_lookup_memo_table {
+  uint32_t epoch;         /* bumped to invalidate every entry in O(1); never 0 after init */
   s7_lookup_memo_entry entries[S7_LOOKUP_MEMO_SIZE];
 } s7_lookup_memo_table;
 
@@ -55,7 +62,7 @@ void s7_lookup_memo_invalidate_let(s7_scheme *sc, s7_pointer let);
 s7_pointer unbound_variable(s7_scheme *sc, s7_pointer sym);
 
 static inline s7_pointer
-s7i_lookup_memo_scan (const s7_pointer symbol, s7_pointer let, s7_lookup_memo_entry *e) {
+s7i_lookup_memo_scan (const s7_pointer symbol, s7_pointer let, s7_lookup_memo_entry *e, const uint32_t epoch) {
   for (s7_pointer cur = let; cur; cur = let_outlet(cur)) {
     for (s7_pointer s = let_slots(cur); is_not_slot_end(s); s = next_slot(s)) {
       if (slot_symbol(s) == symbol) {
@@ -75,9 +82,14 @@ s7i_lookup_memo_scan (const s7_pointer symbol, s7_pointer let, s7_lookup_memo_en
             e->slot = s;
             e->head = let_slots(cur);
             e->inner_lets[ic] = cur; /* binding_let */
+            e->epoch = epoch;
             e->symbol = symbol; /* set key last */
           }
-          else e->symbol = NULL; /* do not leave an older entry for this key behind */
+          else
+            {
+              e->symbol = NULL; /* do not leave an older entry for this key behind */
+              e->epoch = 0;
+            }
         }
         return(val);
       }
@@ -93,7 +105,7 @@ s7i_lookup_from_memo (s7_scheme *sc, const s7_pointer symbol, s7_pointer let) {
   if (t) {
     const uintptr_t slot_idx = (((uintptr_t)symbol ^ (uintptr_t)let) >> 4) & S7_LOOKUP_MEMO_MASK;
     s7_lookup_memo_entry *e = &t->entries[slot_idx];
-    if ((e->symbol == symbol) && (e->start_let == let)) {
+    if ((e->epoch == t->epoch) && (e->symbol == symbol) && (e->start_let == let)) {
       const int ic = e->inner_count;
       if (ic == 0) {
         if (let_slots(let) == e->head)
@@ -112,9 +124,9 @@ s7i_lookup_from_memo (s7_scheme *sc, const s7_pointer symbol, s7_pointer let) {
       }
     }
   memo_scan:
-    return(s7i_lookup_memo_scan(symbol, let, e));
+    return(s7i_lookup_memo_scan(symbol, let, e, t->epoch));
   }
-  return(s7i_lookup_memo_scan(symbol, let, NULL));
+  return(s7i_lookup_memo_scan(symbol, let, NULL, 0));
 }
 
 /* Full lookup body shared by inline_lookup_from and lookup (inlinable at call sites). */
