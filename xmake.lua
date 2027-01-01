@@ -32,9 +32,11 @@ option("tbox")
 option_end()
 
 
+local is_alpine = os.host() == "linux" and os.isfile("/etc/alpine-release")
+
 option("system-deps")
     set_description("Use system dependences")
-    set_default(false)
+    set_default(is_alpine)
     set_values(false, true)
 option_end()
 local system = has_config("system-deps")
@@ -43,7 +45,7 @@ local system = has_config("system-deps")
 -- 库并负责安全更新，避免把整套静态 curl/ssl 编进二进制，显著减小 gf 与 .deb 体积。
 -- 通过 option("system-curl") 默认开启、可用 --system-curl=n 关闭以做体积对比。
 option("system-curl")
-    set_description("Link against the system libcurl/OpenSSL on Debian 13 (default on)")
+    set_description("Link against the system libcurl/OpenSSL on Debian 13 and Alpine (default on)")
     set_default(true)
     set_values(false, true)
 option_end()
@@ -55,7 +57,7 @@ local function is_debian13_native()
     local ver = (linuxos and linuxos.version and linuxos.version()) or nil
     return name == "debian" and ver ~= nil and ver:major() == 13
 end
-local system_curl = is_debian13_native() and has_config("system-curl")
+local system_curl = (is_debian13_native() or (is_alpine and system)) and has_config("system-curl")
 if system_curl then
     add_requires("pkgconfig::libcurl", {alias = "system_libcurl"})
     add_requires("pkgconfig::openssl", {alias = "system_openssl"})
@@ -98,7 +100,9 @@ end
 -- Built-in S7 engine: compiled directly from source files in src/ (no external package dependency)
 
 local TBOX_VERSION = "1.8.0"
-if has_config("tbox") then
+if system then
+    add_requires("pkgconfig::libtbox", {alias="tbox"})
+elseif has_config("tbox") then
     add_requires("apt::libtbox-dev", {alias="tbox"})
 else
     tbox_configs = {hash=true, ["force-utf8"]=true}
@@ -132,7 +136,9 @@ add_requires("argh v1.3.2")
 -- 统一到同一实例，避免两份静态 zlib 符号冲突 / ninja 引用已不存在的包路径
 -- （同 devel/2092.md 的坑）。
 local ZLIB_VERSION = "v1.3.2"
-if has_config("pin-deps") then
+if system then
+    add_requires("pkgconfig::zlib", {alias="zlib"})
+elseif has_config("pin-deps") then
     add_requires("zlib " .. ZLIB_VERSION, {system = false})
 else
     add_requires("zlib", {system = false})
