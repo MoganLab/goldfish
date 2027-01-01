@@ -16,10 +16,7 @@ static inline s7_pointer fx_inline_lookup_from(s7_scheme *sc, const s7_pointer s
       if (let_id(let) == symbol_id(symbol))
 	return(local_value(symbol));
     }
-  for (; let; let = let_outlet(let))
-    for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
-      if (slot_symbol(slot) == symbol)
-	return(slot_value(slot));
+  { s7_pointer val = s7i_lookup_from_memo(sc, symbol, let); if (val) return(val); }
 
   if (is_slot(global_slot(symbol)))
     return(global_value(symbol));

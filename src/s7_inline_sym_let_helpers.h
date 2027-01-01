@@ -1,5 +1,6 @@
 /* Inline translation-unit fragment: s7_inline_sym_let_helpers.h (moved verbatim from src/s7.c).
  * Included at original position; single translation unit and symbol linkage preserved. */
+#include "s7_lookup_memo.h"
 /* -------- small symbol set -------- */
 
 #if S7_DEBUGGING
@@ -379,7 +380,7 @@ s7_pointer lookup_1(s7_scheme *sc, const s7_pointer symbol)
 s7_pointer lookup(s7_scheme *sc, const s7_pointer symbol) /* lookup_checked includes the unbound_variable call */
 #endif
 {
-  return(inline_lookup_from(sc, symbol, sc->curlet));
+  return(s7i_lookup_inline(sc, symbol, sc->curlet));
 }
 
 

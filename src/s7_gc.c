@@ -923,6 +923,7 @@ s7_int gc(s7_scheme *sc)
   if (sc->gc_in_progress)
     error_nr(sc, sc->error_symbol, set_elist_1(sc, wrap_string(sc, "GC called recursively", 21)));
   sc->gc_in_progress = true;
+  s7_lookup_memo_gc_clear(sc);
   sc->gc_start = my_clock();
   sc->gc_calls++;
   sc->gc_true_calls++;

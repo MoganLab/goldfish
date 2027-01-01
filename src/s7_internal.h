@@ -35,6 +35,7 @@
 #include "s7_op_names.h"
 #include "s7_ctables.h"
 #include "s7_defs.h"
+#include "s7_lookup_memo.h"
 /* ---------------- extracted for s7_continuation.c ---------------- */
 
 /* basic accessors */

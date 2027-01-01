@@ -10,29 +10,9 @@ bool is_proper_quote(s7_scheme *sc, s7_pointer p)
 	 (is_null(cddr(p))));
 }
 
- s7_pointer inline_lookup_from(s7_scheme *sc, const s7_pointer symbol, s7_pointer let)
+s7_pointer inline_lookup_from(s7_scheme *sc, const s7_pointer symbol, s7_pointer let)
 {
-  /* splitting out the no-sc WITH_GCC case made no difference in speed, same if using s7_int id = symbol_id(symbol) */
-  if (let_id(let) == symbol_id(symbol))
-    return(local_value(symbol));
-  if (let_id(let) > symbol_id(symbol)) /* let is newer so look back in the outlet chain */
-    {
-      do {let = let_outlet(let);} while (let_id(let) > symbol_id(symbol));
-      if (let_id(let) == symbol_id(symbol))
-	return(local_value(symbol));
-    }
-  for (; let; let = let_outlet(let))
-    for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
-      if (slot_symbol(slot) == symbol)
-	return(slot_value(slot));
-
-  if (is_slot(global_slot(symbol)))
-    return(global_value(symbol));
-#if WITH_GCC && ((!__cplusplus) || (!__clang__))
-  return(NULL); /* much faster than various alternatives */
-#else
-  return(unbound_variable(sc, symbol)); /* only use of sc */
-#endif
+  return(s7i_lookup_inline(sc, symbol, let));
 }
 
 s7_pointer s7i_lookup_p_p(s7_scheme *sc, s7_pointer symbol) {return(lookup(sc, symbol));}
