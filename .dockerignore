@@ -1,0 +1,16 @@
+.git
+.github
+.vscode
+.xmake
+build
+tmp
+repl/node_modules
+bin/gf
+bin/gf.exe
+bin/goldfish
+bin/goldfish_repl
+bin/*.o
+3rdparty/curl-8.21.0/build-*
+**/function-library-index.json
+.dockerignore
+Dockerfile
