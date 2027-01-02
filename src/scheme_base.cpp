@@ -18,6 +18,8 @@
 #include <cmath>
 #include <cstring>
 
+extern "C" s7_pointer g_peek_char (s7_scheme* sc, s7_pointer args);
+
 namespace goldfish {
 
 static s7_pointer
@@ -247,12 +249,80 @@ glue_r7rs_integer_p (s7_scheme* sc) {
   s7_define_function (sc, name, f_r7rs_integer_p, 1, 0, false, desc);
 }
 
+// 端口检查与字符读写原语：把原来 r7rs/scheme/base.scm 中 define* + 多层 unless
+// Scheme 闭包检查合并为单次 C 调用，减少每字符读写的闭包分配与查找开销。
+// 底层读写与 s7 原生 read-char / peek-char / write-char 一致（文本端口按字节字符语义）。
+
+static s7_pointer
+r7rs_port_error (s7_scheme* sc, const char* msg, s7_pointer port) {
+  return s7_error (sc, s7_make_symbol (sc, "type-error"), s7_list (sc, 2, s7_make_string (sc, msg), port));
+}
+
+static bool
+is_open_textual_input_port (s7_scheme* sc, s7_pointer port) {
+  return s7_is_input_port (sc, port) && (!s7_port_is_closed (port)) && (!s7_port_is_binary (port));
+}
+
+static bool
+is_open_textual_output_port (s7_scheme* sc, s7_pointer port) {
+  return s7_is_output_port (sc, port) && (!s7_port_is_closed (port)) && (!s7_port_is_binary (port));
+}
+
+// (g_r7rs-read-char (port)) => char | eof
+static s7_pointer
+f_r7rs_read_char (s7_scheme* sc, s7_pointer args) {
+  s7_pointer port= s7_is_pair (args) ? s7_car (args) : s7_current_input_port (sc);
+  if (!is_open_textual_input_port (sc, port)) {
+    return r7rs_port_error (sc, "read-char: expected an open textual input port", port);
+  }
+  return s7_read_char (sc, port);
+}
+
+// (g_r7rs-peek-char (port)) => char | eof
+static s7_pointer
+f_r7rs_peek_char (s7_scheme* sc, s7_pointer args) {
+  s7_pointer port= s7_is_pair (args) ? s7_car (args) : s7_current_input_port (sc);
+  if (!is_open_textual_input_port (sc, port)) {
+    return r7rs_port_error (sc, "peek-char: expected an open textual input port", port);
+  }
+  if (s7_port_is_function (port)) {
+    // function-port 的 peek-char 走 s7 g_peek_char 分支（S7_PEEK_CHAR 回调）
+    return g_peek_char (sc, args);
+  }
+  return s7_peek_char (sc, port);
+}
+
+// (g_r7rs-write-char char (port)) => char
+static s7_pointer
+f_r7rs_write_char (s7_scheme* sc, s7_pointer args) {
+  s7_pointer ch= s7_car (args);
+  if (!s7_is_character (ch)) {
+    return r7rs_port_error (sc, "write-char: first argument must be a character", ch);
+  }
+  s7_pointer rest= s7_cdr (args);
+  s7_pointer port= s7_is_pair (rest) ? s7_car (rest) : s7_current_output_port (sc);
+  if (!is_open_textual_output_port (sc, port)) {
+    return r7rs_port_error (sc, "write-char: expected an open textual output port", port);
+  }
+  return s7_write_char (sc, ch, port);
+}
+
+static void
+glue_r7rs_char_prims (s7_scheme* sc) {
+  s7_define_function (sc, "g_r7rs-read-char", f_r7rs_read_char, 0, 1, false,
+                      "(g_r7rs-read-char [port]) => char or eof");
+  s7_define_function (sc, "g_r7rs-peek-char", f_r7rs_peek_char, 0, 1, false,
+                      "(g_r7rs-peek-char [port]) => char or eof");
+  s7_define_function (sc, "g_r7rs-write-char", f_r7rs_write_char, 1, 1, false, "(g_r7rs-write-char char [port])");
+}
+
 void
 glue_scheme_base (s7_scheme* sc) {
   glue_string_to_utf8 (sc);
   glue_utf8_string_ref (sc);
   glue_exact_integer_p (sc);
   glue_r7rs_integer_p (sc);
+  glue_r7rs_char_prims (sc);
 }
 
 } // namespace goldfish

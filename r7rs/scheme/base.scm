@@ -1408,25 +1408,10 @@
     ) ;define*
 
     ;; 文本输入: read-char, peek-char, read-line, read-string, char-ready?
-    (define* (read-char (port (current-input-port)))
-      (unless (and (input-port? port) (input-port-open? port))
-        (error 'type-error "read-char: expected an open input port" port)
-      ) ;unless
-      (unless (textual-port? port)
-        (error 'type-error "read-char: expected a textual port" port)
-      ) ;unless
-      (%s7-read-char port)
-    ) ;define*
+    ;; 端口校验与底层读取合并为单个 C 原语，避免 define* + 多层 Scheme 闭包检查。
+    (define read-char g_r7rs-read-char)
 
-    (define* (peek-char (port (current-input-port)))
-      (unless (and (input-port? port) (input-port-open? port))
-        (error 'type-error "peek-char: expected an open input port" port)
-      ) ;unless
-      (unless (textual-port? port)
-        (error 'type-error "peek-char: expected a textual port" port)
-      ) ;unless
-      (%s7-peek-char port)
-    ) ;define*
+    (define peek-char g_r7rs-peek-char)
 
     (define* (read-line (port (current-input-port)) (with-eol #f))
       (unless (and (input-port? port) (input-port-open? port))
@@ -1462,18 +1447,7 @@
     ) ;define*
 
     ;; 文本输出: write-char, write-string, newline
-    (define* (write-char char (port (current-output-port)))
-      (unless (char? char)
-        (error 'type-error "write-char: first argument must be a character" char)
-      ) ;unless
-      (unless (and (output-port? port) (output-port-open? port))
-        (error 'type-error "write-char: expected an open output port" port)
-      ) ;unless
-      (unless (textual-port? port)
-        (error 'type-error "write-char: expected a textual port" port)
-      ) ;unless
-      (%s7-write-char char port)
-    ) ;define*
+    (define write-char g_r7rs-write-char)
 
     (define (write-string string . rest)
       (unless (string? string)

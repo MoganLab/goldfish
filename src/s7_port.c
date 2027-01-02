@@ -1792,6 +1792,9 @@ s7_pointer pair_append(s7_scheme *sc, s7_pointer a, s7_pointer b)
 }
 
 bool s7i_port_is_closed(s7_pointer p) { return port_is_closed(p); }
+bool s7_port_is_closed(s7_pointer p) { return port_is_closed(p); }
+bool s7_port_is_binary(s7_pointer p) { return port_is_binary(p); }
+bool s7_port_is_function(s7_pointer p) { return is_function_port(p); }
 
 void s7i_port_set_binary(s7_pointer p, bool val) { port_set_binary(p, val); }
 
