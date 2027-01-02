@@ -748,23 +748,11 @@
       ) ;let
     ) ;define
 
-    (define* (utf8->string bv (start 0) (end (bytevector-length bv)))
-      (if (or (< start 0) (> end (bytevector-length bv)) (> start end))
-        (error 'out-of-range start end)
-        (let loop
-          ((pos start))
-          (let ((next-pos (bytevector-advance-utf8 bv pos end)))
-            (cond
-             ((= next-pos end) (copy bv (make-string (- end start)) start end))
-             ((= next-pos pos) (error 'value-error "Invalid UTF-8 sequence at index: " pos))
-             (else (loop next-pos))
-            ) ;cond
-          ) ;let
-        ) ;let
-      ) ;if
-    ) ;define*
+    ;; 由 C 原语一次完成 UTF-8 校验与字符串复制，避免逐字节走 Scheme
+    ;; bytevector-advance-utf8 的 define* 闭包循环。
+    (define utf8->string g_utf8->string)
 
-    (define* (string->utf8 str (start 0) (end #t)) (g_string->utf8 str start end))
+    (define string->utf8 g_string->utf8)
 
     ;; guard 的卫生基础设施（Issue 1341）。
     ;;
