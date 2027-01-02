@@ -15,7 +15,6 @@
 //
 
 #include "s7.h"
-#include "s7_defs.h"
 #include <cmath>
 #include <cstring>
 
@@ -261,12 +260,12 @@ r7rs_port_error (s7_scheme* sc, const char* msg, s7_pointer port) {
 
 static bool
 is_open_textual_input_port (s7_scheme* sc, s7_pointer port) {
-  return s7_is_input_port (sc, port) && (!port_is_closed (port)) && (!port_is_binary (port));
+  return s7_is_input_port (sc, port) && (!s7_port_is_closed (port)) && (!s7_port_is_binary (port));
 }
 
 static bool
 is_open_textual_output_port (s7_scheme* sc, s7_pointer port) {
-  return s7_is_output_port (sc, port) && (!port_is_closed (port)) && (!port_is_binary (port));
+  return s7_is_output_port (sc, port) && (!s7_port_is_closed (port)) && (!s7_port_is_binary (port));
 }
 
 // (g_r7rs-read-char (port)) => char | eof
@@ -286,7 +285,7 @@ f_r7rs_peek_char (s7_scheme* sc, s7_pointer args) {
   if (!is_open_textual_input_port (sc, port)) {
     return r7rs_port_error (sc, "peek-char: expected an open textual input port", port);
   }
-  if (is_function_port (port)) {
+  if (s7_port_is_function (port)) {
     // function-port 的 peek-char 走 s7 g_peek_char 分支（S7_PEEK_CHAR 回调）
     return g_peek_char (sc, args);
   }

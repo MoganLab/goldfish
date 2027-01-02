@@ -384,6 +384,9 @@ bool s7_is_input_port(s7_scheme *sc, s7_pointer p);                         /* (
 bool s7_is_output_port(s7_scheme *sc, s7_pointer p);                        /* (output-port? p) */
 const char *s7_port_filename(s7_scheme *sc, s7_pointer port);               /* (port-filename port) */
 s7_int s7_port_line_number(s7_scheme *sc, s7_pointer port);                 /* (port-line-number port) */
+bool s7_port_is_closed(s7_pointer p);                                       /* (port-closed? p) */
+bool s7_port_is_binary(s7_pointer p);                                       /* (binary-port? p) */
+bool s7_port_is_function(s7_pointer p);                                     /* function-based port */
 
 s7_pointer s7_current_input_port(s7_scheme *sc);                            /* (current-input-port) */
 s7_pointer s7_set_current_input_port(s7_scheme *sc, s7_pointer port);       /* (set-current-input-port port) */
