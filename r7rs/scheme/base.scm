@@ -556,10 +556,9 @@
     ) ;define
 
     ;; R7RS 6.2.6: exact-integer? 要求精确且为整数。
-    ;; 不能直接用 integer? 别名，否则 3.0 这类非精确整数会被误判为精确整数。
-    (define (exact-integer? obj)
-      (and (integer? obj) (exact? obj))
-    ) ;define
+    ;; 由 C 原语 g_exact-integer? 直接判断类型是否为精确整数，
+    ;; 避免走 integer? -> rational?/inexact?/floor 的 Scheme 闭包链。
+    (define exact-integer? g_exact-integer?)
 
     (define (boolean=? obj1 obj2 . rest)
       (define (same-boolean obj rest)

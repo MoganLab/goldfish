@@ -43,5 +43,10 @@
 (check-false (exact-integer? "42"))
 (check-false (exact-integer? #t))
 (check-false (exact-integer? 'symbol))
+(check-false (exact-integer? '()))
+(check-false (exact-integer? '(1 2)))
+(check-false (exact-integer? (vector 1)))
+(check-false (exact-integer? #\1))
+(check-false (exact-integer? '1.0+0i))
 
 (check-report)
