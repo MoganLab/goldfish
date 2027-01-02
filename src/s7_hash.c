@@ -1234,30 +1234,37 @@ static void resize_hash_table(s7_scheme *sc, s7_pointer table)
 {
   const s7_int entries = hash_table_entries(table);
   hash_entry_t **old_els = hash_table_elements(table);
+  block_t *old_block = hash_table_block(table);
   const s7_pointer dproc = hash_table_procedures(table); /* new block_t so we need to pass this across */
   const s7_uint old_size = hash_table_size(table);
   const s7_uint new_size = old_size * 4; /* perhaps (old_size < 524288) ? (old_size * 4) : (old_size * 2) */
   const s7_uint hash_mask = new_size - 1;
   block_t *new_block = (block_t *)callocate(sc, new_size * sizeof(hash_entry_t *));
   hash_entry_t **new_els = (hash_entry_t **)(block_data(new_block));
-  hash_table_mask(table) = hash_mask; /* was new_size - 1 14-Jun-21 */
+  /* Compute raw hashes first, while all entries are still linked in old_els
+   * (which is reachable from table). hash_loc can run a Scheme hash procedure
+   * that triggers GC; unlinking entries into new_els before that GC made them
+   * unreachable to the marker and freed their blocks. */
+  for (s7_uint i = 0; i < old_size; i++)
+    for (hash_entry_t *entry = old_els[i]; entry; entry = hash_entry_next(entry))
+      hash_entry_set_raw_hash(entry, hash_loc(sc, table, hash_entry_key(entry)));
+  /* Pure pointer relinking from here on: no allocations, no GC. */
   for (s7_uint i = 0; i < old_size; i++)
     {
       hash_entry_t *next;
       for (hash_entry_t *entry = old_els[i]; entry; entry = next)
 	{
-	  s7_uint loc = hash_loc(sc, table, hash_entry_key(entry));
-	  hash_entry_set_raw_hash(entry, loc);
-	  loc %= hash_mask;
+	  const s7_uint loc = hash_entry_raw_hash(entry) % hash_mask;
 	  next = hash_entry_next(entry);
 	  hash_entry_next(entry) = new_els[loc];
 	  new_els[loc] = entry;
 	}}
-  liberate(sc, hash_table_block(table));
+  hash_table_mask(table) = hash_mask; /* was new_size - 1 14-Jun-21 */
   hash_table_set_block(table, new_block);
   hash_table_elements(table) = new_els;
   hash_table_set_procedures(table, dproc);
   hash_table_entries(table) = entries;
+  liberate(sc, old_block);
 }
 /* -------------------------------- hash-table-ref -------------------------------- */
 s7_pointer s7_hash_table_ref(s7_scheme *sc, s7_pointer table, s7_pointer key)
@@ -1505,16 +1512,29 @@ s7_pointer s7_hash_table_set(s7_scheme *sc, s7_pointer table, s7_pointer key, s7
     if (sc->safety > no_safety)
       check_hash_table_checker(sc, table, key);
   {
-    s7_uint hash_mask, loc;
+    s7_uint hash_mask, loc, raw_hash;
+    /* hash_loc may invoke a Scheme hash function (e.g. an SRFI-128 comparator)
+     * that triggers GC. key, value and table are only in C locals here (not on
+     * the Scheme stack), so protect them across the allocation. */
+    const s7_int key_loc = s7_gc_protect(sc, key);
+    const s7_int val_loc = s7_gc_protect(sc, value);
+    const s7_int tbl_loc = s7_gc_protect(sc, table);
+    raw_hash = hash_loc(sc, table, key);
+    key = s7_gc_protected_at(sc, key_loc);
+    value = s7_gc_protected_at(sc, val_loc);
+    table = s7_gc_protected_at(sc, tbl_loc);
+    s7_gc_unprotect_at(sc, key_loc);
+    s7_gc_unprotect_at(sc, val_loc);
+    s7_gc_unprotect_at(sc, tbl_loc);
     entry = mallocate_block(sc);
 #if S7_DEBUGGING
     sc->blocks_mallocated[BLOCK_LIST]++;
 #endif
     hash_entry_key(entry) = key;
     hash_entry_set_value(entry, T_Ext(value));
-    hash_entry_set_raw_hash(entry, hash_loc(sc, table, key));
+    hash_entry_set_raw_hash(entry, raw_hash);
     hash_mask = hash_table_mask(table);
-    loc = hash_entry_raw_hash(entry) % hash_mask;
+    loc = raw_hash % hash_mask;
     hash_entry_next(entry) = hash_table_element(table, loc);
     hash_table_element(table, loc) = entry;
     hash_table_entries(table)++;
