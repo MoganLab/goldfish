@@ -204,10 +204,27 @@ glue_utf8_string_ref (s7_scheme* sc) {
   s7_define_function (sc, name, f_utf8_string_ref, 2, 0, false, desc);
 }
 
+// (g_exact-integer? obj) => boolean
+// R7RS 6.2.6: 精确且为整数。原生整数类型为 T_INTEGER（精确的有理数在 reader 和
+// 算术运算中已自动约分为整数，不会以 T_RATIO 保存），其余类型（含 inexact 整数
+// 如 3.0、有理数 1/2、无穷大、NaN、非数值）一律为 #f。无需先调用 integer?。
+static s7_pointer
+f_exact_integer_p (s7_scheme* sc, s7_pointer args) {
+  return s7_make_boolean (sc, s7_is_integer (s7_car (args)));
+}
+
+static void
+glue_exact_integer_p (s7_scheme* sc) {
+  const char* name= "g_exact-integer?";
+  const char* desc= "(g_exact-integer? obj) => boolean";
+  s7_define_function (sc, name, f_exact_integer_p, 1, 0, false, desc);
+}
+
 void
 glue_scheme_base (s7_scheme* sc) {
   glue_string_to_utf8 (sc);
   glue_utf8_string_ref (sc);
+  glue_exact_integer_p (sc);
 }
 
 } // namespace goldfish
