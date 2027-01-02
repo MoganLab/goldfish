@@ -63,6 +63,9 @@ utf8_count_and_locate (const uint8_t* buf, s7_int byte_len, s7_int char_index, s
 
 static s7_pointer
 f_string_to_utf8 (s7_scheme* sc, s7_pointer args) {
+  if (!s7_is_pair (args)) {
+    return base_error (sc, "type-error", "string->utf8: missing string argument", args);
+  }
   s7_pointer arg= s7_car (args);
 
   if (!s7_is_string (arg)) {
@@ -153,7 +156,83 @@ static void
 glue_string_to_utf8 (s7_scheme* sc) {
   const char* name= "g_string->utf8";
   const char* desc= "(g_string->utf8 str [start [end]]) => bytevector";
-  s7_define_function (sc, name, f_string_to_utf8, 1, 0, true, desc);
+  s7_define_function (sc, name, f_string_to_utf8, 0, 3, false, desc);
+}
+
+// (g_utf8->string bv [start [end]]) => string
+// start/end 为字节索引（end 默认 bytevector 字节长度），校验 [start, end) 内 UTF-8
+// 序列的完整性与有效性后一次性复制为字符串。替代原来 Scheme 层逐字节调用
+// define* 的 bytevector-advance-utf8 的循环（ASCII 输入时只需一次线性扫描 + memcpy）。
+static s7_pointer
+f_utf8_to_string (s7_scheme* sc, s7_pointer args) {
+  if (!s7_is_pair (args)) {
+    return base_error (sc, "type-error", "utf8->string: missing bytevector argument", args);
+  }
+  s7_pointer bv_arg= s7_car (args);
+  bool       is_bv = s7_is_byte_vector (bv_arg);
+  // 保持现有兼容行为：(utf8->string '()) 返回空字符串；其余非 bytevector 抛 type-error
+  if (!is_bv && !s7_is_null (sc, bv_arg)) {
+    return base_error (sc, "type-error", "utf8->string: expected a bytevector", bv_arg);
+  }
+
+  s7_int         byte_len= is_bv ? s7_vector_length (bv_arg) : 0;
+  const uint8_t* data    = is_bv ? s7_byte_vector_elements (bv_arg) : NULL;
+
+  s7_int     start= 0;
+  s7_int     end  = byte_len;
+  s7_pointer rest = s7_cdr (args);
+  if (!s7_is_null (sc, rest)) {
+    s7_pointer p1= s7_car (rest);
+    if (!s7_is_integer (p1)) {
+      return base_error (sc, "type-error", "utf8->string: start must be integer", p1);
+    }
+    start= s7_integer (p1);
+    rest = s7_cdr (rest);
+    if (!s7_is_null (sc, rest)) {
+      s7_pointer p2= s7_car (rest);
+      if (!s7_is_integer (p2)) {
+        return base_error (sc, "type-error", "utf8->string: end must be integer", p2);
+      }
+      end= s7_integer (p2);
+    }
+  }
+
+  if (start < 0 || end < 0 || start > byte_len || end > byte_len || start > end) {
+    return base_error (sc, "out-of-range", "utf8->string: index out of range", bv_arg);
+  }
+
+  for (s7_int pos= start; pos < end;) {
+    const uint32_t b       = data[pos];
+    s7_int         next_pos= pos;
+    if (b < 128) {
+      next_pos= pos + 1;
+    }
+    else if (b < 224) {
+      if ((pos + 1 < end) && ((data[pos + 1] & 0xC0u) == 0x80u)) next_pos= pos + 2;
+    }
+    else if (b < 240) {
+      if ((pos + 2 < end) && ((data[pos + 1] & 0xC0u) == 0x80u) && ((data[pos + 2] & 0xC0u) == 0x80u))
+        next_pos= pos + 3;
+    }
+    else if (b < 248) {
+      if ((pos + 3 < end) && ((data[pos + 1] & 0xC0u) == 0x80u) && ((data[pos + 2] & 0xC0u) == 0x80u) &&
+          ((data[pos + 3] & 0xC0u) == 0x80u))
+        next_pos= pos + 4;
+    }
+    if (next_pos == pos) {
+      return base_error (sc, "value-error", "Invalid UTF-8 sequence at index: ", s7_make_integer (sc, pos));
+    }
+    pos= next_pos;
+  }
+
+  return s7_make_string_with_length (sc, (const char*) (data + start), end - start);
+}
+
+static void
+glue_utf8_to_string (s7_scheme* sc) {
+  const char* name= "g_utf8->string";
+  const char* desc= "(g_utf8->string bytevector [start [end]]) => string";
+  s7_define_function (sc, name, f_utf8_to_string, 0, 3, false, desc);
 }
 
 // (g_utf8_string_ref str index) => char
@@ -319,6 +398,7 @@ glue_r7rs_char_prims (s7_scheme* sc) {
 void
 glue_scheme_base (s7_scheme* sc) {
   glue_string_to_utf8 (sc);
+  glue_utf8_to_string (sc);
   glue_utf8_string_ref (sc);
   glue_exact_integer_p (sc);
   glue_r7rs_integer_p (sc);
