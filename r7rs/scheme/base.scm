@@ -546,14 +546,9 @@
       (and (real? obj) (< obj +inf.0) (> obj -inf.0))
     ) ;define
 
-    (define (integer? obj)
-      (and (rational? obj)
-        (if (inexact? obj)
-          (or (>= (abs obj) 9007199254740992.0) (= obj (floor obj)))
-          (= obj (floor obj))
-        ) ;if
-      ) ;and
-    ) ;define
+    ;; R7RS 6.2.6: 数学值是整数的数即为整数（含 3.0 这类非精确整数）。
+    ;; 由 C 原语 g_r7rs-integer? 直接按类型分派，避免 rational?/inexact?/floor 闭包链。
+    (define integer? g_r7rs-integer?)
 
     ;; R7RS 6.2.6: exact-integer? 要求精确且为整数。
     ;; 由 C 原语 g_exact-integer? 直接判断类型是否为精确整数，

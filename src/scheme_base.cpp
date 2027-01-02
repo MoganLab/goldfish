@@ -15,6 +15,7 @@
 //
 
 #include "s7.h"
+#include <cmath>
 #include <cstring>
 
 namespace goldfish {
@@ -220,11 +221,38 @@ glue_exact_integer_p (s7_scheme* sc) {
   s7_define_function (sc, name, f_exact_integer_p, 1, 0, false, desc);
 }
 
+// (g_r7rs-integer? obj) => boolean
+// R7RS 6.2.6: 数学值是整数的数即为 integer?（含 3.0 这类非精确整数）。
+// s7 的 rootlet integer? 只检查 T_INTEGER（对 3.0 返回 #f），不符合 R7RS。
+// 这里直接按类型分派：
+//   T_INTEGER：精确整数（含约分后为整数的分数如 8/4）恒为 #t；
+//   T_REAL：有限且 floor(d) == d 时为 #t（对 >= 2^53 的有限浮点数天然成立，
+//           同时排除 ±inf.0 与 NaN）；
+//   其余（T_RATIO、复数、非数值等）：#f（精确有理数已约分，非整数分数保留为 T_RATIO）。
+static s7_pointer
+f_r7rs_integer_p (s7_scheme* sc, s7_pointer args) {
+  s7_pointer p= s7_car (args);
+  if (s7_is_integer (p)) return s7_t (sc);
+  if (s7_is_real (p)) {
+    double d= s7_real (p);
+    if (std::isfinite (d) && std::floor (d) == d) return s7_t (sc);
+  }
+  return s7_f (sc);
+}
+
+static void
+glue_r7rs_integer_p (s7_scheme* sc) {
+  const char* name= "g_r7rs-integer?";
+  const char* desc= "(g_r7rs-integer? obj) => boolean";
+  s7_define_function (sc, name, f_r7rs_integer_p, 1, 0, false, desc);
+}
+
 void
 glue_scheme_base (s7_scheme* sc) {
   glue_string_to_utf8 (sc);
   glue_utf8_string_ref (sc);
   glue_exact_integer_p (sc);
+  glue_r7rs_integer_p (sc);
 }
 
 } // namespace goldfish
