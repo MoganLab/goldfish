@@ -82,7 +82,33 @@
   (check (hash-table-ref ht 20) => 'val2)
 ) ;let*
 
-
+;; 回归测试：自定义哈希函数触发 GC 时（新建 entry 与表扩容重排阶段），
+;; 键、值及未挂接的哈希表项必须受到 GC 保护，不得因 GC 回收或脱链而产生野指针。
+(let* ((comp
+         (make-comparator string?
+           string=?
+           string<?
+           (lambda (s) (begin (gc) (string-hash s)))
+         ) ;make-comparator
+       ) ;comp
+       (ht (make-hash-table comp))
+      ) ;
+  (let loop
+    ((i 0))
+    (when (< i 100)
+      (hash-table-set! ht (string-append "gc-key-" (number->string i)) i)
+      (loop (+ i 1))
+    ) ;when
+  ) ;let
+  (check (hash-table-size ht) => 100)
+  (let loop
+    ((i 0))
+    (when (< i 100)
+      (check (hash-table-ref ht (string-append "gc-key-" (number->string i))) => i)
+      (loop (+ i 1))
+    ) ;when
+  ) ;let
+) ;let*
 
 
 (check-report)
